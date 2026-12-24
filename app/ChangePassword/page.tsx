@@ -1,17 +1,26 @@
 "use client";
 
 import { useState } from "react";
+import { useAuth } from "@/Components/Auth/AuthProvider";
+import { changeCurrentUserPassword } from "@/lib/authStore";
 import "./ChangePassword.css";
 
 export default function ChangePassword() {
+  const { user } = useAuth();
   const [currentPassword, setCurrentPassword] = useState("");
   const [newPassword, setNewPassword] = useState("");
   const [confirmPassword, setConfirmPassword] = useState("");
   const [message, setMessage] = useState("");
   const [showPasswords, setShowPasswords] = useState(false);
+  const [submitting, setSubmitting] = useState(false);
 
-  const handleSubmit = (e: React.FormEvent<HTMLFormElement>) => {
+  const handleSubmit = async (e: React.FormEvent<HTMLFormElement>) => {
     e.preventDefault();
+
+    if (!user) {
+      setMessage("Please sign in first.");
+      return;
+    }
 
     if (!currentPassword || !newPassword || !confirmPassword) {
       setMessage("Please fill in all fields.");
@@ -28,9 +37,23 @@ export default function ChangePassword() {
       return;
     }
 
-    setMessage(
-      "UI demo only. Connect this form to your backend to change the password."
+    setSubmitting(true);
+    const res = await changeCurrentUserPassword(
+      user.id,
+      currentPassword,
+      newPassword
     );
+    setSubmitting(false);
+
+    if (!res.ok) {
+      setMessage(res.error);
+      return;
+    }
+
+    setCurrentPassword("");
+    setNewPassword("");
+    setConfirmPassword("");
+    setMessage("Password updated successfully.");
   };
 
   return (
@@ -55,7 +78,7 @@ export default function ChangePassword() {
           </div>
 
           <div className="password-field">
-            <label>New chnage Password</label>
+            <label>New Password</label>
             <input
               type={showPasswords ? "text" : "password"}
               placeholder="Enter new password"
@@ -85,8 +108,12 @@ export default function ChangePassword() {
 
           {message && <div className="password-message">{message}</div>}
 
-          <button type="submit" className="password-submit">
-            Update Password
+          <button
+            type="submit"
+            className="password-submit"
+            disabled={submitting}
+          >
+            {submitting ? "Updating..." : "Update Password"}
           </button>
         </form>
 

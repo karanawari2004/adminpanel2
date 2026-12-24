@@ -1,0 +1,476 @@
+{
+  "sessionSecret": "67529cb2ee91961c91c5149c90c7fec6f7478f72383eb3005cbda57155adf8ed",
+  "roles": [
+    {
+      "id": "super_admin",
+      "name": "Super Admin",
+      "description": "Full unrestricted access to every module, role, and setting.",
+      "color": "#4c1dd1",
+      "isSystem": true,
+      "isLocked": true,
+      "permissions": {
+        "dashboard": {
+          "view": true,
+          "create": true,
+          "edit": true,
+          "delete": true,
+          "manage": true,
+          "approve": true,
+          "export": true
+        },
+        "events": {
+          "view": true,
+          "create": true,
+          "edit": true,
+          "delete": true,
+          "manage": true,
+          "approve": true,
+          "export": true
+        },
+        "bookings": {
+          "view": true,
+          "create": true,
+          "edit": true,
+          "delete": true,
+          "manage": true,
+          "approve": true,
+          "export": true
+        },
+        "ticketHistory": {
+          "view": true,
+          "create": true,
+          "edit": true,
+          "delete": true,
+          "manage": true,
+          "approve": true,
+          "export": true
+        },
+        "transactions": {
+          "view": true,
+          "create": true,
+          "edit": true,
+          "delete": true,
+          "manage": true,
+          "approve": true,
+          "export": true
+        },
+        "devices": {
+          "view": true,
+          "create": true,
+          "edit": true,
+          "delete": true,
+          "manage": true,
+          "approve": true,
+          "export": true
+        },
+        "clubs": {
+          "view": true,
+          "create": true,
+          "edit": true,
+          "delete": true,
+          "manage": true,
+          "approve": true,
+          "export": true
+        },
+        "reports": {
+          "view": true,
+          "create": true,
+          "edit": true,
+          "delete": true,
+          "manage": true,
+          "approve": true,
+          "export": true
+        },
+        "logs": {
+          "view": true,
+          "create": true,
+          "edit": true,
+          "delete": true,
+          "manage": true,
+          "approve": true,
+          "export": true
+        },
+        "library": {
+          "view": true,
+          "create": true,
+          "edit": true,
+          "delete": true,
+          "manage": true,
+          "approve": true,
+          "export": true
+        },
+        "users": {
+          "view": true,
+          "create": true,
+          "edit": true,
+          "delete": true,
+          "manage": true,
+          "approve": true,
+          "export": true
+        },
+        "settings": {
+          "view": true,
+          "create": true,
+          "edit": true,
+          "delete": true,
+          "manage": true,
+          "approve": true,
+          "export": true
+        }
+      }
+    },
+    {
+      "id": "admin",
+      "name": "Admin",
+      "description": "Full operational and team management access.",
+      "color": "#6d28d9",
+      "isSystem": true,
+      "permissions": {
+        "dashboard": {
+          "view": true,
+          "create": true,
+          "edit": true,
+          "delete": true,
+          "manage": true,
+          "approve": true,
+          "export": true
+        },
+        "events": {
+          "view": true,
+          "create": true,
+          "edit": true,
+          "delete": true,
+          "manage": true,
+          "approve": true,
+          "export": true
+        },
+        "bookings": {
+          "view": true,
+          "create": true,
+          "edit": true,
+          "delete": true,
+          "manage": true,
+          "approve": true,
+          "export": true
+        },
+        "ticketHistory": {
+          "view": true,
+          "create": true,
+          "edit": true,
+          "delete": true,
+          "manage": true,
+          "approve": true,
+          "export": true
+        },
+        "transactions": {
+          "view": true,
+          "create": true,
+          "edit": true,
+          "delete": true,
+          "manage": true,
+          "approve": true,
+          "export": true
+        },
+        "devices": {
+          "view": true,
+          "create": true,
+          "edit": true,
+          "delete": true,
+          "manage": true,
+          "approve": true,
+          "export": true
+        },
+        "clubs": {
+          "view": true,
+          "create": true,
+          "edit": true,
+          "delete": true,
+          "manage": true,
+          "approve": true,
+          "export": true
+        },
+        "reports": {
+          "view": true,
+          "create": true,
+          "edit": true,
+          "delete": true,
+          "manage": true,
+          "approve": true,
+          "export": true
+        },
+        "logs": {
+          "view": true,
+          "create": true,
+          "edit": true,
+          "delete": true,
+          "manage": true,
+          "approve": true,
+          "export": true
+        },
+        "library": {
+          "view": true,
+          "create": true,
+          "edit": true,
+          "delete": true,
+          "manage": true,
+          "approve": true,
+          "export": true
+        },
+        "users": {
+          "view": true,
+          "create": true,
+          "edit": true,
+          "delete": true,
+          "manage": true,
+          "approve": true,
+          "export": true
+        },
+        "settings": {
+          "view": true,
+          "create": true,
+          "edit": true,
+          "delete": true,
+          "manage": true,
+          "approve": true,
+          "export": true
+        }
+      }
+    },
+    {
+      "id": "manager",
+      "name": "Manager",
+      "description": "Manages events, bookings, clubs, devices, reports, and library.",
+      "color": "#1565c0",
+      "isSystem": true,
+      "permissions": {
+        "dashboard": {
+          "view": true,
+          "create": false,
+          "edit": false,
+          "delete": false,
+          "manage": false,
+          "approve": false,
+          "export": false
+        },
+        "events": {
+          "view": true,
+          "create": true,
+          "edit": true,
+          "delete": true,
+          "manage": true,
+          "approve": true,
+          "export": true
+        },
+        "bookings": {
+          "view": true,
+          "create": true,
+          "edit": true,
+          "delete": false,
+          "manage": false,
+          "approve": true,
+          "export": true
+        },
+        "ticketHistory": {
+          "view": true,
+          "create": false,
+          "edit": false,
+          "delete": false,
+          "manage": false,
+          "approve": false,
+          "export": true
+        },
+        "transactions": {
+          "view": true,
+          "create": false,
+          "edit": false,
+          "delete": false,
+          "manage": false,
+          "approve": false,
+          "export": true
+        },
+        "devices": {
+          "view": true,
+          "create": true,
+          "edit": true,
+          "delete": false,
+          "manage": false,
+          "approve": false,
+          "export": false
+        },
+        "clubs": {
+          "view": true,
+          "create": false,
+          "edit": true,
+          "delete": false,
+          "manage": false,
+          "approve": false,
+          "export": false
+        },
+        "reports": {
+          "view": true,
+          "create": false,
+          "edit": false,
+          "delete": false,
+          "manage": false,
+          "approve": false,
+          "export": true
+        },
+        "logs": {
+          "view": true,
+          "create": false,
+          "edit": false,
+          "delete": false,
+          "manage": false,
+          "approve": false,
+          "export": false
+        },
+        "library": {
+          "view": true,
+          "create": true,
+          "edit": true,
+          "delete": false,
+          "manage": false,
+          "approve": false,
+          "export": false
+        },
+        "users": {
+          "view": true,
+          "create": false,
+          "edit": false,
+          "delete": false,
+          "manage": false,
+          "approve": false,
+          "export": false
+        },
+        "settings": {
+          "view": true,
+          "create": false,
+          "edit": false,
+          "delete": false,
+          "manage": false,
+          "approve": false,
+          "export": false
+        }
+      }
+    },
+    {
+      "id": "staff",
+      "name": "Staff",
+      "description": "Day-to-day viewing and ticket/booking operations.",
+      "color": "#15803d",
+      "isSystem": true,
+      "permissions": {
+        "dashboard": {
+          "view": true,
+          "create": false,
+          "edit": false,
+          "delete": false,
+          "manage": false,
+          "approve": false,
+          "export": false
+        },
+        "events": {
+          "view": true,
+          "create": false,
+          "edit": false,
+          "delete": false,
+          "manage": false,
+          "approve": false,
+          "export": false
+        },
+        "bookings": {
+          "view": true,
+          "create": false,
+          "edit": true,
+          "delete": false,
+          "manage": false,
+          "approve": false,
+          "export": false
+        },
+        "ticketHistory": {
+          "view": true,
+          "create": false,
+          "edit": false,
+          "delete": false,
+          "manage": false,
+          "approve": false,
+          "export": false
+        },
+        "transactions": {
+          "view": false,
+          "create": false,
+          "edit": false,
+          "delete": false,
+          "manage": false,
+          "approve": false,
+          "export": false
+        },
+        "devices": {
+          "view": false,
+          "create": false,
+          "edit": false,
+          "delete": false,
+          "manage": false,
+          "approve": false,
+          "export": false
+        },
+        "clubs": {
+          "view": false,
+          "create": false,
+          "edit": false,
+          "delete": false,
+          "manage": false,
+          "approve": false,
+          "export": false
+        },
+        "reports": {
+          "view": false,
+          "create": false,
+          "edit": false,
+          "delete": false,
+          "manage": false,
+          "approve": false,
+          "export": false
+        },
+        "logs": {
+          "view": true,
+          "create": false,
+          "edit": false,
+          "delete": false,
+          "manage": false,
+          "approve": false,
+          "export": false
+        },
+        "library": {
+          "view": false,
+          "create": false,
+          "edit": false,
+          "delete": false,
+          "manage": false,
+          "approve": false,
+          "export": false
+        },
+        "users": {
+          "view": false,
+          "create": false,
+          "edit": false,
+          "delete": false,
+          "manage": false,
+          "approve": false,
+          "export": false
+        },
+        "settings": {
+          "view": false,
+          "create": false,
+          "edit": false,
+          "delete": false,
+          "manage": false,
+          "approve": false,
+          "export": false
+        }
+      }
+    }
+  ],
+  "users": [],
+  "invites": []
+}

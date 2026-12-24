@@ -1,7 +1,8 @@
 "use client";
 
 import Link from "next/link";
-import { usePathname, useRouter } from "next/navigation";
+import { usePathname } from "next/navigation";
+import type { LucideIcon } from "lucide-react";
 
 import {
   LayoutDashboard,
@@ -25,6 +26,8 @@ import {
   X,
 } from "lucide-react";
 
+import { useAuth } from "@/Components/Auth/AuthProvider";
+import { Action, getFirstPermittedRoute, ModuleKey } from "@/lib/rbac";
 import styles from "./sidebar.module.css";
 
 interface Club {
@@ -44,11 +47,24 @@ interface SidebarProps {
   onClubChange?: (clubId: string) => void;
 }
 
+type NavItem = {
+  label: string;
+  href: string;
+  icon: LucideIcon;
+  module?: ModuleKey;
+  action?: Action;
+};
+
+type NavSection = {
+  title: string;
+  items: NavItem[];
+};
+
 /* Folder names decide the URL, and capital letters matter:
    app/Events/page.tsx          -> /Events
    app/Events/Add/page.tsx      -> /Events/Add
    app/Events/Details/page.tsx  -> /Events/Details?id=1 */
-const NAV_SECTIONS = [
+const NAV_SECTIONS: NavSection[] = [
   {
     title: "Workspace",
     items: [
@@ -56,26 +72,36 @@ const NAV_SECTIONS = [
         label: "All Events",
         href: "/Events",
         icon: CalendarDays,
+        module: "events",
+        action: "view",
       },
       {
         label: "Create Event",
         href: "/Events/Add",
         icon: PlusCircle,
+        module: "events",
+        action: "create",
       },
       {
         label: "Devices",
         href: "/devices",
         icon: Smartphone,
+        module: "devices",
+        action: "view",
       },
       {
         label: "Venue & Table Booking",
         href: "/VenueandTableBooking",
         icon: Armchair,
+        module: "bookings",
+        action: "view",
       },
       {
         label: "Configurations",
         href: "/configurations",
         icon: Settings,
+        module: "settings",
+        action: "view",
       },
     ],
   },
@@ -84,29 +110,39 @@ const NAV_SECTIONS = [
     title: "Operations",
     items: [
       {
-        label: " Logs",
+        label: "Activity Logs",
         href: "/Logs",
         icon: ScanLine,
+        module: "logs",
+        action: "view",
       },
       {
         label: "Ticket History",
         href: "/TicketHistory",
         icon: Ticket,
+        module: "ticketHistory",
+        action: "view",
       },
       {
         label: "Transaction History",
         href: "/TransactionHistory",
         icon: Receipt,
+        module: "transactions",
+        action: "view",
       },
       {
         label: "Reports",
         href: "/Report",
         icon: FileText,
+        module: "reports",
+        action: "view",
       },
       {
         label: "Event End Report",
         href: "/EventEndRport",
         icon: FileBarChart2,
+        module: "reports",
+        action: "view",
       },
     ],
   },
@@ -118,21 +154,29 @@ const NAV_SECTIONS = [
         label: "Library",
         href: "/Library",
         icon: Library,
+        module: "library",
+        action: "view",
       },
       {
         label: "Team & Access",
         href: "/TeamAndAccess",
         icon: Users,
+        module: "users",
+        action: "view",
       },
       {
         label: "Clubs",
         href: "/Clubs",
         icon: Building2,
+        module: "clubs",
+        action: "view",
       },
       {
         label: "Confirm Paid Booking",
         href: "/ConformPaidBooking",
         icon: FileCheck,
+        module: "bookings",
+        action: "view",
       },
       {
         label: "Change Password",
@@ -153,7 +197,10 @@ export default function Sidebar({
   onClubChange,
 }: SidebarProps) {
   const pathname = usePathname();
-  const router = useRouter();
+  const { user, can, logout } = useAuth();
+
+  // no sidebar on the login page or when unauthenticated
+  if (pathname === "/Login" || !user) return null;
 
   // "All Events" also covers Event Details, but not Create Event
   const isActive = (href: string) => {
@@ -168,18 +215,11 @@ export default function Sidebar({
   };
 
   const handleLogout = () => {
-    try {
-      localStorage.removeItem("rz-user");
-    } catch {
-      // storage blocked: nothing was saved
-    }
-
     onClose?.();
-
     if (onLogout) {
       onLogout();
     } else {
-      router.push("/Login");
+      logout();
     }
   };
 
@@ -187,20 +227,20 @@ export default function Sidebar({
     onClose?.();
   };
 
-  // no sidebar on the login page
-  if (pathname === "/Login") return null;
+  const homeHref = getFirstPermittedRoute(user.permissions);
+
+  const visibleSections = NAV_SECTIONS.map((section) => ({
+    ...section,
+    items: section.items.filter(
+      (item) => !item.module || can(item.module, item.action ?? "view")
+    ),
+  })).filter((section) => section.items.length > 0);
 
   const selectedClubName =
-    clubs.find(
-      (club) =>
-        club._id === selectedClub ||
-        club.id === selectedClub
-    )?.clubName ||
-    clubs.find(
-      (club) =>
-        club._id === selectedClub ||
-        club.id === selectedClub
-    )?.name ||
+    clubs.find((club) => club._id === selectedClub || club.id === selectedClub)
+      ?.clubName ||
+    clubs.find((club) => club._id === selectedClub || club.id === selectedClub)
+      ?.name ||
     "Select Club";
 
   return (
@@ -225,7 +265,7 @@ export default function Sidebar({
         {/* Header / Logo */}
         <div className={styles["mini-sidebar-header"]}>
           <Link
-            href="/Events"
+            href={homeHref}
             className={styles["mini-sidebar-brand"]}
             onClick={handleNavigation}
           >
@@ -254,28 +294,20 @@ export default function Sidebar({
         {/* Club Selector */}
         {!collapsed && clubs.length > 0 && (
           <div className={styles["mini-sidebar-club"]}>
-            <Building2
-              size={17}
-              className={styles["mini-sidebar-club-icon"]}
-            />
+            <Building2 size={17} className={styles["mini-sidebar-club-icon"]} />
 
             <select
               value={selectedClub}
               onChange={(e) => onClubChange?.(e.target.value)}
               aria-label="Select club"
             >
-              <option value="">
-                {selectedClubName}
-              </option>
+              <option value="">{selectedClubName}</option>
 
               {clubs.map((club, index) => {
                 const clubId = club._id || club.id || "";
 
                 return (
-                  <option
-                    key={clubId || index}
-                    value={clubId}
-                  >
+                  <option key={clubId || index} value={clubId}>
                     {club.clubName || club.name || "Unnamed Club"}
                   </option>
                 );
@@ -291,11 +323,8 @@ export default function Sidebar({
 
         {/* Navigation */}
         <div className={styles["mini-sidebar-scroll"]}>
-          {NAV_SECTIONS.map((section) => (
-            <div
-              className={styles["mini-sidebar-section"]}
-              key={section.title}
-            >
+          {visibleSections.map((section) => (
+            <div className={styles["mini-sidebar-section"]} key={section.title}>
               {!collapsed && (
                 <div className={styles["mini-sidebar-section-title"]}>
                   {section.title}
@@ -321,9 +350,7 @@ export default function Sidebar({
                       <Icon size={19} />
 
                       {!collapsed && (
-                        <span className={styles["nav-label"]}>
-                          {item.label}
-                        </span>
+                        <span className={styles["nav-label"]}>{item.label}</span>
                       )}
                     </Link>
                   );
@@ -335,6 +362,25 @@ export default function Sidebar({
 
         {/* Footer */}
         <div className={styles["mini-sidebar-footer"]}>
+          {!collapsed && (
+            <div
+              style={{
+                padding: "4px 6px 8px",
+                fontSize: 12,
+                color: "var(--sb-muted)",
+                overflow: "hidden",
+                textOverflow: "ellipsis",
+                whiteSpace: "nowrap",
+              }}
+              title={`${user.name} (${user.roleName})`}
+            >
+              <strong style={{ display: "block", color: "var(--sb-text)", fontSize: 13 }}>
+                {user.name}
+              </strong>
+              <span>{user.roleName}</span>
+            </div>
+          )}
+
           <button
             type="button"
             className={styles["mini-nav-link"]}
@@ -343,11 +389,7 @@ export default function Sidebar({
           >
             <LogOut size={19} />
 
-            {!collapsed && (
-              <span className={styles["nav-label"]}>
-                Logout
-              </span>
-            )}
+            {!collapsed && <span className={styles["nav-label"]}>Logout</span>}
           </button>
         </div>
       </aside>

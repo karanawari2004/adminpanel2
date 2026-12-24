@@ -105,6 +105,21 @@
 .ta-drawer-actions { display: flex; justify-content: flex-end; gap: 10px; }
 .ta-drawer-actions button { padding: 0 20px; border-radius: 10px; }
 
+/* Module access badges & custom role helpers */
+.ta-mod-list { display: flex; flex-wrap: wrap; gap: 4px; margin-top: 4px; }
+.ta-mod-tag { display: inline-block; padding: 2px 8px; border-radius: 99px; background: #f1effc; color: #3a16c9; font-size: 11px; font-weight: 600; }
+.ta-mod-more { display: inline-block; padding: 2px 8px; border-radius: 99px; background: #eceef3; color: #414860; font-size: 11px; font-weight: 600; }
+.ta-chip.super_admin { background: #4c1dd1; color: #fff; }
+.ta-chip.staff { background: #e0f6e6; color: #11662f; }
+.ta-chip.custom { background: #f3e8ff; color: #6b21a8; }
+.ta-roles-bar { display: flex; flex-wrap: wrap; justify-content: space-between; align-items: center; gap: 10px; }
+.ta-perm-tools { display: flex; flex-wrap: wrap; gap: 8px; align-items: center; }
+.ta-perm-row button.ta-row-toggle { border: 0; background: none; color: #3a16c9; font-size: 12px; font-weight: 600; padding: 0; text-align: left; }
+.ta-note-row { display: flex; flex-wrap: wrap; justify-content: space-between; align-items: center; gap: 10px; }
+.ta-delete-btn { border-color: #f0b8bd; color: #b4182a; }
+.ta-user-row-wide { grid-template-columns: 2.2fr 1fr 1fr 1.6fr 0.9fr 210px; }
+.ta-users-wide { min-width: 960px; }
+
 @media (max-width: 600px) {
   .ta-main { flex-basis: 100%; padding: 16px 10px; }
   .ta-page h1 { font-size: 26px; }

@@ -1,344 +1,706 @@
 "use client";
 
 import { useEffect, useState } from "react";
-import { Inter } from "next/font/google";
+import { useAuth } from "@/Components/Auth/AuthProvider";
+import {
+  addTeamMember,
+  createCustomRole,
+  deleteCustomRole,
+  deleteTeamMember,
+  readFrontendStore,
+  saveRolePermissions,
+  subscribeAuthStore,
+  toPublicUser,
+  updateTeamMember,
+} from "@/lib/authStore";
+import {
+  ACTION_LABELS,
+  ACTIONS,
+  Action,
+  emptyActionMap,
+  fullActionMap,
+  getPermittedModules,
+  MODULE_LABEL_MAP,
+  ModuleKey,
+  MODULES,
+  PermissionMatrix,
+  PublicUser,
+  ROLE_COLORS,
+  RoleRecord,
+} from "@/lib/rbac";
 import "./TeamAndAccess.css";
 
-const inter = Inter({ subsets: ["latin"] });
+const CLUBS = ["All Clubs", "Thalassa", "Goa Club", "Rizztixx"];
 
-/* Set to true only if your app layout does NOT already have a sidebar */
-const SHOW_SIDEBAR = false;
+type Tab = "users" | "perms";
 
-const ROLES = ["Admin", "Manager", "Operator", "Cashier", "Employee"] as const;
-const CLUBS = ["Thalassa", "All Clubs"];
-const MODULES = ["Events", "Devices", "Configurations", "Ticket-History", "Reports"];
-const COLS = ["View", "Create", "Edit", "Delete", "Manage", "Approve", "Export"];
-const STORAGE_KEY = "rz-team-v2";
-
-type Role = (typeof ROLES)[number];
-type Tab = "users" | "perms" | "inv";
-type Perms = Record<Role, boolean[][]>;
-type User = {
-  name: string; email: string; role: Role; club: string;
-  status: "Active" | "Inactive"; joined: string; color: string;
-};
-type Invite = {
-  name: string; email: string; role: Role; club: string;
-  status: "Pending" | "Expired"; sent: string; color: string;
-};
-type Form = {
-  editing: string | null; name: string; email: string;
-  role: Role; club: string; error: string;
+type MemberForm = {
+  editingId: string | null;
+  name: string;
+  email: string;
+  password: string;
+  roleId: string;
+  club: string;
+  status: "Active" | "Inactive";
+  error: string;
 };
 
-const rows = (list: string[]) => list.map((r) => r.split("").map((x) => x === "1"));
-
-const START: Perms = {
-  Admin: rows(["1111111", "1111111", "1111111", "1111111", "1111111"]),
-  Manager: rows(["1111111", "1110000", "1010100", "1000001", "1000001"]),
-  Operator: rows(["1010000", "1010000", "0000000", "1000000", "0000000"]),
-  Cashier: rows(["1000000", "0000000", "0000000", "1000001", "0000000"]),
-  Employee: rows(["1000000", "0000000", "0000000", "0000000", "0000000"]),
+type RoleForm = {
+  name: string;
+  description: string;
+  color: string;
+  error: string;
 };
-
-const START_USERS: User[] = [
-  { name: "Karan Awari", email: "karan.awari@gmail.com", role: "Admin", club: "All Clubs", status: "Active", joined: "15 Nov 2026", color: "#6d28d9" },
-  { name: "Anya Rao", email: "anya.rao@rizztix.com", role: "Manager", club: "Thalassa", status: "Active", joined: "10 Nov 2026", color: "#1565c0" },
-  { name: "Ishan Joshi", email: "ishan.joshi@rizztix.com", role: "Operator", club: "Thalassa", status: "Active", joined: "08 Nov 2026", color: "#15803d" },
-  { name: "Ira Shah", email: "ira.shah@rizztix.com", role: "Cashier", club: "Thalassa", status: "Active", joined: "05 Nov 2026", color: "#b45309" },
-  { name: "Ravi Das", email: "ravi.das@rizztix.com", role: "Employee", club: "Thalassa", status: "Inactive", joined: "01 Nov 2026", color: "#5b6178" },
-];
-
-const START_INVITES: Invite[] = [
-  { name: "Sneha Patil", email: "sneha.patil@rizztix.com", role: "Employee", club: "Thalassa", status: "Pending", sent: "2 days ago", color: "#4c1dd1" },
-  { name: "Mayur Vichare", email: "mayur.vichare@rizztix.com", role: "Employee", club: "Thalassa", status: "Pending", sent: "3 days ago", color: "#1565c0" },
-  { name: "Devansh Shinde", email: "devansh.shinde@rizztix.com", role: "Employee", club: "Thalassa", status: "Expired", sent: "5 days ago", color: "#15803d" },
-];
-
-const NAV = [
-  ["WORKSPACE", ["All Events", "Create Event", "Devices", "Venue & Table Booking", "Configurations"]],
-  ["OPERATIONS", ["Activity Logs", "Ticket History", "Transaction History", "Reports", "Event End Report"]],
-  ["MANAGEMENT", ["Library", "Team & Access", "Clubs", "Change Password", "Confirm Paid Booking", "Logout"]],
-] as const;
 
 const initials = (name: string) =>
-  name.trim().split(/\s+/).map((w) => w[0]).join("").slice(0, 2).toUpperCase();
+  name
+    .trim()
+    .split(/\s+/)
+    .map((w) => w[0])
+    .join("")
+    .slice(0, 2)
+    .toUpperCase();
 
 function Avatar({ name, color }: { name: string; color: string }) {
-  return <span className="ta-avatar" style={{ background: color }}>{initials(name)}</span>;
+  return (
+    <span className="ta-avatar" style={{ background: color }}>
+      {initials(name)}
+    </span>
+  );
+}
+
+function roleChipClass(roleId: string): string {
+  if (roleId === "super_admin") return "super_admin";
+  if (roleId === "admin") return "admin";
+  if (roleId === "manager") return "manager";
+  if (roleId === "operator") return "operator";
+  if (roleId === "cashier") return "cashier";
+  if (roleId === "employee") return "employee";
+  if (roleId === "staff") return "staff";
+  return "custom";
+}
+
+function cloneMatrix(m: PermissionMatrix): PermissionMatrix {
+  return JSON.parse(JSON.stringify(m)) as PermissionMatrix;
+}
+
+function countMatrixDiff(a: PermissionMatrix, b: PermissionMatrix): number {
+  let diff = 0;
+  for (const mod of MODULES) {
+    for (const act of ACTIONS) {
+      if (Boolean(a[mod.key]?.[act]) !== Boolean(b[mod.key]?.[act])) {
+        diff += 1;
+      }
+    }
+  }
+  return diff;
 }
 
 export default function TeamAndAccessPage() {
+  const { user: currentUser, can, refreshSession } = useAuth();
   const [tab, setTab] = useState<Tab>("users");
+  const [roles, setRoles] = useState<RoleRecord[]>([]);
+  const [users, setUsers] = useState<PublicUser[]>([]);
+  const [selectedRoleId, setSelectedRoleId] = useState("manager");
+  const [draftPerms, setDraftPerms] = useState<Record<string, PermissionMatrix>>({});
+
   const [q, setQ] = useState("");
   const [fRole, setFRole] = useState("");
   const [fStatus, setFStatus] = useState("");
-  const [role, setRole] = useState<Role>("Manager");
+  const [fModule, setFModule] = useState("");
   const [toast, setToast] = useState("");
-  const [undo, setUndo] = useState<{ users: User[]; invites: Invite[] } | null>(null);
-  const [form, setForm] = useState<Form | null>(null);
-  const [saved, setSaved] = useState<Perms>(START);
-  const [draft, setDraft] = useState<Perms>(START);
-  const [users, setUsers] = useState<User[]>(START_USERS);
-  const [invites, setInvites] = useState<Invite[]>(START_INVITES);
-  const [loaded, setLoaded] = useState(false);
+  const [memberForm, setMemberForm] = useState<MemberForm | null>(null);
+  const [roleForm, setRoleForm] = useState<RoleForm | null>(null);
+  const [busy, setBusy] = useState(false);
+
+  const canCreateUser = can("users", "create");
+  const canEditUser = can("users", "edit") || can("users", "manage");
+  const canDeleteUser = can("users", "delete");
+  const canManageRoles = can("users", "manage");
+
+  const loadFromStore = () => {
+    const store = readFrontendStore();
+    setRoles(store.roles);
+    setUsers(store.users.map((u) => toPublicUser(u, store.roles)));
+    setDraftPerms(
+      Object.fromEntries(
+        store.roles.map((r) => [r.id, cloneMatrix(r.permissions)])
+      )
+    );
+    setSelectedRoleId((prev) =>
+      store.roles.some((r) => r.id === prev) ? prev : store.roles[0]?.id ?? "super_admin"
+    );
+  };
 
   useEffect(() => {
-    try {
-      const raw = localStorage.getItem(STORAGE_KEY);
-      if (raw) {
-        const data = JSON.parse(raw);
-        setUsers(data.users);
-        setInvites(data.invites);
-        setSaved(data.saved);
-        setDraft(data.saved);
-      }
-    } catch {
-      /* unreadable storage: keep the defaults */
-    }
-    setLoaded(true);
+    const timer = window.setTimeout(loadFromStore, 0);
+    const unsub = subscribeAuthStore(loadFromStore);
+    return () => {
+      window.clearTimeout(timer);
+      unsub();
+    };
   }, []);
 
-  useEffect(() => {
-    if (!loaded) return;
-    try {
-      localStorage.setItem(STORAGE_KEY, JSON.stringify({ users, invites, saved }));
-    } catch {
-      setToast("Could not save in this browser.");
-    }
-  }, [loaded, users, invites, saved]);
+  const selectedRole =
+    roles.find((r) => r.id === selectedRoleId) ?? roles[0] ?? null;
+  const activeMatrix = selectedRole
+    ? draftPerms[selectedRole.id] ?? selectedRole.permissions
+    : null;
+  const locked = !canManageRoles || Boolean(selectedRole?.isLocked);
 
-  /* Show a message and remember the previous lists for Undo */
-  const act = (message: string) => {
-    setUndo({ users, invites });
-    setToast(message);
-  };
+  const totalUnsaved = roles.reduce((sum, r) => {
+    const draft = draftPerms[r.id];
+    return draft ? sum + countMatrixDiff(draft, r.permissions) : sum;
+  }, 0);
 
   const query = q.trim().toLowerCase();
-  const list = users.filter(
-    (u) =>
-      (!fRole || u.role === fRole) &&
-      (!fStatus || u.status === fStatus) &&
-      (!query || `${u.name} ${u.email}`.toLowerCase().includes(query))
-  );
-
-  const locked = role === "Admin";
-  const changes = ROLES.reduce(
-    (total, r) =>
-      total + draft[r].reduce((n, row, a) => n + row.filter((v, b) => v !== saved[r][a][b]).length, 0),
-    0
-  );
-  const clean = changes === 0;
-
-  const flip = (a: number, b: number) =>
-    setDraft((d) => ({
-      ...d,
-      [role]: d[role].map((row, i) => row.map((v, j) => (i === a && j === b ? !v : v))),
-    }));
-
-  const toggleUser = (user: User) => {
-    const status = user.status === "Active" ? "Inactive" : "Active";
-    act(`${user.name} is now ${status.toLowerCase()}.`);
-    setUsers(users.map((u) => (u.email === user.email ? { ...u, status } : u)));
-  };
-
-  const resend = (invite: Invite) => {
-    act(`Invitation sent to ${invite.name}.`);
-    setInvites(invites.map((i) => (i.email === invite.email ? { ...i, status: "Pending", sent: "Just now" } : i)));
-  };
-
-  const cancelInvite = (invite: Invite) => {
-    act(`Invitation for ${invite.name} cancelled.`);
-    setInvites(invites.filter((i) => i.email !== invite.email));
-  };
-
-  const field = (key: "name" | "email" | "role" | "club", value: string) =>
-    setForm((f) => (f ? { ...f, [key]: value, error: "" } : f));
-
-  const submit = () => {
-    if (!form) return;
-    const name = form.name.trim();
-    const email = form.email.trim().toLowerCase();
-    if (!name || !/^\S+@\S+\.\S+$/.test(email)) {
-      return setForm({ ...form, error: "Enter a name and a valid email." });
+  const filteredUsers = users.filter((u) => {
+    if (fRole && u.roleId !== fRole) return false;
+    if (fStatus && u.status !== fStatus) return false;
+    if (fModule && !u.permissions[fModule as ModuleKey]?.view) return false;
+    if (query && !`${u.name} ${u.email} ${u.roleName}`.toLowerCase().includes(query)) {
+      return false;
     }
-    if ([...users, ...invites].some((x) => x.email === email && x.email !== form.editing)) {
-      return setForm({ ...form, error: "This email is already in use." });
+    return true;
+  });
+
+  const flipCell = (mod: ModuleKey, act: Action) => {
+    if (!selectedRole || locked || !activeMatrix) return;
+    setDraftPerms((prev) => {
+      const current = cloneMatrix(prev[selectedRole.id] ?? selectedRole.permissions);
+      current[mod][act] = !current[mod][act];
+      // Ticking any action automatically enables View for usability
+      if (act !== "view" && current[mod][act]) {
+        current[mod].view = true;
+      }
+      // Unticking View clears the remaining actions on that module
+      if (act === "view" && !current[mod].view) {
+        current[mod] = emptyActionMap();
+      }
+      return { ...prev, [selectedRole.id]: current };
+    });
+  };
+
+  const toggleModuleAll = (mod: ModuleKey) => {
+    if (!selectedRole || locked || !activeMatrix) return;
+    const allChecked = ACTIONS.every((a) => activeMatrix[mod]?.[a]);
+    setDraftPerms((prev) => {
+      const current = cloneMatrix(prev[selectedRole.id] ?? selectedRole.permissions);
+      current[mod] = allChecked ? emptyActionMap() : fullActionMap();
+      return { ...prev, [selectedRole.id]: current };
+    });
+  };
+
+  const setRoleAll = (grant: boolean) => {
+    if (!selectedRole || locked) return;
+    setDraftPerms((prev) => {
+      const next = {} as PermissionMatrix;
+      for (const m of MODULES) {
+        next[m.key] = grant ? fullActionMap() : emptyActionMap();
+      }
+      return { ...prev, [selectedRole.id]: next };
+    });
+  };
+
+  const saveAllPermissions = () => {
+    if (!canManageRoles) return;
+    let savedCount = 0;
+    for (const r of roles) {
+      if (r.isLocked) continue;
+      const draft = draftPerms[r.id];
+      if (!draft || countMatrixDiff(draft, r.permissions) === 0) continue;
+      const res = saveRolePermissions(r.id, draft);
+      if (!res.ok) {
+        setToast(res.error);
+        return;
+      }
+      savedCount += 1;
     }
-    const { role: newRole, club, editing } = form;
-    if (editing) {
-      act(`${name} updated.`);
-      setUsers(users.map((u) => (u.email === editing ? { ...u, name, email, role: newRole, club } : u)));
+    loadFromStore();
+    refreshSession();
+    setToast(
+      savedCount > 0
+        ? `Saved permission changes for ${savedCount} role(s). Applied immediately.`
+        : "No changes to save."
+    );
+  };
+
+  const discardPermissions = () => {
+    setDraftPerms(
+      Object.fromEntries(roles.map((r) => [r.id, cloneMatrix(r.permissions)]))
+    );
+    setToast("Unsaved permission changes discarded.");
+  };
+
+  const handleToggleUserStatus = async (target: PublicUser) => {
+    if (!currentUser || !canEditUser) return;
+    const nextStatus = target.status === "Active" ? "Inactive" : "Active";
+    const res = await updateTeamMember(currentUser, target.id, {
+      status: nextStatus,
+    });
+    if (!res.ok) {
+      setToast(res.error);
+      return;
+    }
+    loadFromStore();
+    refreshSession();
+    setToast(`${target.name} is now ${nextStatus.toLowerCase()}.`);
+  };
+
+  const handleDeleteUser = (target: PublicUser) => {
+    if (!currentUser || !canDeleteUser) return;
+    if (!window.confirm(`Remove ${target.name} from the team?`)) return;
+    const res = deleteTeamMember(currentUser, target.id);
+    if (!res.ok) {
+      setToast(res.error);
+      return;
+    }
+    loadFromStore();
+    refreshSession();
+    setToast(`${target.name} removed.`);
+  };
+
+  const handleSubmitMember = async () => {
+    if (!memberForm || !currentUser) return;
+    setBusy(true);
+
+    if (memberForm.editingId) {
+      const res = await updateTeamMember(currentUser, memberForm.editingId, {
+        name: memberForm.name,
+        email: memberForm.email,
+        roleId: memberForm.roleId,
+        club: memberForm.club,
+        status: memberForm.status,
+        password: memberForm.password || undefined,
+      });
+      setBusy(false);
+      if (!res.ok) {
+        setMemberForm({ ...memberForm, error: res.error });
+        return;
+      }
+      setToast(`${res.user.name} updated.`);
     } else {
-      act(`Invitation sent to ${name}.`);
-      setInvites([{ name, email, role: newRole, club, status: "Pending", sent: "Just now", color: "#4c1dd1" }, ...invites]);
-      setTab("inv");
+      const res = await addTeamMember(currentUser, {
+        name: memberForm.name,
+        email: memberForm.email,
+        password: memberForm.password,
+        roleId: memberForm.roleId,
+        club: memberForm.club,
+        status: memberForm.status,
+      });
+      setBusy(false);
+      if (!res.ok) {
+        setMemberForm({ ...memberForm, error: res.error });
+        return;
+      }
+      setToast(`${res.user.name} added. They can sign in immediately.`);
     }
-    setForm(null);
+
+    setMemberForm(null);
+    loadFromStore();
+    refreshSession();
   };
 
-  const tabs: [Tab, string, number][] = [
-    ["users", "Users", users.length],
-    ["perms", "Permissions", ROLES.length],
-    ["inv", "Pending Invitations", invites.length],
-  ];
+  const handleCreateRole = () => {
+    if (!roleForm) return;
+    const base = selectedRole
+      ? cloneMatrix(selectedRole.permissions)
+      : Object.fromEntries(
+          MODULES.map((m) => [m.key, emptyActionMap()])
+        ) as PermissionMatrix;
+    const res = createCustomRole({
+      name: roleForm.name,
+      description: roleForm.description,
+      color: roleForm.color,
+      permissions: base,
+    });
+    if (!res.ok) {
+      setRoleForm({ ...roleForm, error: res.error });
+      return;
+    }
+    setRoleForm(null);
+    loadFromStore();
+    setSelectedRoleId(res.role.id);
+    setTab("perms");
+    setToast(`Custom role "${res.role.name}" created. Adjust its permissions below.`);
+  };
+
+  const handleDeleteRole = () => {
+    if (!selectedRole || selectedRole.isSystem) return;
+    if (!window.confirm(`Delete custom role "${selectedRole.name}"?`)) return;
+    const res = deleteCustomRole(selectedRole.id);
+    if (!res.ok) {
+      setToast(res.error);
+      return;
+    }
+    loadFromStore();
+    refreshSession();
+    setToast(`Role "${selectedRole.name}" deleted.`);
+  };
+
+  const assignableRoles = roles.filter(
+    (r) => r.id !== "super_admin" || currentUser?.isSuperAdmin
+  );
 
   return (
-    <div className={`ta-page ${inter.className}`}>
-      {SHOW_SIDEBAR && (
-        <nav className="ta-nav" aria-label="Main">
-          <div className="ta-logo">RIZZTIX</div>
-          {NAV.map(([title, items]) => (
-            <div className="ta-nav-group" key={title}>
-              <div className="ta-nav-title">{title}</div>
-              {items.map((label) => (
-                <div key={label} className={`ta-nav-item ${label === "Team & Access" ? "active" : ""}`}>{label}</div>
-              ))}
-            </div>
-          ))}
-        </nav>
-      )}
-
+    <div className="ta-page">
       <main className="ta-main">
         <header className="ta-header">
           <div>
             <h1>Team &amp; Access</h1>
-            <p>Manage your team members and their permissions</p>
+            <p>Manage team members, roles, and module permissions</p>
           </div>
-          <button
-            type="button"
-            className="ta-btn-primary ta-invite"
-            onClick={() => setForm({ editing: null, name: "", email: "", role: "Employee", club: "Thalassa", error: "" })}
-          >
-            + Invite User
-          </button>
+          {canCreateUser && (
+            <button
+              type="button"
+              className="ta-btn-primary ta-invite"
+              onClick={() =>
+                setMemberForm({
+                  editingId: null,
+                  name: "",
+                  email: "",
+                  password: "",
+                  roleId: assignableRoles.find((r) => r.id === "staff")?.id ?? assignableRoles[0]?.id ?? "staff",
+                  club: "All Clubs",
+                  status: "Active",
+                  error: "",
+                })
+              }
+            >
+              + Add Member
+            </button>
+          )}
         </header>
 
         <div className="ta-tabs">
-          {tabs.map(([key, label, count]) => (
-            <button
-              key={key}
-              type="button"
-              className="ta-tab"
-              aria-pressed={tab === key}
-              onClick={() => { setTab(key); setToast(""); }}
-            >
-              {label}
-              <span className="ta-count">{count}</span>
-            </button>
-          ))}
+          <button
+            type="button"
+            className="ta-tab"
+            aria-pressed={tab === "users"}
+            onClick={() => {
+              setTab("users");
+              setToast("");
+            }}
+          >
+            Team Members
+            <span className="ta-count">{users.length}</span>
+          </button>
+          <button
+            type="button"
+            className="ta-tab"
+            aria-pressed={tab === "perms"}
+            onClick={() => {
+              setTab("perms");
+              setToast("");
+            }}
+          >
+            Roles &amp; Permissions
+            <span className="ta-count">{roles.length}</span>
+          </button>
         </div>
 
         {toast && (
           <div className="ta-toast" role="status">
             <span>{toast}</span>
-            {undo && (
-              <button
-                type="button"
-                onClick={() => {
-                  setUsers(undo.users);
-                  setInvites(undo.invites);
-                  setUndo(null);
-                  setToast("Change undone.");
-                }}
-              >
-                Undo
-              </button>
-            )}
+            <button type="button" onClick={() => setToast("")}>
+              Dismiss
+            </button>
           </div>
         )}
 
         {tab === "users" && (
           <section className="ta-card">
             <div className="ta-filters">
-              <input className="ta-search" aria-label="Search by name or email" placeholder="Search by name or email..." value={q} onChange={(e) => setQ(e.target.value)} />
-              <select aria-label="Role" value={fRole} onChange={(e) => setFRole(e.target.value)}>
+              <input
+                className="ta-search"
+                aria-label="Search by name or email"
+                placeholder="Search by name, email, or role..."
+                value={q}
+                onChange={(e) => setQ(e.target.value)}
+              />
+              <select
+                aria-label="Filter by role"
+                value={fRole}
+                onChange={(e) => setFRole(e.target.value)}
+              >
                 <option value="">All Roles</option>
-                {ROLES.map((r) => <option key={r}>{r}</option>)}
+                {roles.map((r) => (
+                  <option key={r.id} value={r.id}>
+                    {r.name}
+                  </option>
+                ))}
               </select>
-              <select aria-label="Status" value={fStatus} onChange={(e) => setFStatus(e.target.value)}>
+              <select
+                aria-label="Filter by module"
+                value={fModule}
+                onChange={(e) => setFModule(e.target.value)}
+              >
+                <option value="">All Modules</option>
+                {MODULES.map((m) => (
+                  <option key={m.key} value={m.key}>
+                    {m.label}
+                  </option>
+                ))}
+              </select>
+              <select
+                aria-label="Filter by status"
+                value={fStatus}
+                onChange={(e) => setFStatus(e.target.value)}
+              >
                 <option value="">All Status</option>
-                <option>Active</option>
-                <option>Inactive</option>
+                <option value="Active">Active</option>
+                <option value="Inactive">Inactive</option>
               </select>
-              {(q || fRole || fStatus) && (
-                <button type="button" className="ta-clear" onClick={() => { setQ(""); setFRole(""); setFStatus(""); }}>
+              {(q || fRole || fStatus || fModule) && (
+                <button
+                  type="button"
+                  className="ta-clear"
+                  onClick={() => {
+                    setQ("");
+                    setFRole("");
+                    setFStatus("");
+                    setFModule("");
+                  }}
+                >
                   Clear filters
                 </button>
               )}
             </div>
 
-            <div className="ta-result">Showing {list.length} of {users.length} members</div>
+            <div className="ta-result">
+              Showing {filteredUsers.length} of {users.length} member(s)
+            </div>
 
             <div className="ta-scroll">
-              <div className="ta-users">
-                <div className="ta-user-row ta-head">
-                  <div>Member</div><div>Role</div><div>Club</div><div>Status</div><div>Joined On</div><div>Actions</div>
+              <div className="ta-users ta-users-wide">
+                <div className="ta-user-row ta-user-row-wide ta-head">
+                  <div>Member</div>
+                  <div>Role</div>
+                  <div>Club</div>
+                  <div>Module Access</div>
+                  <div>Status</div>
+                  <div>Actions</div>
                 </div>
-                {list.map((u) => (
-                  <div className="ta-user-row" key={u.email}>
-                    <div className="ta-member">
-                      <Avatar name={u.name} color={u.color} />
+                {filteredUsers.map((u) => {
+                  const mods = getPermittedModules(u.permissions);
+                  const shown = mods.slice(0, 3);
+                  const extra = mods.length - shown.length;
+                  const canTouch =
+                    u.roleId !== "super_admin" || Boolean(currentUser?.isSuperAdmin);
+
+                  return (
+                    <div className="ta-user-row ta-user-row-wide" key={u.id}>
+                      <div className="ta-member">
+                        <Avatar name={u.name} color={u.color} />
+                        <div>
+                          <strong>
+                            {u.name}
+                            {u.id === currentUser?.id ? " (You)" : ""}
+                          </strong>
+                          <small>{u.email}</small>
+                        </div>
+                      </div>
                       <div>
-                        <strong>{u.name}</strong>
-                        <small>{u.email}</small>
+                        <span className={`ta-chip ${roleChipClass(u.roleId)}`}>
+                          {u.roleName}
+                        </span>
+                      </div>
+                      <div>{u.club}</div>
+                      <div>
+                        {u.isSuperAdmin || mods.length === MODULES.length ? (
+                          <span className="ta-mod-tag">All modules</span>
+                        ) : mods.length === 0 ? (
+                          <small>No modules</small>
+                        ) : (
+                          <div className="ta-mod-list">
+                            {shown.map((m) => (
+                              <span key={m} className="ta-mod-tag">
+                                {MODULE_LABEL_MAP[m]}
+                              </span>
+                            ))}
+                            {extra > 0 && (
+                              <span
+                                className="ta-mod-more"
+                                title={mods.map((m) => MODULE_LABEL_MAP[m]).join(", ")}
+                              >
+                                +{extra} more
+                              </span>
+                            )}
+                          </div>
+                        )}
+                      </div>
+                      <div>
+                        <span className={`ta-chip ${u.status.toLowerCase()}`}>
+                          {u.status}
+                        </span>
+                      </div>
+                      <div className="ta-actions">
+                        {canEditUser && canTouch && (
+                          <button
+                            type="button"
+                            className="ta-btn ta-edit"
+                            onClick={() =>
+                              setMemberForm({
+                                editingId: u.id,
+                                name: u.name,
+                                email: u.email,
+                                password: "",
+                                roleId: u.roleId,
+                                club: u.club,
+                                status: u.status,
+                                error: "",
+                              })
+                            }
+                          >
+                            Edit
+                          </button>
+                        )}
+                        {canEditUser && canTouch && u.id !== currentUser?.id && (
+                          <button
+                            type="button"
+                            className="ta-btn"
+                            onClick={() => void handleToggleUserStatus(u)}
+                          >
+                            {u.status === "Active" ? "Deactivate" : "Activate"}
+                          </button>
+                        )}
+                        {canDeleteUser && canTouch && u.id !== currentUser?.id && (
+                          <button
+                            type="button"
+                            className="ta-btn ta-delete-btn"
+                            onClick={() => handleDeleteUser(u)}
+                          >
+                            Remove
+                          </button>
+                        )}
                       </div>
                     </div>
-                    <div><span className={`ta-chip ${u.role.toLowerCase()}`}>{u.role}</span></div>
-                    <div>{u.club}</div>
-                    <div><span className={`ta-chip ${u.status.toLowerCase()}`}>{u.status}</span></div>
-                    <div>{u.joined}</div>
-                    <div className="ta-actions">
-                      <button type="button" className="ta-btn ta-edit" onClick={() => setForm({ editing: u.email, name: u.name, email: u.email, role: u.role, club: u.club, error: "" })}>
-                        Edit
-                      </button>
-                      {u.role !== "Admin" && (
-                        <button type="button" className="ta-btn" onClick={() => toggleUser(u)}>
-                          {u.status === "Active" ? "Deactivate" : "Activate"}
-                        </button>
-                      )}
-                    </div>
+                  );
+                })}
+                {filteredUsers.length === 0 && (
+                  <div className="ta-empty">
+                    No members match the selected filters.
                   </div>
-                ))}
-                {list.length === 0 && <div className="ta-empty">No members match. Clear the filters to see everyone.</div>}
+                )}
               </div>
             </div>
           </section>
         )}
 
-        {tab === "perms" && (
+        {tab === "perms" && selectedRole && activeMatrix && (
           <section className="ta-card">
-            <div>
-              <h2>Permission Management</h2>
-              <p className="ta-sub">Choose a role, then tick what it can do.</p>
+            <div className="ta-roles-bar">
+              <div>
+                <h2>Permission Management</h2>
+                <p className="ta-sub">
+                  Select a role to configure module access. Changes apply immediately.
+                </p>
+              </div>
+              {canManageRoles && (
+                <button
+                  type="button"
+                  className="ta-btn-primary"
+                  onClick={() =>
+                    setRoleForm({
+                      name: "",
+                      description: "",
+                      color: ROLE_COLORS[roles.length % ROLE_COLORS.length],
+                      error: "",
+                    })
+                  }
+                >
+                  + New Custom Role
+                </button>
+              )}
             </div>
 
             <div className="ta-roles">
-              {ROLES.map((r) => (
-                <button key={r} type="button" className="ta-role-btn" aria-pressed={role === r} onClick={() => setRole(r)}>
-                  {r}
+              {roles.map((r) => (
+                <button
+                  key={r.id}
+                  type="button"
+                  className="ta-role-btn"
+                  aria-pressed={selectedRole.id === r.id}
+                  onClick={() => setSelectedRoleId(r.id)}
+                >
+                  {r.name}
+                  {!r.isSystem ? " · Custom" : ""}
                 </button>
               ))}
             </div>
 
-            <div className="ta-note">
-              {locked
-                ? "Admin has full access and cannot be changed."
-                : `Editing ${role} · ${users.filter((u) => u.role === role).length} member(s) affected`}
+            <div className="ta-note ta-note-row">
+              <span>
+                {selectedRole.isLocked
+                  ? "Super Admin has full unrestricted access and cannot be modified."
+                  : !canManageRoles
+                    ? `Viewing ${selectedRole.name} (read-only).`
+                    : `Editing ${selectedRole.name} · ${
+                        users.filter((u) => u.roleId === selectedRole.id).length
+                      } member(s) assigned`}
+              </span>
+              {canManageRoles && !selectedRole.isLocked && (
+                <div className="ta-perm-tools">
+                  <button
+                    type="button"
+                    className="ta-btn"
+                    onClick={() => setRoleAll(true)}
+                  >
+                    Grant all
+                  </button>
+                  <button
+                    type="button"
+                    className="ta-btn"
+                    onClick={() => setRoleAll(false)}
+                  >
+                    Clear all
+                  </button>
+                  {!selectedRole.isSystem && (
+                    <button
+                      type="button"
+                      className="ta-btn ta-delete-btn"
+                      onClick={handleDeleteRole}
+                    >
+                      Delete role
+                    </button>
+                  )}
+                </div>
+              )}
             </div>
 
             <div className="ta-scroll">
               <div className="ta-matrix">
                 <div className="ta-perm-row ta-head">
                   <div>Module</div>
-                  {COLS.map((c) => <div key={c}>{c}</div>)}
+                  {ACTIONS.map((a) => (
+                    <div key={a}>{ACTION_LABELS[a]}</div>
+                  ))}
                 </div>
-                {MODULES.map((name, a) => (
-                  <div className="ta-perm-row" key={name}>
-                    <div>{name}</div>
-                    {COLS.map((col, b) => (
-                      <label key={col}>
-                        <input type="checkbox" aria-label={`${name}: ${col}`} checked={draft[role][a][b]} disabled={locked} onChange={() => flip(a, b)} />
+                {MODULES.map((mod) => (
+                  <div className="ta-perm-row" key={mod.key}>
+                    <div>
+                      {locked ? (
+                        mod.label
+                      ) : (
+                        <button
+                          type="button"
+                          className="ta-row-toggle"
+                          title={`Toggle all permissions for ${mod.label}`}
+                          onClick={() => toggleModuleAll(mod.key)}
+                        >
+                          {mod.label}
+                        </button>
+                      )}
+                    </div>
+                    {ACTIONS.map((act) => (
+                      <label key={act}>
+                        <input
+                          type="checkbox"
+                          aria-label={`${mod.label}: ${ACTION_LABELS[act]}`}
+                          checked={Boolean(activeMatrix[mod.key]?.[act])}
+                          disabled={locked}
+                          onChange={() => flipCell(mod.key, act)}
+                        />
                       </label>
                     ))}
                   </div>
@@ -347,15 +709,24 @@ export default function TeamAndAccessPage() {
             </div>
 
             <div className="ta-save-bar">
-              <span>{clean ? "No unsaved changes" : `${changes} unsaved change(s)`}</span>
-              <button type="button" className="ta-btn ta-discard" disabled={clean} onClick={() => setDraft(saved)}>
+              <span>
+                {totalUnsaved === 0
+                  ? "No unsaved changes"
+                  : `${totalUnsaved} unsaved change(s)`}
+              </span>
+              <button
+                type="button"
+                className="ta-btn ta-discard"
+                disabled={totalUnsaved === 0}
+                onClick={discardPermissions}
+              >
                 Discard changes
               </button>
               <button
                 type="button"
                 className="ta-btn-primary"
-                disabled={clean}
-                onClick={() => { setSaved(draft); setUndo(null); setToast("Permissions saved."); }}
+                disabled={totalUnsaved === 0 || !canManageRoles}
+                onClick={saveAllPermissions}
               >
                 Save Changes
               </button>
@@ -363,49 +734,194 @@ export default function TeamAndAccessPage() {
           </section>
         )}
 
-        {tab === "inv" && (
-          <section className="ta-card ta-invites">
-            <h2>Invitation Status</h2>
-            {invites.map((i) => (
-              <div className="ta-invite-row" key={i.email}>
-                <Avatar name={i.name} color={i.color} />
-                <div className="ta-invite-who">
-                  <strong>{i.name}</strong>
-                  <small>{i.email}</small>
-                </div>
-                <span className={`ta-chip ${i.status.toLowerCase()}`}>{i.status}</span>
-                <span className="ta-sent">{i.sent}</span>
-                <button type="button" className="ta-btn ta-resend" onClick={() => resend(i)}>
-                  {i.status === "Expired" ? "Send again" : "Resend"}
-                </button>
-                <button type="button" className="ta-btn ta-cancel" onClick={() => cancelInvite(i)}>Cancel</button>
+        {memberForm && (
+          <div className="ta-overlay" onClick={() => setMemberForm(null)}>
+            <div
+              className="ta-drawer"
+              role="dialog"
+              aria-modal="true"
+              aria-label={memberForm.editingId ? "Edit member" : "Add member"}
+              onClick={(e) => e.stopPropagation()}
+            >
+              <h2>{memberForm.editingId ? "Edit Member" : "Add Team Member"}</h2>
+              <label>
+                Name
+                <input
+                  value={memberForm.name}
+                  placeholder="Full name"
+                  onChange={(e) =>
+                    setMemberForm({ ...memberForm, name: e.target.value, error: "" })
+                  }
+                />
+              </label>
+              <label>
+                Email
+                <input
+                  type="email"
+                  value={memberForm.email}
+                  placeholder="name@company.com"
+                  onChange={(e) =>
+                    setMemberForm({ ...memberForm, email: e.target.value, error: "" })
+                  }
+                />
+              </label>
+              <label>
+                {memberForm.editingId
+                  ? "New Password (leave blank to keep current)"
+                  : "Password (optional · blank = any 8+ chars demo login)"}
+                <input
+                  type="password"
+                  value={memberForm.password}
+                  placeholder={
+                    memberForm.editingId ? "Optional reset password" : "Set login password"
+                  }
+                  onChange={(e) =>
+                    setMemberForm({
+                      ...memberForm,
+                      password: e.target.value,
+                      error: "",
+                    })
+                  }
+                />
+              </label>
+              <label>
+                Role
+                <select
+                  value={memberForm.roleId}
+                  disabled={memberForm.editingId === currentUser?.id}
+                  onChange={(e) =>
+                    setMemberForm({ ...memberForm, roleId: e.target.value, error: "" })
+                  }
+                >
+                  {assignableRoles.map((r) => (
+                    <option key={r.id} value={r.id}>
+                      {r.name}
+                    </option>
+                  ))}
+                </select>
+              </label>
+              <label>
+                Club
+                <select
+                  value={memberForm.club}
+                  onChange={(e) =>
+                    setMemberForm({ ...memberForm, club: e.target.value, error: "" })
+                  }
+                >
+                  {CLUBS.map((c) => (
+                    <option key={c} value={c}>
+                      {c}
+                    </option>
+                  ))}
+                </select>
+              </label>
+              <label>
+                Status
+                <select
+                  value={memberForm.status}
+                  disabled={memberForm.editingId === currentUser?.id}
+                  onChange={(e) =>
+                    setMemberForm({
+                      ...memberForm,
+                      status: e.target.value as "Active" | "Inactive",
+                      error: "",
+                    })
+                  }
+                >
+                  <option value="Active">Active</option>
+                  <option value="Inactive">Inactive</option>
+                </select>
+              </label>
+              <div className="ta-error" role="alert">
+                {memberForm.error}
               </div>
-            ))}
-            {invites.length === 0 && <div className="ta-empty">No pending invitations. Use Invite User to add someone.</div>}
-          </section>
+              <div className="ta-drawer-actions">
+                <button
+                  type="button"
+                  className="ta-btn"
+                  onClick={() => setMemberForm(null)}
+                >
+                  Cancel
+                </button>
+                <button
+                  type="button"
+                  className="ta-btn-primary"
+                  disabled={busy}
+                  onClick={() => void handleSubmitMember()}
+                >
+                  {busy
+                    ? "Saving..."
+                    : memberForm.editingId
+                      ? "Save Member"
+                      : "Add Member"}
+                </button>
+              </div>
+            </div>
+          </div>
         )}
 
-        {form && (
-          <div className="ta-overlay">
-            <div className="ta-drawer" role="dialog" aria-label={form.editing ? "Edit member" : "Invite User"}>
-              <h2>{form.editing ? "Edit member" : "Invite User"}</h2>
-              <label>Name<input value={form.name} onChange={(e) => field("name", e.target.value)} /></label>
-              <label>Email<input type="email" value={form.email} onChange={(e) => field("email", e.target.value)} /></label>
-              <label>Role
-                <select value={form.role} onChange={(e) => field("role", e.target.value)}>
-                  {ROLES.map((r) => <option key={r}>{r}</option>)}
+        {roleForm && (
+          <div className="ta-overlay" onClick={() => setRoleForm(null)}>
+            <div
+              className="ta-drawer"
+              role="dialog"
+              aria-modal="true"
+              aria-label="Create custom role"
+              onClick={(e) => e.stopPropagation()}
+            >
+              <h2>Create Custom Role</h2>
+              <label>
+                Role Name
+                <input
+                  value={roleForm.name}
+                  placeholder="e.g. Gate Operator, Accountant"
+                  onChange={(e) =>
+                    setRoleForm({ ...roleForm, name: e.target.value, error: "" })
+                  }
+                />
+              </label>
+              <label>
+                Description
+                <input
+                  value={roleForm.description}
+                  placeholder="What can this role do?"
+                  onChange={(e) =>
+                    setRoleForm({ ...roleForm, description: e.target.value })
+                  }
+                />
+              </label>
+              <label>
+                Badge Color
+                <select
+                  value={roleForm.color}
+                  onChange={(e) =>
+                    setRoleForm({ ...roleForm, color: e.target.value })
+                  }
+                >
+                  {ROLE_COLORS.map((c) => (
+                    <option key={c} value={c}>
+                      {c}
+                    </option>
+                  ))}
                 </select>
               </label>
-              <label>Club
-                <select value={form.club} onChange={(e) => field("club", e.target.value)}>
-                  {CLUBS.map((c) => <option key={c}>{c}</option>)}
-                </select>
-              </label>
-              <div className="ta-error" role="alert">{form.error}</div>
+              <div className="ta-error" role="alert">
+                {roleForm.error}
+              </div>
               <div className="ta-drawer-actions">
-                <button type="button" className="ta-btn" onClick={() => setForm(null)}>Close</button>
-                <button type="button" className="ta-btn-primary" onClick={submit}>
-                  {form.editing ? "Save member" : "Send invite"}
+                <button
+                  type="button"
+                  className="ta-btn"
+                  onClick={() => setRoleForm(null)}
+                >
+                  Cancel
+                </button>
+                <button
+                  type="button"
+                  className="ta-btn-primary"
+                  onClick={handleCreateRole}
+                >
+                  Create Role
                 </button>
               </div>
             </div>
