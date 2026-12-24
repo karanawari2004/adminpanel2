@@ -1,5 +1,6 @@
 "use client";
 
+import { useState } from "react";
 import Link from "next/link";
 import { usePathname } from "next/navigation";
 import type { LucideIcon } from "lucide-react";
@@ -24,10 +25,11 @@ import {
   LogOut,
   ChevronDown,
   X,
+  Menu,
 } from "lucide-react";
 
 import { useAuth } from "@/Components/Auth/AuthProvider";
-import { Action, getFirstPermittedRoute, ModuleKey } from "@/lib/rbac";
+import { getFirstPermittedRoute, ModuleKey, Action } from "@/lib/rbac";
 import styles from "./sidebar.module.css";
 
 interface Club {
@@ -60,136 +62,42 @@ type NavSection = {
   items: NavItem[];
 };
 
-/* Folder names decide the URL, and capital letters matter:
-   app/Events/page.tsx          -> /Events
-   app/Events/Add/page.tsx      -> /Events/Add
-   app/Events/Details/page.tsx  -> /Events/Details?id=1 */
 const NAV_SECTIONS: NavSection[] = [
   {
     title: "Workspace",
     items: [
-      {
-        label: "All Events",
-        href: "/Events",
-        icon: CalendarDays,
-        module: "events",
-        action: "view",
-      },
-      {
-        label: "Create Event",
-        href: "/Events/Add",
-        icon: PlusCircle,
-        module: "events",
-        action: "create",
-      },
-      {
-        label: "Devices",
-        href: "/devices",
-        icon: Smartphone,
-        module: "devices",
-        action: "view",
-      },
-      {
-        label: "Venue & Table Booking",
-        href: "/VenueandTableBooking",
-        icon: Armchair,
-        module: "bookings",
-        action: "view",
-      },
-      {
-        label: "Configurations",
-        href: "/configurations",
-        icon: Settings,
-        module: "settings",
-        action: "view",
-      },
+      { label: "All Events", href: "/Events", icon: CalendarDays, module: "events", action: "view" },
+      { label: "Create Event", href: "/Events/Add", icon: PlusCircle, module: "events", action: "create" },
+      { label: "Devices", href: "/devices", icon: Smartphone, module: "devices", action: "view" },
+      { label: "Venue & Table Booking", href: "/VenueandTableBooking", icon: Armchair, module: "bookings", action: "view" },
+      { label: "Configurations", href: "/configurations", icon: Settings, module: "settings", action: "view" },
     ],
   },
-
   {
     title: "Operations",
     items: [
-      {
-        label: "Activity Logs",
-        href: "/Logs",
-        icon: ScanLine,
-        module: "logs",
-        action: "view",
-      },
-      {
-        label: "Ticket History",
-        href: "/TicketHistory",
-        icon: Ticket,
-        module: "ticketHistory",
-        action: "view",
-      },
-      {
-        label: "Transaction History",
-        href: "/TransactionHistory",
-        icon: Receipt,
-        module: "transactions",
-        action: "view",
-      },
-      {
-        label: "Reports",
-        href: "/Report",
-        icon: FileText,
-        module: "reports",
-        action: "view",
-      },
-      {
-        label: "Event End Report",
-        href: "/EventEndRport",
-        icon: FileBarChart2,
-        module: "reports",
-        action: "view",
-      },
+      { label: "Activity Logs", href: "/Logs", icon: ScanLine, module: "logs", action: "view" },
+      { label: "Ticket History", href: "/TicketHistory", icon: Ticket, module: "ticketHistory", action: "view" },
+      { label: "Transaction History", href: "/TransactionHistory", icon: Receipt, module: "transactions", action: "view" },
+      { label: "Reports", href: "/Report", icon: FileText, module: "reports", action: "view" },
+      { label: "Event End Report", href: "/EventEndRport", icon: FileBarChart2, module: "reports", action: "view" },
     ],
   },
-
   {
     title: "Management",
     items: [
-      {
-        label: "Library",
-        href: "/Library",
-        icon: Library,
-        module: "library",
-        action: "view",
-      },
-      {
-        label: "Team & Access",
-        href: "/TeamAndAccess",
-        icon: Users,
-        module: "users",
-        action: "view",
-      },
-      {
-        label: "Clubs",
-        href: "/Clubs",
-        icon: Building2,
-        module: "clubs",
-        action: "view",
-      },
-      {
-        label: "Confirm Paid Booking",
-        href: "/ConformPaidBooking",
-        icon: FileCheck,
-        module: "bookings",
-        action: "view",
-      },
-      {
-        label: "Change Password",
-        href: "/ChangePassword",
-        icon: KeyRound,
-      },
+      { label: "Library", href: "/Library", icon: Library, module: "library", action: "view" },
+      { label: "Team & Access", href: "/TeamAndAccess", icon: Users, module: "users", action: "view" },
+      { label: "Clubs", href: "/Clubs", icon: Building2, module: "clubs", action: "view" },
+      { label: "Confirm Paid Booking", href: "/ConformPaidBooking", icon: FileCheck, module: "bookings", action: "view" },
+      { label: "Change Password", href: "/ChangePassword", icon: KeyRound },
     ],
   },
 ];
 
 export default function Sidebar({
   collapsed = false,
-  isOpen = false,
+  isOpen: isOpenProp,
   onClose,
   onLogout,
   clubs = [],
@@ -199,10 +107,28 @@ export default function Sidebar({
   const pathname = usePathname();
   const { user, can, logout } = useAuth();
 
-  // no sidebar on the login page or when unauthenticated
+  const [internalOpen, setInternalOpen] = useState(false);
+
+  // Supports both parent-controlled and internal mobile opening.
+  const mobileOpen = Boolean(isOpenProp) || internalOpen;
+
   if (pathname === "/Login" || !user) return null;
 
-  // "All Events" also covers Event Details, but not Create Event
+  const closeSidebar = () => {
+    setInternalOpen(false);
+    onClose?.();
+  };
+
+  const handleLogout = () => {
+    closeSidebar();
+
+    if (onLogout) {
+      onLogout();
+    } else {
+      logout();
+    }
+  };
+
   const isActive = (href: string) => {
     if (href === "/Events") {
       return (
@@ -212,19 +138,6 @@ export default function Sidebar({
     }
 
     return pathname === href || pathname.startsWith(`${href}/`);
-  };
-
-  const handleLogout = () => {
-    onClose?.();
-    if (onLogout) {
-      onLogout();
-    } else {
-      logout();
-    }
-  };
-
-  const handleNavigation = () => {
-    onClose?.();
   };
 
   const homeHref = getFirstPermittedRoute(user.permissions);
@@ -237,37 +150,42 @@ export default function Sidebar({
   })).filter((section) => section.items.length > 0);
 
   const selectedClubName =
-    clubs.find((club) => club._id === selectedClub || club.id === selectedClub)
-      ?.clubName ||
-    clubs.find((club) => club._id === selectedClub || club.id === selectedClub)
-      ?.name ||
+    clubs.find((club) => club._id === selectedClub || club.id === selectedClub)?.clubName ||
+    clubs.find((club) => club._id === selectedClub || club.id === selectedClub)?.name ||
     "Select Club";
 
   return (
     <>
+      {/* Mobile Menu Button */}
+      <button
+        type="button"
+        className={styles["mobile-menu-btn"]}
+        onClick={() => setInternalOpen(true)}
+        aria-label="Open navigation menu"
+      >
+        <Menu size={23} />
+      </button>
+
       {/* Mobile Overlay */}
       <div
-        className={`
-          ${styles["mini-sidebar-overlay"]}
-          ${isOpen ? styles["visible"] : ""}
-        `}
-        onClick={onClose}
+        className={`${styles["mini-sidebar-overlay"]} ${
+          mobileOpen ? styles["visible"] : ""
+        }`}
+        onClick={closeSidebar}
       />
 
       {/* Sidebar */}
       <aside
-        className={`
-          ${styles["mini-sidebar"]}
-          ${collapsed ? styles["collapsed"] : ""}
-          ${isOpen ? styles["mobile-open"] : ""}
-        `}
+        className={`${styles["mini-sidebar"]} ${
+          collapsed ? styles["collapsed"] : ""
+        } ${mobileOpen ? styles["mobile-open"] : ""}`}
       >
-        {/* Header / Logo */}
+        {/* Header */}
         <div className={styles["mini-sidebar-header"]}>
           <Link
             href={homeHref}
             className={styles["mini-sidebar-brand"]}
-            onClick={handleNavigation}
+            onClick={closeSidebar}
           >
             <img
               src="/RIZZTIX_LOGO.png"
@@ -280,11 +198,10 @@ export default function Sidebar({
             </span>
           </Link>
 
-          {/* Mobile Close Button */}
           <button
             type="button"
             className={styles["mobile-close-btn"]}
-            onClick={onClose}
+            onClick={closeSidebar}
             aria-label="Close sidebar"
           >
             <X size={20} />
@@ -294,7 +211,10 @@ export default function Sidebar({
         {/* Club Selector */}
         {!collapsed && clubs.length > 0 && (
           <div className={styles["mini-sidebar-club"]}>
-            <Building2 size={17} className={styles["mini-sidebar-club-icon"]} />
+            <Building2
+              size={17}
+              className={styles["mini-sidebar-club-icon"]}
+            />
 
             <select
               value={selectedClub}
@@ -324,7 +244,10 @@ export default function Sidebar({
         {/* Navigation */}
         <div className={styles["mini-sidebar-scroll"]}>
           {visibleSections.map((section) => (
-            <div className={styles["mini-sidebar-section"]} key={section.title}>
+            <div
+              className={styles["mini-sidebar-section"]}
+              key={section.title}
+            >
               {!collapsed && (
                 <div className={styles["mini-sidebar-section-title"]}>
                   {section.title}
@@ -340,17 +263,18 @@ export default function Sidebar({
                     <Link
                       key={item.href}
                       href={item.href}
-                      onClick={handleNavigation}
+                      onClick={closeSidebar}
                       title={collapsed ? item.label : undefined}
-                      className={`
-                        ${styles["mini-nav-link"]}
-                        ${active ? styles["active"] : ""}
-                      `}
+                      className={`${styles["mini-nav-link"]} ${
+                        active ? styles["active"] : ""
+                      }`}
                     >
                       <Icon size={19} />
 
                       {!collapsed && (
-                        <span className={styles["nav-label"]}>{item.label}</span>
+                        <span className={styles["nav-label"]}>
+                          {item.label}
+                        </span>
                       )}
                     </Link>
                   );
@@ -363,20 +287,8 @@ export default function Sidebar({
         {/* Footer */}
         <div className={styles["mini-sidebar-footer"]}>
           {!collapsed && (
-            <div
-              style={{
-                padding: "4px 6px 8px",
-                fontSize: 12,
-                color: "var(--sb-muted)",
-                overflow: "hidden",
-                textOverflow: "ellipsis",
-                whiteSpace: "nowrap",
-              }}
-              title={`${user.name} (${user.roleName})`}
-            >
-              <strong style={{ display: "block", color: "var(--sb-text)", fontSize: 13 }}>
-                {user.name}
-              </strong>
+            <div className={styles["mini-sidebar-user"]}>
+              <strong>{user.name}</strong>
               <span>{user.roleName}</span>
             </div>
           )}
@@ -388,7 +300,6 @@ export default function Sidebar({
             title={collapsed ? "Logout" : undefined}
           >
             <LogOut size={19} />
-
             {!collapsed && <span className={styles["nav-label"]}>Logout</span>}
           </button>
         </div>

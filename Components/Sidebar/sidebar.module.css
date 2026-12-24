@@ -1,12 +1,10 @@
-
-/* =====================================================
-   RIZZTIXX - ADMIN SIDEBAR
-   Premium Lavender Design
-   Larger Logo + Responsive Layout
-   ===================================================== */
+/* =========================================
+   RIZZTIXX ADMIN SIDEBAR
+========================================= */
 
 .mini-sidebar,
-.mini-sidebar * {
+.mini-sidebar *,
+.mobile-menu-btn {
   box-sizing: border-box;
 }
 
@@ -22,7 +20,6 @@
 
   width: 250px;
   flex: 0 0 auto;
-
   height: 100vh;
   height: 100dvh;
 
@@ -38,15 +35,12 @@
   background: var(--sb-bg);
   color: var(--sb-text);
 
-  font-family: var(--font-geist-sans), system-ui, -apple-system,
-    "Segoe UI", sans-serif;
+  font-family: var(--font-geist-sans), system-ui, sans-serif;
 
   transition: width 0.3s ease, transform 0.3s ease;
 }
 
-/* =====================================================
-   DARK THEME
-   ===================================================== */
+/* DARK THEME */
 
 .mini-sidebar[data-sb-theme="dark"] {
   --sb-bg: #17152b;
@@ -59,14 +53,11 @@
   --sb-border: #363052;
 }
 
-/* =====================================================
-   HEADER
-   ===================================================== */
+/* HEADER */
 
 .mini-sidebar-header {
   position: relative;
   flex: none;
-
   min-height: 115px;
   padding: 10px;
 
@@ -77,7 +68,6 @@
 
 .mini-sidebar-brand {
   width: 100%;
-  min-width: 0;
   height: 100px;
 
   display: flex;
@@ -85,20 +75,13 @@
   justify-content: center;
 
   text-decoration: none;
-  color: var(--sb-text);
   border-radius: 10px;
 }
 
-/* =====================================================
-   LOGO - LARGE SIZE
-   ===================================================== */
-
 .mini-sidebar-logo {
   display: block;
-
   width: 100%;
   max-width: 245px;
-
   height: 100px;
   max-height: 100px;
 
@@ -106,7 +89,6 @@
   object-position: center;
 
   filter: brightness(0) opacity(0.88);
-
   transition: transform 0.25s ease;
 }
 
@@ -120,13 +102,10 @@
 
 .mini-sidebar-brand-icon {
   display: none;
-  flex: none;
   color: var(--sb-accent);
 }
 
-/* =====================================================
-   CLUB SELECTOR
-   ===================================================== */
+/* CLUB SELECTOR */
 
 .mini-sidebar-club {
   position: relative;
@@ -136,11 +115,8 @@
 
 .mini-sidebar-club select {
   appearance: none;
-  -webkit-appearance: none;
-
   width: 100%;
   height: 46px;
-
   padding: 0 36px 0 42px;
 
   border: 1px solid var(--sb-border);
@@ -156,14 +132,9 @@
   text-overflow: ellipsis;
   cursor: pointer;
   outline: none;
-
-  transition: border-color 0.2s ease, box-shadow 0.2s ease;
 }
 
-.mini-sidebar-club select:hover {
-  border-color: var(--sb-accent);
-}
-
+.mini-sidebar-club select:hover,
 .mini-sidebar-club select:focus-visible {
   border-color: var(--sb-accent);
   box-shadow: 0 0 0 3px rgba(99, 72, 237, 0.12);
@@ -187,17 +158,13 @@
   color: var(--sb-muted);
 }
 
-/* =====================================================
-   NAVIGATION SCROLL
-   ===================================================== */
+/* NAVIGATION SCROLL */
 
 .mini-sidebar-scroll {
   flex: 1;
   min-height: 0;
-
   overflow-y: auto;
   overflow-x: hidden;
-
   padding: 0 11px 14px;
 
   scrollbar-width: thin;
@@ -208,18 +175,12 @@
   width: 5px;
 }
 
-.mini-sidebar-scroll::-webkit-scrollbar-track {
-  background: transparent;
-}
-
 .mini-sidebar-scroll::-webkit-scrollbar-thumb {
   background: var(--sb-border);
   border-radius: 10px;
 }
 
-/* =====================================================
-   NAVIGATION SECTIONS
-   ===================================================== */
+/* SECTIONS */
 
 .mini-sidebar-section {
   margin-bottom: 15px;
@@ -227,24 +188,19 @@
 
 .mini-sidebar-section-title {
   padding: 5px 12px 9px;
-
   color: var(--sb-muted);
 
   font-size: 10.5px;
   font-weight: 750;
   letter-spacing: 0.9px;
   text-transform: uppercase;
-
   white-space: nowrap;
 }
 
-/* =====================================================
-   NAVIGATION LINKS
-   ===================================================== */
+/* NAVIGATION LINKS */
 
 .mini-nav-link {
   position: relative;
-
   width: 100%;
   min-height: 41px;
 
@@ -268,20 +224,15 @@
   text-align: left;
   text-decoration: none;
   white-space: nowrap;
-
   cursor: pointer;
 
-  transition:
-    background 0.2s ease,
-    color 0.2s ease,
-    border-color 0.2s ease,
-    transform 0.2s ease;
+  transition: background 0.2s ease, color 0.2s ease;
 }
 
 .mini-nav-link svg {
   flex: none;
-  width: 18px;
-  height: 18px;
+  width: 19px;
+  height: 19px;
   stroke-width: 1.9;
 }
 
@@ -290,35 +241,23 @@
   color: var(--sb-accent);
 }
 
-.mini-nav-link:active {
-  transform: scale(0.98);
-}
-
-/* Active menu */
-
 .mini-nav-link.active {
   background: var(--sb-active);
   color: var(--sb-accent);
-
   border-color: rgba(99, 72, 237, 0.09);
   font-weight: 700;
 }
 
 .mini-nav-link.active::before {
   content: "";
-
   position: absolute;
   left: -11px;
   top: 7px;
   bottom: 7px;
-
   width: 3px;
-
   border-radius: 0 5px 5px 0;
   background: var(--sb-accent);
 }
-
-/* Navigation text */
 
 .nav-label {
   min-width: 0;
@@ -326,28 +265,34 @@
   text-overflow: ellipsis;
 }
 
-/* =====================================================
-   ACCESSIBILITY
-   ===================================================== */
+/* USER DETAILS */
 
-.mini-nav-link:focus-visible,
-.mini-sidebar-brand:focus-visible,
-.mini-sidebar-club select:focus-visible,
-.mobile-close-btn:focus-visible {
-  outline: 2px solid var(--sb-accent);
-  outline-offset: 2px;
+.mini-sidebar-user {
+  padding: 4px 6px 10px;
+  overflow: hidden;
+  font-size: 12px;
+  color: var(--sb-muted);
 }
 
-/* =====================================================
-   FOOTER
-   ===================================================== */
+.mini-sidebar-user strong {
+  display: block;
+  color: var(--sb-text);
+  font-size: 13px;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.mini-sidebar-user span {
+  display: block;
+}
+
+/* FOOTER */
 
 .mini-sidebar-footer {
   flex: none;
-
   margin: 0 15px;
   padding: 12px 0 16px;
-
   border-top: 1px solid var(--sb-border);
 }
 
@@ -355,9 +300,18 @@
   padding: 0 10px;
 }
 
-/* =====================================================
-   COLLAPSED SIDEBAR - DESKTOP
-   ===================================================== */
+/* ACCESSIBILITY */
+
+.mini-nav-link:focus-visible,
+.mini-sidebar-brand:focus-visible,
+.mini-sidebar-club select:focus-visible,
+.mobile-close-btn:focus-visible,
+.mobile-menu-btn:focus-visible {
+  outline: 2px solid var(--sb-accent);
+  outline-offset: 2px;
+}
+
+/* DESKTOP COLLAPSED */
 
 @media (min-width: 769px) {
   .mini-sidebar.collapsed {
@@ -367,7 +321,8 @@
   .mini-sidebar.collapsed .mini-sidebar-logo,
   .mini-sidebar.collapsed .nav-label,
   .mini-sidebar.collapsed .mini-sidebar-club,
-  .mini-sidebar.collapsed .mini-sidebar-section-title {
+  .mini-sidebar.collapsed .mini-sidebar-section-title,
+  .mini-sidebar.collapsed .mini-sidebar-user {
     display: none;
   }
 
@@ -377,24 +332,16 @@
   }
 
   .mini-sidebar.collapsed .mini-sidebar-brand {
-    width: 100%;
     height: 58px;
   }
 
   .mini-sidebar.collapsed .mini-sidebar-brand-icon {
     display: block;
-    font-size: 25px;
   }
 
   .mini-sidebar.collapsed .mini-nav-link {
     justify-content: center;
     padding: 0;
-    gap: 0;
-  }
-
-  .mini-sidebar.collapsed .mini-nav-link svg {
-    width: 20px;
-    height: 20px;
   }
 
   .mini-sidebar.collapsed .mini-sidebar-footer {
@@ -402,9 +349,13 @@
   }
 }
 
-/* =====================================================
-   MOBILE SIDEBAR
-   ===================================================== */
+/* MOBILE MENU BUTTON */
+
+.mobile-menu-btn {
+  display: none;
+}
+
+/* MOBILE SIDEBAR */
 
 .mini-sidebar-overlay,
 .mobile-close-btn {
@@ -412,97 +363,123 @@
 }
 
 @media (max-width: 768px) {
-  .mini-sidebar {
+  .mobile-menu-btn {
+    display: flex;
     position: fixed;
-    left: 0;
-    top: 0;
+    top: 14px;
+    left: 14px;
+    z-index: 9999;
 
-    width: 280px;
-    max-width: 88vw;
+    width: 44px;
+    height: 44px;
 
-    height: 100vh;
-    height: 100dvh;
+    align-items: center;
+    justify-content: center;
 
-    transform: translateX(-100%);
+    border: 1px solid #dddaef;
+    border-radius: 12px;
+
+    background: #ffffff;
+    color: #5035df;
+
+    box-shadow: 0 4px 15px rgba(40, 30, 90, 0.12);
+    cursor: pointer;
+  }
+
+  .mini-sidebar {
+    position: fixed !important;
+    top: 0 !important;
+    left: 0 !important;
+    bottom: 0 !important;
+
+    width: 280px !important;
+    max-width: 88vw !important;
+    height: 100vh !important;
+    height: 100dvh !important;
+
+    z-index: 10001 !important;
+
+    display: flex !important;
+    flex-direction: column !important;
+
+    transform: translateX(-105%);
     visibility: hidden;
+    opacity: 0;
 
-    transition:
-      transform 0.3s ease,
-      visibility 0.3s;
+    transition: transform 0.3s ease, opacity 0.3s ease,
+      visibility 0.3s ease;
   }
 
   .mini-sidebar.mobile-open {
-    transform: translateX(0);
-    visibility: visible;
+    transform: translateX(0) !important;
+    visibility: visible !important;
+    opacity: 1 !important;
 
     box-shadow: 16px 0 50px rgba(0, 0, 0, 0.25);
   }
 
+  .mini-sidebar-overlay {
+    display: block;
+    position: fixed;
+    inset: 0;
+    z-index: 10000;
+
+    background: rgba(20, 16, 45, 0.5);
+
+    opacity: 0;
+    visibility: hidden;
+    transition: opacity 0.3s ease, visibility 0.3s ease;
+  }
+
+  .mini-sidebar-overlay.visible {
+    opacity: 1;
+    visibility: visible;
+  }
+
   .mini-sidebar-header {
-    min-height: 115px;
-    padding: 10px 50px 10px 10px;
+    min-height: 105px;
+    padding: 10px 48px 10px 10px;
   }
 
   .mini-sidebar-brand {
-    height: 95px;
-    justify-content: center;
+    height: 85px;
   }
 
   .mini-sidebar-logo {
-    width: 100%;
-    max-width: 240px;
-    height: 95px;
-    max-height: 95px;
+    max-width: 230px;
+    height: 85px;
+    max-height: 85px;
   }
 
   .mobile-close-btn {
-    position: absolute;
-    right: 12px;
-    top: 50%;
-    transform: translateY(-50%);
-
     display: flex;
-    align-items: center;
-    justify-content: center;
+    position: absolute;
+    top: 50%;
+    right: 10px;
+    transform: translateY(-50%);
 
     width: 36px;
     height: 36px;
-    padding: 0;
+
+    align-items: center;
+    justify-content: center;
 
     border: 1px solid var(--sb-border);
     border-radius: 9px;
 
     background: var(--sb-card);
     color: var(--sb-text);
-
     cursor: pointer;
   }
 
-  .mobile-close-btn:hover {
-    background: var(--sb-hover);
-    color: var(--sb-accent);
+  .mini-sidebar-scroll {
+    flex: 1;
+    min-height: 0;
+    overflow-y: auto;
   }
 
-  .mini-sidebar-overlay {
-    display: block;
-
-    position: fixed;
-    inset: 0;
-    z-index: 99;
-
-    background: rgba(20, 16, 45, 0.48);
-
-    opacity: 0;
-    visibility: hidden;
-
-    transition:
-      opacity 0.3s ease,
-      visibility 0.3s ease;
-  }
-
-  .mini-sidebar-overlay.visible {
-    opacity: 1;
-    visibility: visible;
+  .mini-sidebar-footer {
+    flex-shrink: 0;
   }
 
   .mini-sidebar-section {
@@ -514,14 +491,12 @@
   }
 }
 
-/* =====================================================
-   SMALL MOBILE
-   ===================================================== */
+/* SMALL MOBILE */
 
 @media (max-width: 380px) {
   .mini-sidebar {
-    width: 270px;
-    max-width: 88vw;
+    width: 270px !important;
+    max-width: 88vw !important;
   }
 
   .mini-sidebar-logo {
@@ -533,14 +508,13 @@
   }
 }
 
-/* =====================================================
-   REDUCED MOTION
-   ===================================================== */
+/* REDUCED MOTION */
 
 @media (prefers-reduced-motion: reduce) {
   .mini-sidebar,
   .mini-sidebar *,
-  .mini-sidebar-overlay {
+  .mini-sidebar-overlay,
+  .mobile-menu-btn {
     transition: none !important;
     animation: none !important;
   }
