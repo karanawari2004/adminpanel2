@@ -347,11 +347,14 @@ const TOOLS: [Mode, string][] = [
   ["outline", "Draw outline"],
 ];
 
+// Date.now() / Math.random() must not run while Next.js prerenders the page,
+// so anything created during the first render gets a fixed id instead.
+const randomSlotId = () => `slot_${Date.now()}_${Math.random().toString(36).slice(2, 6)}`;
+
 // uid never changes (used by React); key is editable by the user
-const newSlot = (): Slot => {
-  const uid = `slot_${Date.now()}_${Math.random().toString(36).slice(2, 6)}`;
-  return { uid, key: uid, label: "", start: "20:00", end: "23:00" };
-};
+const newSlot = (uid: string = randomSlotId()): Slot => ({
+  uid, key: uid, label: "", start: "20:00", end: "23:00",
+});
 
 // Empty price / currency / party size / gender on a table = inherit from the area
 const newTable = (id: string, label: string, extra: Partial<Table> = {}): Table => ({
@@ -384,7 +387,10 @@ const baseArea = (id: string, label: string): Area => ({
   maxGuests: 10,
 });
 
-const newArea = (n: number): Area => ({ ...baseArea(`area_${Date.now()}_${n}`, `Area ${n}`), tables: [] });
+const newArea = (n: number, id: string = `area_${Date.now()}_${n}`): Area => ({
+  ...baseArea(id, `Area ${n}`),
+  tables: [],
+});
 
 // Copy an area for the form so editing never touches the saved layout
 const cloneArea = (a: Area): Area => ({
@@ -397,13 +403,14 @@ const cloneArea = (a: Area): Area => ({
 const countTables = (layout: FormState) =>
   layout.areas.reduce((n, a) => n + (a.tables ? a.tables.length : 0), 0);
 
-const emptyForm = (): FormState => ({
+// pass fixed ids for the first render, omit them when called from a click
+const emptyForm = (slotId?: string, areaId?: string): FormState => ({
   viewKey: "",
   title: "",
   timezone: TIMEZONE,
   sort: 0,
-  slots: [newSlot()],
-  areas: [newArea(1)],
+  slots: [newSlot(slotId)],
+  areas: [newArea(1, areaId)],
 });
 
 const toForm = (layout: FormState): FormState => ({
@@ -423,8 +430,8 @@ const sampleLayout = (id: number, title: string, viewKey: string, areaCount: num
   viewKey,
   sort: 0,
   timezone: TIMEZONE,
-  slots: [newSlot()],
-  areas: Array.from({ length: areaCount }, (_, i) => newArea(i + 1)),
+  slots: [newSlot(`slot_sample_${id}`)],
+  areas: Array.from({ length: areaCount }, (_, i) => newArea(i + 1, `area_sample_${id}_${i + 1}`)),
 });
 
 const INITIAL_LAYOUTS: Layout[] = [
@@ -2268,7 +2275,7 @@ export default function VenueTableBookingPage() {
   const [layouts, setLayouts] = useState<Layout[]>(INITIAL_LAYOUTS);
   const [drafts, setDrafts] = useState<Draft[]>([]);
 
-  const [form, setForm] = useState<FormState>(emptyForm);
+  const [form, setForm] = useState<FormState>(() => emptyForm("slot_initial", "area_initial"));
   const [selectedAreaId, setSelectedAreaId] = useState<string | null>(null);
   const [error, setError] = useState("");
   const [editingId, setEditingId] = useState<number | null>(null);
@@ -2348,8 +2355,12 @@ export default function VenueTableBookingPage() {
     setSelectedAreaId(f.areas[0]?.id ?? null);
     setError("");
     setView("form");
-    if (rootRef.current) rootRef.current.scrollTop = 0;
   };
+
+  // open the editor scrolled to the top
+  useEffect(() => {
+    if (view === "form" && rootRef.current) rootRef.current.scrollTop = 0;
+  }, [view]);
 
   const openForm = () => showForm(emptyForm(), null);
   const openEdit = (layout: Layout) => showForm(toForm(layout), layout.id);
