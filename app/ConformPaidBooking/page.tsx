@@ -1,6 +1,5 @@
-"use client";
 
-// @ts-nocheck
+"use client";
 
 import {
   useCallback,
@@ -10,16 +9,55 @@ import {
   useRef,
   useState,
   useSyncExternalStore,
+  type CSSProperties,
+  type ReactNode,
+  type RefObject,
 } from "react";
 import { createPortal } from "react-dom";
 import "./ConformPaidBooking.css";
 
+/* =====================================
+   TYPES
+===================================== */
+
+type Booking = {
+  ref: string;
+  club: string;
+  serviceDate: string;
+  guests: number;
+  table: string;
+  guestName: string;
+  phone: string;
+  amount: number;
+  createdAt: string;
+};
+
+type ClubOption = {
+  v: string;
+  d: string;
+  ini: string;
+};
+
+type Message = {
+  type: "success" | "error";
+  text: string;
+};
+
+type IconName = keyof typeof P;
+
+type PopoverOptions = {
+  matchAnchor?: boolean;
+  align?: "left" | "right";
+};
+
+type PopoverStyle = CSSProperties;
+
 const getLocale = () => "en-IN";
 
-const formatNumber = (n) =>
+const formatNumber = (n: number) =>
   new Intl.NumberFormat(getLocale()).format(n);
 
-const inr = (n) =>
+const inr = (n: number) =>
   new Intl.NumberFormat(getLocale(), {
     style: "currency",
     currency: "INR",
@@ -27,17 +65,17 @@ const inr = (n) =>
     maximumFractionDigits: 2,
   }).format(n);
 
-const toISO = (d) =>
+const toISO = (d: Date) =>
   `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, "0")}-${String(
     d.getDate()
   ).padStart(2, "0")}`;
 
-const parseISO = (iso) => {
+const parseISO = (iso: string): Date => {
   const [y, m, d] = iso.split("-").map(Number);
   return new Date(y, m - 1, d);
 };
 
-const fmtDate = (iso) =>
+const fmtDate = (iso: string) =>
   iso
     ? new Intl.DateTimeFormat(getLocale(), {
         day: "2-digit",
@@ -46,7 +84,7 @@ const fmtDate = (iso) =>
       }).format(parseISO(iso))
     : "";
 
-const fmtCreated = (iso) =>
+const fmtCreated = (iso: string) =>
   new Intl.DateTimeFormat(getLocale(), {
     day: "2-digit",
     month: "2-digit",
@@ -57,7 +95,7 @@ const fmtCreated = (iso) =>
     hour12: true,
   }).format(new Date(iso));
 
-const fmtLong = (d) =>
+const fmtLong = (d: Date) =>
   new Intl.DateTimeFormat(getLocale(), {
     weekday: "long",
     month: "long",
@@ -65,33 +103,33 @@ const fmtLong = (d) =>
     year: "numeric",
   }).format(d);
 
-const startOfDay = (d) =>
+const startOfDay = (d: Date) =>
   new Date(d.getFullYear(), d.getMonth(), d.getDate());
 
-const sameDay = (a, b) =>
+const sameDay = (a: Date | null, b: Date | null) =>
   !!a && !!b && toISO(a) === toISO(b);
 
 /* =====================================
    STATIC DATA
 ===================================== */
 
-const CLUBS = [
+const CLUBS: ClubOption[] = [
   { v: "Thalaasa", d: "Goa", ini: "TH" },
   { v: "Goa Club", d: "North Goa", ini: "GC" },
   { v: "Rizztixx", d: "Pune", ini: "RZ" },
 ];
 
 const booking = (
-  ref,
-  club,
-  serviceDate,
-  guests,
-  table,
-  guestName,
-  phone,
-  amount,
-  createdAt
-) => ({
+  ref: string,
+  club: string,
+  serviceDate: string,
+  guests: number,
+  table: string,
+  guestName: string,
+  phone: string,
+  amount: number,
+  createdAt: string
+): Booking => ({
   ref,
   club,
   serviceDate,
@@ -103,7 +141,7 @@ const booking = (
   createdAt,
 });
 
-const EXPIRED_BOOKINGS = [
+const EXPIRED_BOOKINGS: Booking[] = [
   booking(
     "YL8IROJ",
     "Thalaasa",
@@ -183,7 +221,15 @@ const P = {
   home: "M4 11l8-7 8 7M6 10v10h12V10",
 };
 
-function Icon({ name, size = 18, sw = 1.8 }) {
+function Icon({
+  name,
+  size = 18,
+  sw = 1.8,
+}: {
+  name: IconName;
+  size?: number;
+  sw?: number;
+}) {
   return (
     <svg
       className="cp-ico"
@@ -206,7 +252,7 @@ function Icon({ name, size = 18, sw = 1.8 }) {
    DARK MODE
 ===================================== */
 
-const subscribeSystemDark = (cb) => {
+const subscribeSystemDark = (cb: () => void) => {
   const mq = window.matchMedia("(prefers-color-scheme: dark)");
   mq.addEventListener("change", cb);
   return () => mq.removeEventListener("change", cb);
@@ -225,15 +271,15 @@ function useSystemDark() {
 ===================================== */
 
 function useAnchoredPopover(
-  open,
-  close,
-  anchorRef,
-  popRef,
-  options = {}
+  open: boolean,
+  close: () => void,
+  anchorRef: RefObject<HTMLElement | null>,
+  popRef: RefObject<HTMLElement | null>,
+  options: PopoverOptions = {}
 ) {
   const { matchAnchor = true, align = "left" } = options;
 
-  const [style, setStyle] = useState({
+  const [style, setStyle] = useState<PopoverStyle>({
     position: "fixed",
     top: 0,
     left: 0,
@@ -298,10 +344,14 @@ function useAnchoredPopover(
   useEffect(() => {
     if (!open) return;
 
-    const onDown = (e) => {
+    const onDown: EventListener = (event) => {
+      const target = event.target;
+
+      if (!(target instanceof Node)) return;
+
       if (
-        anchorRef.current?.contains(e.target) ||
-        popRef.current?.contains(e.target)
+        anchorRef.current?.contains(target) ||
+        popRef.current?.contains(target)
       ) {
         return;
       }
@@ -321,7 +371,13 @@ function useAnchoredPopover(
   return style;
 }
 
-function PopoverScope({ dark, children }) {
+function PopoverScope({
+  dark,
+  children,
+}: {
+  dark: boolean;
+  children: ReactNode;
+}) {
   return (
     <div
       className={`cp-page cp-popover-scope${dark ? " cp-dark" : ""}`}
@@ -336,11 +392,25 @@ function PopoverScope({ dark, children }) {
    CLUB DROPDOWN
 ===================================== */
 
-function Dropdown({ label, icon, value, options, onChange, dark }) {
+function Dropdown({
+  label,
+  icon,
+  value,
+  options,
+  onChange,
+  dark,
+}: {
+  label: string;
+  icon: IconName;
+  value: string;
+  options: ClubOption[];
+  onChange: (value: string) => void;
+  dark: boolean;
+}) {
   const [open, setOpen] = useState(false);
 
-  const ref = useRef(null);
-  const popRef = useRef(null);
+  const ref = useRef<HTMLButtonElement | null>(null);
+  const popRef = useRef<HTMLDivElement | null>(null);
 
   const close = useCallback(() => setOpen(false), []);
 
@@ -391,7 +461,7 @@ function Dropdown({ label, icon, value, options, onChange, dark }) {
                 className={`cp-dd-opt${o.v === value ? " sel" : ""}`}
                 role="option"
                 aria-selected={o.v === value}
-                style={{ "--i": i }}
+                style={{ "--i": i } as CSSProperties}
                 onClick={() => {
                   onChange(o.v);
                   close();
@@ -421,14 +491,22 @@ function Dropdown({ label, icon, value, options, onChange, dark }) {
    DATE PICKER
 ===================================== */
 
-function DatePicker({ initial, onPick, onClear }) {
+function DatePicker({
+  initial,
+  onPick,
+  onClear,
+}: {
+  initial: Date | null;
+  onPick: (date: Date) => void;
+  onClear: () => void;
+}) {
   const base = initial || new Date();
 
   const [viewDate, setViewDate] = useState(
     new Date(base.getFullYear(), base.getMonth(), 1)
   );
 
-  const [picked, setPicked] = useState(
+  const [picked, setPicked] = useState<Date | null>(
     initial ? startOfDay(initial) : null
   );
 
@@ -451,10 +529,10 @@ function DatePicker({ initial, onPick, onClear }) {
     });
   }, [year, month]);
 
-  const goToMonth = (delta) =>
+  const goToMonth = (delta: number) =>
     setViewDate(new Date(year, month + delta, 1));
 
-  const select = (date) => {
+  const select = (date: Date) => {
     setPicked(date);
     onPick(date);
   };
@@ -544,12 +622,22 @@ function DatePicker({ initial, onPick, onClear }) {
    DATE FIELD
 ===================================== */
 
-function DateField({ label, value, onChange, dark }) {
+function DateField({
+  label,
+  value,
+  onChange,
+  dark,
+}: {
+  label: string;
+  value: string;
+  onChange: (value: string) => void;
+  dark: boolean;
+}) {
   const [open, setOpen] = useState(false);
   const [session, setSession] = useState(0);
 
-  const ref = useRef(null);
-  const popRef = useRef(null);
+  const ref = useRef<HTMLButtonElement | null>(null);
+  const popRef = useRef<HTMLDivElement | null>(null);
 
   const close = useCallback(() => setOpen(false), []);
 
@@ -566,7 +654,7 @@ function DateField({ label, value, onChange, dark }) {
     setOpen((o) => !o);
   };
 
-  const choose = (next) => {
+  const choose = (next: string) => {
     onChange(next);
     close();
   };
@@ -629,21 +717,21 @@ function DateField({ label, value, onChange, dark }) {
 function ConfirmPaidBookings() {
   const dark = useSystemDark();
 
-  const rootRef = useRef(null);
-  const refInput = useRef(null);
+  const rootRef = useRef<HTMLDivElement | null>(null);
+  const refInput = useRef<HTMLInputElement | null>(null);
 
   const [bookingRef, setBookingRef] = useState("");
   const [club, setClub] = useState("Thalaasa");
   const [serviceDate, setServiceDate] = useState("2026-12-17");
 
-  const [bookings, setBookings] = useState([]);
-  const [pool, setPool] = useState(EXPIRED_BOOKINGS);
+  const [bookings, setBookings] = useState<Booking[]>([]);
+  const [pool, setPool] = useState<Booking[]>(EXPIRED_BOOKINGS);
 
   const [loaded, setLoaded] = useState(false);
   const [loading, setLoading] = useState(false);
   const [confirming, setConfirming] = useState(false);
 
-  const [message, setMessage] = useState(null);
+  const [message, setMessage] = useState<Message | null>(null);
 
   /* Theme */
 
@@ -669,11 +757,11 @@ function ConfirmPaidBookings() {
 
     const aside = document.querySelector(".mini-sidebar");
 
-    const hosts = [];
-    let shell = null;
+    const hosts: HTMLElement[] = [];
+    let shell: HTMLElement | null = null;
 
-    if (aside) {
-      let node = root.parentElement;
+    if (aside instanceof HTMLElement) {
+      let node: HTMLElement | null = root.parentElement;
 
       while (
         node &&
@@ -708,10 +796,14 @@ function ConfirmPaidBookings() {
 
     let raf = 0;
 
-    const onMove = (e) => {
+    const onMove = (e: PointerEvent) => {
       if (e.pointerType === "touch") return;
 
-      const card = e.target.closest?.(".cp-glass");
+      const target = e.target;
+
+      if (!(target instanceof Element)) return;
+
+      const card = target.closest(".cp-glass");
 
       if (!card || !root.contains(card)) return;
 
@@ -722,12 +814,12 @@ function ConfirmPaidBookings() {
       raf = requestAnimationFrame(() => {
         const rect = card.getBoundingClientRect();
 
-        card.style.setProperty(
+        (card as HTMLElement).style.setProperty(
           "--mx",
           `${clientX - rect.left}px`
         );
 
-        card.style.setProperty(
+        (card as HTMLElement).style.setProperty(
           "--my",
           `${clientY - rect.top}px`
         );
@@ -806,7 +898,7 @@ function ConfirmPaidBookings() {
 
   /* Select booking */
 
-  const pickBooking = (ref) => {
+  const pickBooking = (ref: string) => {
     setBookingRef(ref);
     setMessage(null);
     refInput.current?.focus();
@@ -879,7 +971,7 @@ function ConfirmPaidBookings() {
 
           <section
             className="cp-glass cp-pad"
-            style={{ "--d": ".06s" }}
+            style={{ "--d": ".06s" } as CSSProperties}
           >
             <div className="cp-step">
               <span className="cp-step-n">1</span>
@@ -943,7 +1035,7 @@ function ConfirmPaidBookings() {
 
           <section
             className="cp-glass cp-pad cp-filters"
-            style={{ "--d": ".12s" }}
+            style={{ "--d": ".12s" } as CSSProperties}
           >
             <div className="cp-step">
               <span className="cp-step-n">2</span>
@@ -966,7 +1058,7 @@ function ConfirmPaidBookings() {
                 icon="store"
                 value={club}
                 options={CLUBS}
-                onChange={(value) => {
+                onChange={(value: string) => {
                   setClub(value);
                   setLoaded(false);
                   setBookings([]);
@@ -977,7 +1069,7 @@ function ConfirmPaidBookings() {
               <DateField
                 label="Service date"
                 value={serviceDate}
-                onChange={(value) => {
+                onChange={(value: string) => {
                   setServiceDate(value);
                   setLoaded(false);
                   setBookings([]);
