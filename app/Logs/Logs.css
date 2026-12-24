@@ -1,13 +1,18 @@
-/* ---------- colors ---------- */
+@import url("https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&display=swap");
+
+/* ---------- colors (white + indigo blue, same as Events) ---------- */
 .log-page {
-  --bg: #f7f8fd;
-  --card: #ffffff;
-  --text: #15132f;
-  --muted: #6b6a80;
-  --line: #e5e3f5;
-  --head: #f4f3fc;
-  --accent: #5333ed;
-  --soft: #ecebff;
+  --bg: #F8F8FD;
+  --card: #FFFFFF;
+  --text: #17172E;
+  --muted: #667085;
+  --line: #E7E7F1;
+  --field-line: #DCD9F7;
+  --head: #F6F5FE;
+  --head-line: #E4E1FA;
+  --accent: #5236ED;
+  --soft: #EDEBFD;
+  --hover: #F1EFFD;
 
   flex: 1;
   min-width: 0;
@@ -15,26 +20,16 @@
   padding: 32px;
   background: var(--bg);
   color: var(--text);
-  font-family: var(--font-geist-sans), Arial, Helvetica, sans-serif;
-}
-
-.log-page.log-dark {
-  --bg: #100f1f;
-  --card: #1a1830;
-  --text: #eeedfa;
-  --muted: #a3a1bd;
-  --line: #302c4f;
-  --head: #221f3d;
-  --accent: #8f7bff;
-  --soft: #2e2857;
+  font-family: "Inter", Arial, sans-serif;
+  color-scheme: light;
 }
 
 .log-page * { box-sizing: border-box; }
 
 /* ---------- title ---------- */
 .log-top { margin-bottom: 22px; }
-.log-top h1 { margin: 0 0 6px; font-size: 32px; letter-spacing: -0.5px; }
-.log-top h1 em { font-style: normal; color: var(--accent); }
+.log-top h1 { margin: 0 0 6px; font-size: 32px; font-weight: 700; letter-spacing: -0.5px; }
+.log-top h1 em { font-style: normal; color: var(--text); }
 .log-top p { margin: 0; font-size: 14px; color: var(--muted); }
 .log-now { display: inline-flex; align-items: center; gap: 6px; margin-left: 6px; color: var(--text); font-weight: 600; }
 .log-now i { width: 8px; height: 8px; border-radius: 50%; background: #1faa66; }
@@ -49,17 +44,19 @@
   gap: 8px;
   height: 38px;
   padding: 0 14px;
-  border: 1px solid var(--line);
-  border-radius: 999px;
+  border: 1px solid var(--field-line);
+  border-radius: 8px;
   background: var(--card);
-  color: var(--text);
+  color: var(--accent);
   font: inherit;
   font-size: 13.5px;
   font-weight: 600;
   cursor: pointer;
 }
 .log-pill span { min-width: 22px; padding: 1px 6px; border-radius: 999px; background: var(--soft); font-size: 11.5px; }
-.log-pill.is-on { border-color: var(--accent); background: var(--accent); color: #fff; }
+.log-pill:hover { border-color: var(--accent); background: var(--hover); }
+.log-pill.is-on,
+.log-pill.is-on:hover { border-color: var(--accent); background: var(--accent); color: #fff; }
 .log-pill.is-on span { background: rgba(255, 255, 255, 0.22); }
 
 .log-search {
@@ -70,17 +67,17 @@
   max-width: 100%;
   height: 40px;
   padding: 0 12px;
-  border: 1px solid var(--line);
-  border-radius: 10px;
-  background: var(--card);
+  border: 1px solid var(--field-line);
+  border-radius: 8px;
+  background: #FAFAFF;
   color: var(--muted);
 }
-.log-search:focus-within { outline: 2px solid var(--accent); outline-offset: 1px; }
+.log-search:focus-within { border-color: var(--accent); background: var(--card); box-shadow: 0 0 0 4px rgba(82, 54, 237, 0.2); }
 .log-search input { flex: 1; min-width: 0; border: 0; outline: 0; background: none; color: var(--text); font: inherit; font-size: 14px; }
 .log-search button { display: flex; padding: 2px; border: 0; background: none; color: var(--muted); cursor: pointer; }
 
 /* ---------- table ---------- */
-.log-card { overflow: hidden; border: 1px solid var(--line); border-radius: 16px; background: var(--card); }
+.log-card { overflow: hidden; border: 1px solid var(--line); border-top: 3px solid var(--accent); border-radius: 12px; background: var(--card); box-shadow: 0 1px 3px rgba(23, 23, 46, 0.05); }
 .log-wrap { overflow-x: auto; }
 .log-table { width: 100%; min-width: 820px; border-collapse: collapse; table-layout: fixed; font-size: 14px; }
 .log-table .c-when { width: 17%; }
@@ -88,8 +85,9 @@
 .log-table .c-what { width: 19%; }
 .log-table .c-item { width: 19%; }
 .log-table .c-val { width: 12%; }
-.log-table th { padding: 14px; background: var(--head); color: var(--muted); font-size: 13px; font-weight: 600; text-align: left; }
+.log-table th { padding: 14px; border-bottom: 1px solid var(--head-line); background: var(--head); color: var(--accent); font-size: 11px; font-weight: 600; letter-spacing: 0.1em; text-transform: uppercase; text-align: left; }
 .log-table td { padding: 14px; border-bottom: 1px solid var(--line); overflow-wrap: anywhere; }
+.log-table tbody tr:not(.log-none):hover { background: var(--hover); }
 
 .log-who { display: flex; align-items: center; gap: 10px; }
 .log-avatar {
@@ -125,12 +123,16 @@
   justify-content: center;
   width: 34px;
   height: 34px;
-  border: 1px solid var(--line);
+  border: 1px solid var(--field-line);
   border-radius: 8px;
   background: var(--card);
-  color: var(--text);
+  color: var(--accent);
   cursor: pointer;
 }
+.log-pager button:not(:disabled):hover { border-color: var(--accent); background: var(--hover); }
+.log-pill:focus-visible,
+.log-search button:focus-visible,
+.log-pager button:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
 .log-pager button:disabled { opacity: 0.4; cursor: default; }
 
 /* ---------- phone: each row becomes a small card ---------- */

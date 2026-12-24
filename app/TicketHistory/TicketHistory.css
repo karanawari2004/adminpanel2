@@ -1,15 +1,21 @@
+@import url("https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&display=swap");
+
 /* Ticket History: everything is scoped under .th-page */
 .th-page {
-  --th-bg: #f7f8fc;
-  --th-card: #ffffff;
-  --th-fg: #1b1a2e;
-  --th-muted: #686c84;
-  --th-line: #e6e7f0;
-  --th-soft: #f3f4f9;
-  --th-accent: #5235e8;
-  --th-tint: #efecff;
-  --th-ok: #0d7a55;
-  --th-ok-bg: #ddf7ee;
+  --th-bg: #F8F8FD;
+  --th-card: #FFFFFF;
+  --th-fg: #17172E;
+  --th-muted: #667085;
+  --th-line: #E7E7F1;
+  --th-field: #FAFAFF;
+  --th-field-line: #DCD9F7;
+  --th-soft: #F6F5FE;
+  --th-soft-line: #E4E1FA;
+  --th-accent: #5236ED;
+  --th-tint: #F1EFFD;
+  --th-ok: #138a55;
+  --th-ok-bg: #e9f7f0;
+  color-scheme: light;
 
   box-sizing: border-box;
   display: flex;
@@ -25,20 +31,6 @@
   font-family: Inter, system-ui, sans-serif;
   font-size: 14px;
   line-height: 1.5;
-}
-
-[data-theme="dark"] .th-page {
-  --th-bg: #0f0e17;
-  --th-card: #181724;
-  --th-fg: #f1f0f8;
-  --th-muted: #a3a3bd;
-  --th-line: #2c2a3d;
-  --th-soft: #211f30;
-  --th-accent: #8b76ff;
-  --th-tint: #25204a;
-  --th-ok: #6fe0b0;
-  --th-ok-bg: #123a2d;
-  color-scheme: dark;
 }
 
 .th-page *, .th-page *::before, .th-page *::after { box-sizing: border-box; }
@@ -167,7 +159,7 @@
   border: 1px solid var(--th-line);
   border-radius: 10px;
   background: var(--th-card);
-  box-shadow: 0 14px 30px rgba(20, 16, 60, 0.18);
+  box-shadow: 0 14px 30px rgba(23, 23, 46, 0.18);
 }
 .th-page .th-menu button { padding: 8px 10px; border: 0; border-radius: 6px; background: none; text-align: left; }
 .th-page .th-menu button:hover { background: var(--th-tint); }
@@ -218,7 +210,7 @@
   display: grid;
   place-items: center;
   padding: 16px;
-  background: rgba(10, 8, 30, 0.45);
+  background: rgba(23, 23, 46, 0.45);
 }
 .th-overlay > div { width: min(420px, 100%); }
 
@@ -233,3 +225,15 @@
   .th-head > .th-btn { width: 100%; }
   .th-page .th-search { width: 130px; }
 }
+
+/* ---------- same look as the other pages ---------- */
+.th-card { border-top: 3px solid var(--th-accent); border-radius: 12px; box-shadow: 0 1px 3px rgba(23, 23, 46, 0.05); }
+.th-page .th-btn.ghost { border-color: var(--th-field-line); color: var(--th-accent); }
+.th-page .th-btn.ghost:hover { border-color: var(--th-accent); background: var(--th-tint); }
+.th-page .th-chip { border-color: var(--th-field-line); border-radius: 8px; background: var(--th-card); color: var(--th-accent); font-weight: 600; }
+.th-page .th-chip:hover { border-color: var(--th-accent); background: var(--th-tint); }
+.th-page .th-chip.on { border-color: var(--th-accent); background: var(--th-accent); color: #fff; }
+.th-page .th-input { border-color: var(--th-field-line); background: var(--th-field); }
+.th-page .th-input:focus { border-color: var(--th-accent); background: var(--th-card); }
+.th-table th { border-bottom: 1px solid var(--th-soft-line); color: var(--th-accent); font-size: 11px; font-weight: 600; letter-spacing: 0.1em; text-transform: uppercase; }
+.th-table tbody tr:hover td { background: var(--th-tint); }
