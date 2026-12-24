@@ -1,0 +1,56 @@
+.lb-page{flex:1;min-width:0;min-height:100vh;padding:32px;background:#f7f8fd;color:#15132f;font-family:var(--font-geist-sans),Arial,Helvetica,sans-serif}
+.lb-page *{box-sizing:border-box}
+
+.lb-head{display:flex;flex-wrap:wrap;align-items:center;justify-content:space-between;gap:12px;margin-bottom:24px}
+.lb-head h1{margin:0;font-size:32px;font-weight:700;letter-spacing:-.5px}
+
+.lb-primary,.lb-secondary{display:inline-flex;align-items:center;justify-content:center;gap:6px;height:44px;padding:0 20px;border-radius:10px;font:inherit;font-size:14px;font-weight:700;cursor:pointer}
+.lb-primary{border:0;background:#5333ed;color:#fff}
+.lb-primary:hover{background:#4527d6}
+.lb-secondary{border:1px solid #dddbef;background:#fff;color:#15132f}
+
+.lb-card{padding:24px;background:#fff;border:1px solid #e5e3f5;border-radius:16px}
+.lb-filters{display:flex;flex-wrap:wrap;gap:12px;margin-bottom:18px}
+.lb-filters input{width:280px;max-width:100%}
+.lb-page input{height:44px;padding:0 14px;border:1px solid #dddbef;border-radius:10px;background:#fff;color:#15132f;font:inherit;font-size:14px}
+.lb-page input:focus{outline:2px solid #5333ed;outline-offset:1px}
+
+/* bottom space keeps the row menu from being cut off */
+.lb-scroll{overflow-x:auto;padding-bottom:70px;margin-bottom:-60px}
+.lb-table{width:100%;min-width:560px;border-collapse:collapse;text-align:left;font-size:14px}
+.lb-table th{padding:16px 14px;background:#f4f3fc;color:#6b6a80;font-weight:600;text-align:left}
+.lb-table td{padding:18px 14px;border-bottom:1px solid #eeedf8}
+.lb-empty{color:#6b6a80;text-align:center}
+
+.lb-actions{position:relative;width:64px;text-align:right}
+.lb-icon{padding:4px 8px;border:0;border-radius:8px;background:none;color:#15132f;cursor:pointer}
+.lb-icon:hover{background:#f0eefc}
+.lb-away{position:fixed;inset:0;z-index:10}
+.lb-menu{position:absolute;top:52px;right:14px;z-index:11;width:130px;padding:6px;background:#fff;border:1px solid #e5e3f5;border-radius:10px;box-shadow:0 12px 30px rgba(30,20,80,.14)}
+.lb-menu button{display:flex;align-items:center;gap:8px;width:100%;padding:8px 10px;border:0;border-radius:6px;background:none;color:#15132f;font:inherit;cursor:pointer}
+.lb-menu button:hover{background:#f4f3fc}
+.lb-menu .is-danger{color:#b4232f}
+
+.lb-overlay{position:fixed;inset:0;z-index:200;display:flex;overflow:auto;padding:16px;background:rgba(21,19,47,.4);backdrop-filter:blur(3px)}
+.lb-modal{width:100%;max-width:680px;margin:auto;padding:24px;background:#fff;border-radius:16px;box-shadow:0 30px 60px rgba(21,19,47,.25)}
+.lb-modal-head{display:flex;align-items:center;justify-content:space-between;margin-bottom:20px}
+.lb-modal-head h2{margin:0;font-size:20px}
+.lb-close{display:flex;align-items:center;justify-content:center;width:44px;height:44px;border:1px solid #e5e3f5;border-radius:10px;background:#fff;color:#15132f;cursor:pointer}
+.lb-grid{display:grid;grid-template-columns:1fr 1fr;gap:20px}
+.lb-grid label{display:flex;flex-direction:column;gap:8px;font-size:14px}
+.lb-grid input{width:100%}
+.lb-save{width:100%;margin-top:18px}
+
+@media (max-width:768px){
+  .lb-page{padding:18px 12px}
+  .lb-card{padding:14px}
+}
+@media (max-width:520px){
+  .lb-grid{grid-template-columns:1fr}
+  .lb-filters input,.lb-secondary{width:100%}
+}
+
+/* tabs: Library / Categories / Genres */
+.lb-tabs{display:flex;gap:26px;margin-bottom:28px;border-bottom:1px solid #e5e3f5;overflow-x:auto}
+.lb-tabs button{padding:0 0 14px;border:0;border-bottom:3px solid transparent;background:none;color:#5f5c73;font:inherit;font-size:15px;font-weight:600;white-space:nowrap;cursor:pointer}
+.lb-tabs button.is-active{border-bottom-color:#5333ed;color:#5333ed}

@@ -1,0 +1,51 @@
+.cl-page{flex:1;min-width:0;min-height:100vh;padding:32px;background:#f7f8fd;color:#15132f;font-family:var(--font-geist-sans),Arial,Helvetica,sans-serif}
+.cl-page *{box-sizing:border-box}
+
+.cl-head{display:flex;flex-wrap:wrap;align-items:center;justify-content:space-between;gap:12px;margin-bottom:24px}
+.cl-head h1{margin:0;font-size:32px;font-weight:700;letter-spacing:-.5px}
+
+.cl-primary,.cl-secondary{display:inline-flex;align-items:center;justify-content:center;gap:6px;height:44px;padding:0 20px;border-radius:10px;font:inherit;font-size:14px;font-weight:700;cursor:pointer}
+.cl-primary{border:0;background:#5333ed;color:#fff}
+.cl-primary:hover{background:#4527d6}
+.cl-secondary{border:1px solid #dddbef;background:#fff;color:#15132f}
+
+.cl-card{padding:24px;background:#fff;border:1px solid #e5e3f5;border-radius:16px}
+.cl-filters{display:flex;flex-wrap:wrap;gap:12px;margin-bottom:18px}
+.cl-filters input{width:280px;max-width:100%}
+.cl-page input{height:44px;padding:0 14px;border:1px solid #dddbef;border-radius:10px;background:#fff;color:#15132f;font:inherit;font-size:14px}
+.cl-page input:focus{outline:2px solid #5333ed;outline-offset:1px}
+
+/* bottom space keeps the row menu from being cut off */
+.cl-scroll{overflow-x:auto;padding-bottom:70px;margin-bottom:-60px}
+.cl-table{width:100%;min-width:560px;border-collapse:collapse;text-align:left;font-size:14px}
+.cl-table th{padding:16px 14px;background:#f4f3fc;color:#6b6a80;font-weight:600;text-align:left}
+.cl-table td{padding:18px 14px;border-bottom:1px solid #eeedf8}
+.cl-empty{color:#6b6a80;text-align:center}
+
+.cl-actions{position:relative;width:64px;text-align:right}
+.cl-icon{padding:4px 8px;border:0;border-radius:8px;background:none;color:#15132f;cursor:pointer}
+.cl-icon:hover{background:#f0eefc}
+.cl-away{position:fixed;inset:0;z-index:10}
+.cl-menu{position:absolute;top:52px;right:14px;z-index:11;width:130px;padding:6px;background:#fff;border:1px solid #e5e3f5;border-radius:10px;box-shadow:0 12px 30px rgba(30,20,80,.14)}
+.cl-menu button{display:flex;align-items:center;gap:8px;width:100%;padding:8px 10px;border:0;border-radius:6px;background:none;color:#15132f;font:inherit;cursor:pointer}
+.cl-menu button:hover{background:#f4f3fc}
+.cl-menu .is-danger{color:#b4232f}
+
+.cl-overlay{position:fixed;inset:0;z-index:200;display:flex;overflow:auto;padding:16px;background:rgba(21,19,47,.4);backdrop-filter:blur(3px)}
+.cl-modal{width:100%;max-width:680px;margin:auto;padding:24px;background:#fff;border-radius:16px;box-shadow:0 30px 60px rgba(21,19,47,.25)}
+.cl-modal-head{display:flex;align-items:center;justify-content:space-between;margin-bottom:20px}
+.cl-modal-head h2{margin:0;font-size:20px}
+.cl-close{display:flex;align-items:center;justify-content:center;width:44px;height:44px;border:1px solid #e5e3f5;border-radius:10px;background:#fff;color:#15132f;cursor:pointer}
+.cl-grid{display:grid;grid-template-columns:1fr 1fr;gap:20px}
+.cl-grid label{display:flex;flex-direction:column;gap:8px;font-size:14px}
+.cl-grid input{width:100%}
+.cl-save{width:100%;margin-top:18px}
+
+@media (max-width:768px){
+  .cl-page{padding:18px 12px}
+  .cl-card{padding:14px}
+}
+@media (max-width:520px){
+  .cl-grid{grid-template-columns:1fr}
+  .cl-filters input,.cl-secondary{width:100%}
+}

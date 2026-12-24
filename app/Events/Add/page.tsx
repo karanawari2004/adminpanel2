@@ -1,0 +1,3523 @@
+// @ts-nocheck
+"use client";
+
+import {
+  Suspense, useCallback, useEffect, useId, useLayoutEffect, useRef, useState, useSyncExternalStore, useMemo,
+} from "react";
+import { createPortal } from "react-dom";
+import {
+  Bold, CalendarDays, Check, ChevronDown, ChevronLeft, ChevronRight, Clock, ImagePlus, Italic, List, Trash2, Underline, ArrowRight, Copy, Eye, LayoutGrid, MapPin, MoreVertical, Plus, Search, User, UsersRound, X, ArrowLeft, Building2, Percent, RotateCcw, Save, Ticket,
+} from "lucide-react";
+import { useRouter, useSearchParams } from "next/navigation";
+import "../Events.css";
+import "./Add.css";
+
+/* "light" matches your sidebar. Use "dark" or "auto" if you prefer. */
+const PAGE_THEME = "light";
+
+/* =====================================================
+   SAMPLE DATA
+   Change it as you like. Later, replace it with your API.
+===================================================== */
+
+const poster = (title, from, to) =>
+  `data:image/svg+xml;utf8,${encodeURIComponent(
+    `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 400 500">
+      <defs><linearGradient id="g" x1="0" y1="0" x2="1" y2="1">
+        <stop offset="0" stop-color="${from}"/><stop offset="1" stop-color="${to}"/>
+      </linearGradient></defs>
+      <rect width="400" height="500" fill="url(#g)"/>
+      <text x="200" y="260" text-anchor="middle" font-family="Georgia,serif" font-size="32" fill="#fff">${title}</text>
+    </svg>`
+  )}`;
+
+// Values that are the same for every sample event.
+const common = {
+  organiser: "System Admin",
+  venue: "Thalassa, Siolim, Goa",
+  location: "Thalassa, Vaddy, Siolim, Goa, India",
+  language: ["Hindi", "English"],
+  genres: ["BollyTech"],
+  categories: ["Music"],
+  description:
+    "**Champagne Showers** is a late-night open-air party by the beach.\n- Live music\n- Premium bar and lounge seating\n- Entry is by QR ticket only",
+  terms:
+    "- Entry is allowed only with a valid ticket and photo ID\n- Tickets are non-transferable\n- Outside food and drinks are not allowed",
+  layoutDescription:
+    "Main stage faces the beach. VVIP lounge is on the left of the stage.",
+  ticketDetails: [
+    { id: 1, type: "VVIP", price: 3000, total: 100, description: "Lounge seating and premium bar" },
+    { id: 2, type: "Choose On Spot", price: 1500, total: 100, description: "General entry" },
+  ],
+};
+
+const make = (id, name, artist, status, eventStart, eventEnd, sold, colors) => ({
+  ...common,
+  id,
+  number: 260 + id,
+  name,
+  artist,
+  artists: [{ name: artist, image: "" }],
+  status,
+  eventStart,
+  eventEnd,
+  sold,
+  bookingPercentage: Math.round(sold / 2), // capacity is 200
+  image: poster(name, ...colors),
+});
+
+const SAMPLE_EVENTS = [
+  make(1, "Test Event", "AP Dhillon", "Ongoing", "2026-12-22T20:00", "2026-12-23T02:00", 10, ["#2c1a3a", "#d9788f"]),
+  make(2, "New Year Bash", "DJ Snake", "Upcoming", "2026-12-31T20:00", "2027-01-01T03:00", 120, ["#14304a", "#3fa7a0"]),
+  make(3, "Sunset Sessions", "ARGY", "Upcoming", "2027-01-10T17:00", "2027-01-10T23:00", 45, ["#5a2a14", "#e8a14a"]),
+  make(4, "Beach Techno", "&Me", "Draft", "2027-01-24T21:00", "2027-01-25T03:00", 0, ["#1f2a1c", "#7ca864"]),
+  make(5, "Bollywood Night", "Nucleya", "Completed", "2026-12-05T20:00", "2026-12-06T02:00", 186, ["#3a1430", "#b04a8a"]),
+  make(6, "Monsoon Party", "Ritviz", "Cancelled", "2026-11-14T19:00", "2026-11-15T01:00", 30, ["#20262e", "#6b7a90"]),
+];
+
+/* =====================================================
+   NUMBER AND MONEY FORMAT
+===================================================== */
+
+// Fallback only. If your React project has locale.js, use that file instead.
+const getLocale = () => "en-IN";
+
+const formatNumber = (value) =>
+  new Intl.NumberFormat(getLocale()).format(value);
+
+const formatCurrency = (value, options = {}) =>
+  new Intl.NumberFormat(getLocale(), { style: "currency", currency: "INR", ...options }).format(value);
+
+const useLocaleChange = () => {};
+
+/* =====================================================
+   SHARED PARTS
+===================================================== */
+
+/* =====================================================
+   OPTIONS
+===================================================== */
+
+const LANGUAGES = [
+  "English",
+  "Hindi",
+  "Marathi",
+  "Punjabi",
+  "Multiple Languages",
+];
+
+const GENRES = [
+  "EDM",
+  "House",
+  "Techno",
+  "Bollywood",
+  "Commercial",
+  "Hip-Hop",
+  "Live Music",
+  "Other",
+];
+
+const CATEGORIES = [
+  "Music",
+  "Nightlife",
+  "Festival",
+  "Concert",
+  "Day Party",
+  "Pool Party",
+];
+
+const ORGANISERS = ["Admin", "Event Manager", "System Admin"];
+const CLUBS = ["None / Platform-Wide", "Thalaasa", "Goa Club", "Rizztixx"];
+const EMPLOYEES = ["Employee 1", "Employee 2", "Box Office", "Door Staff"];
+const ARTIST_SUGGESTIONS = ["ARGY", "&Me", "DJ Snake"];
+
+const TICKET_TYPES = [
+  "Early Bird",
+  "General",
+  "VIP",
+  "VVIP",
+  "Couple",
+  "Table",
+];
+
+const GST_OPTIONS = ["0", "5", "12", "18", "28"].map((g) => ({
+  value: g,
+  title: `${g}%`,
+  sub: g === "0" ? "No GST" : "Included in price",
+}));
+
+const SECTIONS = [
+  { id: "ae-basics", label: "Event basics" },
+  { id: "ae-schedule", label: "Date & time" },
+  { id: "ae-venue", label: "Venue" },
+  { id: "ae-details", label: "About & terms" },
+  { id: "ae-team", label: "Organiser & team" },
+  { id: "ae-fees", label: "Settings & fees" },
+  { id: "ae-tickets", label: "Tickets" },
+  { id: "ae-table", label: "Table booking", optional: true },
+];
+
+/* =====================================================
+   HELPERS
+===================================================== */
+
+const num = (v) => Number(v) || 0;
+
+const money = (n) =>
+  formatCurrency(n, { maximumFractionDigits: 0 });
+
+const formatWhen = (value) => {
+  if (!value) return "Date not set";
+  const d = new Date(value);
+  if (Number.isNaN(d.getTime())) return "Date not set";
+
+  return d.toLocaleString(getLocale(), {
+    weekday: "short",
+    day: "numeric",
+    month: "short",
+    hour: "numeric",
+    minute: "2-digit",
+  });
+};
+
+// NOTE: the field name "CatagoryDescription" is kept as is, because
+// saved events (and EventDetails) may already read it by that name.
+const makeTicket = () => ({
+  id: `${Date.now()}-${Math.random().toString(36).slice(2, 7)}`,
+  type: "",
+  gst: "0",
+  price: "",
+  total: "",
+  passes: "1",
+  cover: "0",
+  CatagoryDescription: "",
+  online: false,
+  offline: false,
+});
+
+const scrollToId = (id) => {
+  const el = document.getElementById(id);
+  if (el) el.scrollIntoView({ behavior: "smooth", block: "start" });
+};
+
+// Same key is used for the table rows and for opening the details page
+const keyOf = (event) => event.id ?? event.number;
+
+/* ---------- date helpers ---------- */
+
+const pad2 = (n) => String(n).padStart(2, "0");
+
+const startOfDay = (d) => new Date(d.getFullYear(), d.getMonth(), d.getDate());
+
+const addDays = (d, n) =>
+  new Date(d.getFullYear(), d.getMonth(), d.getDate() + n);
+
+const monthOf = (d) => new Date(d.getFullYear(), d.getMonth(), 1);
+
+const sameDay = (a, b) => Boolean(a && b) && a.getTime() === b.getTime();
+
+const fmtDMY = (d) =>
+  `${pad2(d.getDate())}-${pad2(d.getMonth() + 1)}-${d.getFullYear()}`;
+
+const fmtShort = (d) =>
+  d.toLocaleDateString(getLocale(), {
+    weekday: "short",
+    month: "short",
+    day: "numeric",
+  });
+
+const fmtMonth = (d) =>
+  d.toLocaleDateString(getLocale(), { month: "long", year: "numeric" });
+
+// "2026-11-20T20:00"  <->  { date: Date, time: "20:00" }
+const splitDT = (value) => {
+  if (!value) return { date: null, time: "" };
+  const [d, t = ""] = value.split("T");
+  const [y, m, day] = d.split("-").map(Number);
+  if (!y || !m || !day) return { date: null, time: "" };
+  return { date: new Date(y, m - 1, day), time: t.slice(0, 5) };
+};
+
+const joinDT = (date, time) =>
+  `${date.getFullYear()}-${pad2(date.getMonth() + 1)}-${pad2(
+    date.getDate()
+  )}T${time}`;
+
+const time12 = (t) => {
+  const [h, m] = t.split(":").map(Number);
+  return `${h % 12 || 12}:${pad2(m)} ${h >= 12 ? "PM" : "AM"}`;
+};
+
+const TIME_OPTIONS = Array.from({ length: 48 }, (_, i) => {
+  const value = `${pad2(Math.floor(i / 2))}:${i % 2 ? "30" : "00"}`;
+  return { value, title: time12(value) };
+});
+
+// Always 6 weeks (42 cells), weeks start on Monday
+const buildGrid = (view) => {
+  const y = view.getFullYear();
+  const m = view.getMonth();
+  const offset = (new Date(y, m, 1).getDay() + 6) % 7;
+
+  return Array.from({ length: 42 }, (_, i) => {
+    const date = new Date(y, m, 1 - offset + i);
+    return { date, outside: date.getMonth() !== m };
+  });
+};
+
+/* Reads the date formats events are saved in:
+   2026-12-20T20:00 · 2026-12-20 · 20-12-2026 · 20/12/2026 (day first)
+   20 Dec 2026 · Sun, 20 Dec, 8:00 PM · Dec 20, 2026
+   A date without a year is read as the current year. */
+const MONTHS = "jan feb mar apr may jun jul aug sep oct nov dec".split(" ");
+
+const buildDate = (y, m, d, text) => {
+  const t = text.match(/(\d{1,2}):(\d{2})(?::\d{2})?\s*([ap]\.?m\.?)?/i);
+  let h = t ? Number(t[1]) : 0;
+  if (t && t[3]) h = (h % 12) + (/p/i.test(t[3]) ? 12 : 0);
+
+  const date = new Date(y, m, d, h, t ? Number(t[2]) : 0);
+  return date.getMonth() === m && date.getDate() === d ? date : null;
+};
+
+const parseLoose = (value) => {
+  if (!value) return null;
+
+  if (value instanceof Date || typeof value === "number") {
+    const d = new Date(value);
+    return Number.isNaN(d.getTime()) ? null : d;
+  }
+
+  const text = String(value).trim();
+
+  // a time zone is given: let the browser convert it to local time
+  if (/^\d{4}-\d{2}-\d{2}T.*(Z|[+-]\d{2}:?\d{2})$/i.test(text)) {
+    const d = new Date(text);
+    return Number.isNaN(d.getTime()) ? null : d;
+  }
+
+  let m = text.match(/^(\d{4})-(\d{1,2})-(\d{1,2})(?:[T ]|$)/);
+  if (m) return buildDate(+m[1], m[2] - 1, +m[3], text.slice(m[0].length));
+
+  m = text.match(/^(\d{1,2})[-/.](\d{1,2})[-/.](\d{4})/);
+  if (m) return buildDate(+m[3], m[2] - 1, +m[1], text.slice(m[0].length));
+
+  const month = "(jan|feb|mar|apr|may|jun|jul|aug|sep|oct|nov|dec)[a-z]*";
+  const dayFirst = text.match(
+    new RegExp(`\\b(\\d{1,2})(?:st|nd|rd|th)?[\\s-]+${month}(?:[\\s,-]+(\\d{4}))?`, "i")
+  );
+  const monthFirst = text.match(
+    new RegExp(`\\b${month}[\\s-]+(\\d{1,2})(?:st|nd|rd|th)?\\b(?:[\\s,-]+(\\d{4}))?`, "i")
+  );
+
+  const found = dayFirst
+    ? { day: dayFirst[1], name: dayFirst[2], year: dayFirst[3] }
+    : monthFirst
+    ? { day: monthFirst[2], name: monthFirst[1], year: monthFirst[3] }
+    : null;
+
+  if (!found) return null;
+
+  return buildDate(
+    Number(found.year) || new Date().getFullYear(),
+    MONTHS.indexOf(found.name.toLowerCase()),
+    Number(found.day),
+    text
+  );
+};
+
+/* events from the form, the sample data or an API may name these differently */
+const rawStartOf = (item) =>
+  item.eventStart || item.startDate || item.start_date || item.eventDate || item.date;
+
+const rawEndOf = (item) => item.eventEnd || item.endDate || item.end_date;
+
+/* first and last calendar day of an event */
+const daysOf = (item) => {
+  const start = parseLoose(rawStartOf(item));
+  if (!start) return null;
+
+  const from = startOfDay(start);
+  const end = parseLoose(rawEndOf(item));
+  if (!end) return { from, to: from };
+
+  // a night that ends before 8 AM still belongs to the previous day
+  const early = hasClock(rawEndOf(item)) && end.getHours() < 8;
+  const to = early ? addDays(end, -1) : startOfDay(end);
+
+  return { from, to: to < from ? from : to };
+};
+
+// Quick ranges shown at the top of the calendar (list filter only)
+const DATE_PRESETS = [
+  {
+    label: "Today",
+    range: () => {
+      const t = startOfDay(new Date());
+      return { start: t, end: t };
+    },
+  },
+  {
+    label: "This weekend",
+    range: () => {
+      const t = startOfDay(new Date());
+      const day = t.getDay();
+      if (day === 0) return { start: t, end: t };
+      const sat = addDays(t, 6 - day);
+      return { start: day === 6 ? t : sat, end: addDays(sat, 1) };
+    },
+  },
+  {
+    label: "Next 7 days",
+    range: () => {
+      const t = startOfDay(new Date());
+      return { start: t, end: addDays(t, 6) };
+    },
+  },
+  {
+    label: "This month",
+    range: () => {
+      const t = new Date();
+      return {
+        start: new Date(t.getFullYear(), t.getMonth(), 1),
+        end: new Date(t.getFullYear(), t.getMonth() + 1, 0),
+      };
+    },
+  },
+];
+
+/* ---------- option helpers ---------- */
+
+const TONES = ["mint", "amber", "lavender", "sky", "rose"];
+
+const normOptions = (options) =>
+  options.map((o, i) =>
+    typeof o === "string"
+      ? { value: o, title: o, tone: TONES[i % TONES.length] }
+      : { tone: TONES[i % TONES.length], ...o }
+  );
+
+const initialsOf = (title) => {
+  const words = String(title)
+    .split(/\s+/)
+    .map((w) => w.replace(/[^a-z0-9]/gi, ""))
+    .filter(Boolean);
+
+  if (!words.length) return "·";
+
+  return (
+    words.length > 1 ? words[0][0] + words[1][0] : words[0].slice(0, 2)
+  ).toUpperCase();
+};
+
+/* =====================================================
+   THEME DETECTION (light / dark)
+   Order of checks:
+   1. data-theme / data-bs-theme / data-mode / data-color-scheme
+   2. class names such as "dark", "dark-mode", "light"
+   3. the real background colour of the layout around this page
+   4. the page text colour
+   5. the system setting
+   Pass theme="light" or theme="dark" to force one.
+===================================================== */
+
+const THEME_ATTRS = [
+  "data-theme",
+  "data-bs-theme",
+  "data-mode",
+  "data-color-scheme",
+];
+
+const parseColor = (value) => {
+  const m = String(value || "").match(/[\d.]+/g);
+  if (!m || m.length < 3) return null;
+  const [r, g, b] = m.slice(0, 3).map(Number);
+  const a = m.length >= 4 ? Number(m[3]) : 1;
+  return { r, g, b, a };
+};
+
+const luminanceOf = ({ r, g, b }) =>
+  (0.299 * r + 0.587 * g + 0.114 * b) / 255;
+
+const ancestorsOf = (startEl) => {
+  const list = [];
+
+  for (
+    let n = startEl ? startEl.parentElement : null;
+    n && n.nodeType === 1;
+    n = n.parentElement
+  ) {
+    list.push(n);
+  }
+
+  [document.body, document.documentElement].forEach((e) => {
+    if (e && !list.includes(e)) list.push(e);
+  });
+
+  return list;
+};
+
+const detectDark = (startEl) => {
+  if (typeof document === "undefined") return false;
+
+  const roots = ancestorsOf(startEl);
+
+  // 1 + 2. explicit attributes and class names (nearest element wins)
+  for (const el of roots) {
+    for (const attr of THEME_ATTRS) {
+      const v = el.getAttribute(attr);
+      if (v) return /dark/i.test(v);
+    }
+
+    const cls = typeof el.className === "string" ? el.className : "";
+
+    if (/(^|\s)(dark|dark-mode|dark-theme|theme-dark)(\s|$)/i.test(cls))
+      return true;
+
+    if (/(^|\s)(light|light-mode|light-theme|theme-light)(\s|$)/i.test(cls))
+      return false;
+  }
+
+  // 3. the first visible background around the page
+  for (const el of roots) {
+    const c = parseColor(getComputedStyle(el).backgroundColor);
+
+    if (c && c.a > 0.6) return luminanceOf(c) < 0.45;
+  }
+
+  // 4. the page text colour
+  const text = parseColor(getComputedStyle(document.body).color);
+
+  if (text) return luminanceOf(text) > 0.55;
+
+  // 5. the system setting
+  return Boolean(
+    window.matchMedia &&
+      window.matchMedia("(prefers-color-scheme: dark)").matches
+  );
+};
+
+function useDarkMode(theme, rootRef) {
+  const [dark, setDark] = useState(false);
+
+  // Layout effect: the theme is known before the first paint, so there is
+  // no flash of the wrong colours when the page opens.
+  useLayoutEffect(() => {
+    if (theme === "light" || theme === "dark") return undefined;
+
+    const update = () => setDark(detectDark(rootRef.current));
+
+    update();
+
+    // Theme toggles usually flip a class a moment after the click
+    const onClick = () => {
+      setTimeout(update, 60);
+      setTimeout(update, 400);
+    };
+
+    window.addEventListener("click", onClick);
+
+    const observer = new MutationObserver(update);
+
+    ancestorsOf(rootRef.current).forEach((el) => {
+      observer.observe(el, {
+        attributes: true,
+        attributeFilter: ["class", "style", ...THEME_ATTRS],
+      });
+    });
+
+    const mq = window.matchMedia
+      ? window.matchMedia("(prefers-color-scheme: dark)")
+      : null;
+
+    if (mq && mq.addEventListener) mq.addEventListener("change", update);
+
+    return () => {
+      observer.disconnect();
+      window.removeEventListener("click", onClick);
+      if (mq && mq.removeEventListener) mq.removeEventListener("change", update);
+    };
+  }, [theme, rootRef]);
+
+  if (theme === "dark") return true;
+  if (theme === "light") return false;
+
+  return dark;
+}
+
+/* =====================================================
+   HOST FLUSH
+   Adds .rz-host to every wrapper between this page and the shell,
+   and .rz-shell to the element that holds the sidebar + page, so the
+   page frame sits right next to the sidebar (no blue strip / gap).
+   The classes are removed again when the page unmounts.
+===================================================== */
+
+const SIDEBAR_SELECTOR =
+  "aside, nav, [class*='sidebar' i], [class*='side-bar' i], [class*='sidenav' i]";
+
+function useHostFlush(rootRef, watch) {
+  useLayoutEffect(() => {
+    const root = rootRef.current;
+    if (!root) return undefined;
+
+    const added = [];
+
+    const add = (el, cls) => {
+      if (!el.classList.contains(cls)) {
+        el.classList.add(cls);
+        added.push([el, cls]);
+      }
+    };
+
+    let node = root.parentElement;
+
+    while (node && node !== document.body && node !== document.documentElement) {
+      const hasSidebar = Array.from(node.children).some(
+        (child) => !child.contains(root) && child.matches(SIDEBAR_SELECTOR)
+      );
+
+      if (hasSidebar) {
+        add(node, "rz-shell");
+        break;
+      }
+
+      add(node, "rz-host");
+      node = node.parentElement;
+    }
+
+    return () => added.forEach(([el, cls]) => el.classList.remove(cls));
+  }, [rootRef, watch]);
+}
+
+/* =====================================================
+   POPOVER (shared by the select, the calendar and the row menu)
+   Rendered directly under <body>, so no parent transform,
+   filter or overflow can shift or clip it. The wrapper copies
+   the page classes, so light/dark variables still apply.
+===================================================== */
+
+const portalHost = (anchor) => {
+  const page = anchor?.closest(".add-event-page, .admin-events-page");
+  if (!page) return document.body;
+
+  let host = document.getElementById("ux-portal");
+
+  if (!host) {
+    host = document.createElement("div");
+    host.id = "ux-portal";
+    document.body.appendChild(host);
+  }
+
+  const cls = `${page.className} ux-portal`;
+  if (host.className !== cls) host.className = cls;
+
+  return host;
+};
+
+const POP_GAP = 8; // space between field and popup
+const POP_EDGE = 8; // minimum space from screen edge
+const LIST_MAX = 300; // tallest dropdown list
+
+// Scroll just enough for the popup to fit under its field. Works for the
+// window and for a scrolling wrapper around the page.
+const makeRoomBelow = (anchor, pop, width) => {
+  pop.style.width = `${width}px`;
+
+  const r = anchor.getBoundingClientRect();
+  let need = Math.min(
+    Math.ceil(pop.offsetHeight + POP_GAP + POP_EDGE - (window.innerHeight - r.bottom)) + 4,
+    r.top - POP_EDGE // never push the field off the screen
+  );
+
+  for (let el = anchor.parentElement; el && need > 0; el = el.parentElement) {
+    const isPage = el === document.body || el === document.documentElement;
+    if (isPage || !/(auto|scroll)/.test(getComputedStyle(el).overflowY)) continue;
+
+    const before = el.scrollTop;
+    el.scrollBy({ top: need, behavior: "instant" });
+    need -= el.scrollTop - before;
+  }
+
+  if (need > 0) window.scrollBy({ top: need, behavior: "instant" });
+};
+
+function usePopover(open, close, anchorRef, popRef, options = {}) {
+  const { width, minWidth = 0, align = "left", preferBelow = false } = options;
+  const [pos, setPos] = useState(null);
+
+  const place = useCallback(() => {
+    const anchor = anchorRef.current;
+    const pop = popRef.current;
+    if (!anchor || !pop) return;
+
+    const r = anchor.getBoundingClientRect();
+    const vw = document.documentElement.clientWidth;
+    const vh = window.innerHeight;
+    const isList = !width; // selects have no fixed width
+
+    const w = Math.min(width || Math.max(r.width, minWidth), vw - POP_EDGE * 2);
+
+    // set the width first, so the measured height is correct
+    pop.style.width = `${w}px`;
+    const natural = pop.scrollHeight + pop.offsetHeight - pop.clientHeight;
+
+    let h = Math.min(natural, isList ? LIST_MAX : natural, vh - POP_EDGE * 2);
+
+    const below = vh - r.bottom - POP_GAP - POP_EDGE;
+    const above = r.top - POP_GAP - POP_EDGE;
+
+    let top;
+    let side = null; // left position when placed beside the field
+
+    if (h <= below) {
+      top = r.bottom + POP_GAP;
+    } else if (h <= above) {
+      top = r.top - POP_GAP - h;
+    } else if (isList) {
+      // use the bigger side and let the list scroll
+      const down = below >= above;
+      h = Math.max(down ? below : above, Math.min(h, 160));
+      top = down ? r.bottom + POP_GAP : r.top - POP_GAP - h;
+    } else {
+      // no room above or below: sit beside the field, never on top of it
+      top = r.top + r.height / 2 - h / 2;
+      if (r.left - POP_GAP - POP_EDGE >= w) side = r.left - POP_GAP - w;
+      else if (vw - r.right - POP_GAP - POP_EDGE >= w) side = r.right + POP_GAP;
+    }
+
+    top = Math.max(POP_EDGE, Math.min(top, vh - POP_EDGE - h));
+
+    const wanted = align === "right" ? r.right - w : r.left;
+    const left = side ?? Math.max(POP_EDGE, Math.min(wanted, vw - w - POP_EDGE));
+
+    setPos({ left, top, width: w, maxHeight: h });
+  }, [anchorRef, popRef, width, minWidth, align]);
+
+  useLayoutEffect(() => {
+    if (!open) {
+      setPos(null);
+      return undefined;
+    }
+
+    if (preferBelow && anchorRef.current && popRef.current) {
+      makeRoomBelow(anchorRef.current, popRef.current, width);
+    }
+
+    place();
+
+    // measure once more after the browser has finished laying out
+    const frame = requestAnimationFrame(place);
+    return () => cancelAnimationFrame(frame);
+  }, [open, place, preferBelow, width, anchorRef, popRef]);
+
+  useEffect(() => {
+    if (!open) return undefined;
+
+    const onDown = (e) => {
+      if (
+        anchorRef.current?.contains(e.target) ||
+        popRef.current?.contains(e.target)
+      ) {
+        return;
+      }
+      close();
+    };
+
+    const onKey = (e) => {
+      if (e.key === "Escape") close();
+    };
+
+    // ignore scrolling inside the popup itself
+    const onScroll = (e) => {
+      if (popRef.current?.contains(e.target)) return;
+      place();
+    };
+
+    document.addEventListener("mousedown", onDown);
+    document.addEventListener("touchstart", onDown);
+    document.addEventListener("keydown", onKey);
+    window.addEventListener("resize", place);
+    window.addEventListener("scroll", onScroll, true);
+
+    return () => {
+      document.removeEventListener("mousedown", onDown);
+      document.removeEventListener("touchstart", onDown);
+      document.removeEventListener("keydown", onKey);
+      window.removeEventListener("resize", place);
+      window.removeEventListener("scroll", onScroll, true);
+    };
+  }, [open, close, place, anchorRef, popRef]);
+
+  return pos;
+}
+
+const popStyle = (pos) =>
+  pos
+    ? {
+        left: pos.left,
+        top: pos.top,
+        width: pos.width,
+        maxHeight: pos.maxHeight,
+      }
+    : { left: 0, top: 0, visibility: "hidden" };
+
+/* =====================================================
+   CUSTOM SELECT
+   size: "md" (forms) · "compact" (toolbar) · "mini" (dense filters)
+===================================================== */
+
+function Select({
+  id,
+  value,
+  onChange,
+  options,
+  placeholder = "Select",
+  icon,
+  avatar = true,
+  size = "md",
+  invalid = false,
+  disabled = false,
+  ariaLabel,
+}) {
+  const items = normOptions(options);
+
+  const [open, setOpen] = useState(false);
+  const [active, setActive] = useState(0);
+
+  const anchorRef = useRef(null);
+  const popRef = useRef(null);
+  const listId = useId();
+
+  const close = useCallback(() => setOpen(false), []);
+
+  const pos = usePopover(open, close, anchorRef, popRef, {
+    minWidth: size === "md" ? 0 : 190,
+  });
+
+  const selected = items.find((i) => i.value === value);
+
+  // Keep the highlighted option in view
+  useEffect(() => {
+    if (!open || !popRef.current) return;
+    popRef.current
+      .querySelector(`[data-index="${active}"]`)
+      ?.scrollIntoView({ block: "nearest" });
+  }, [active, open, pos]);
+
+  const openMenu = () => {
+    if (disabled) return;
+    setActive(Math.max(0, items.findIndex((i) => i.value === value)));
+    setOpen(true);
+  };
+
+  const choose = (item) => {
+    onChange(item.value);
+    setOpen(false);
+  };
+
+  const handleKeyDown = (e) => {
+    if (disabled) return;
+
+    if (!open) {
+      if (["ArrowDown", "ArrowUp", "Enter", " "].includes(e.key)) {
+        e.preventDefault();
+        openMenu();
+      }
+      return;
+    }
+
+    if (e.key === "ArrowDown") {
+      e.preventDefault();
+      setActive((i) => (i + 1) % items.length);
+    } else if (e.key === "ArrowUp") {
+      e.preventDefault();
+      setActive((i) => (i - 1 + items.length) % items.length);
+    } else if (e.key === "Enter" || e.key === " ") {
+      e.preventDefault();
+      if (items[active]) choose(items[active]);
+    } else if (e.key === "Tab") {
+      setOpen(false);
+    }
+  };
+
+  return (
+    <div className={`ux-select is-${size}`} ref={anchorRef}>
+      <button
+        id={id}
+        type="button"
+        className={`ux-trigger${open ? " is-open" : ""}${
+          invalid ? " has-error" : ""
+        }${icon ? "" : " no-icon"}`}
+        aria-haspopup="listbox"
+        aria-expanded={open}
+        aria-controls={open ? listId : undefined}
+        aria-label={ariaLabel}
+        disabled={disabled}
+        onClick={() => (open ? setOpen(false) : openMenu())}
+        onKeyDown={handleKeyDown}
+      >
+        {icon && <span className="ux-icon">{icon}</span>}
+
+        <span className={`ux-value${selected ? "" : " is-placeholder"}`}>
+          {selected ? selected.title : placeholder}
+        </span>
+
+        <ChevronDown size={16} className="ux-chevron" aria-hidden="true" />
+      </button>
+
+      {open &&
+        createPortal(
+          <ul
+            id={listId}
+            ref={popRef}
+            role="listbox"
+            className={`ux-pop ux-menu is-${size}`}
+            style={popStyle(pos)}
+          >
+            {items.map((item, index) => {
+              const isSelected = item.value === value;
+
+              return (
+                <li
+                  key={`${item.value}-${index}`}
+                  role="option"
+                  aria-selected={isSelected}
+                  data-index={index}
+                  className={`ux-option${isSelected ? " is-selected" : ""}${
+                    index === active ? " is-active" : ""
+                  }`}
+                  onClick={() => choose(item)}
+                  onMouseEnter={() => setActive(index)}
+                >
+                  {avatar && (
+                    <span className={`ux-avatar tone-${item.tone}`}>
+                      {initialsOf(item.title)}
+                    </span>
+                  )}
+
+                  <span className="ux-option-text">
+                    <strong>{item.title}</strong>
+                    {item.sub && <small>{item.sub}</small>}
+                  </span>
+
+                  {isSelected && (
+                    <Check size={16} strokeWidth={2.5} className="ux-check" />
+                  )}
+                </li>
+              );
+            })}
+          </ul>,
+          portalHost(anchorRef.current)
+        )}
+    </div>
+  );
+}
+
+/* Time of day, every 30 minutes, in the same select style */
+function TimeSelect({ value, onChange, disabled, ariaLabel }) {
+  const options =
+    value && !TIME_OPTIONS.some((o) => o.value === value)
+      ? [...TIME_OPTIONS, { value, title: time12(value) }].sort((a, b) =>
+          a.value.localeCompare(b.value)
+        )
+      : TIME_OPTIONS;
+
+  return (
+    <Select
+      ariaLabel={ariaLabel}
+      avatar={false}
+      disabled={disabled}
+      icon={<Clock size={15} />}
+      onChange={onChange}
+      options={options}
+      placeholder="Time"
+      value={value}
+    />
+  );
+}
+
+/* =====================================================
+   DATE RANGE CALENDAR
+===================================================== */
+
+const WEEKDAYS = ["M", "T", "W", "T", "F", "S", "S"];
+
+function DateRangePicker({
+  id,
+  start,
+  end,
+  onChange,
+  placeholder = "Select dates",
+  size = "md",
+  invalid = false,
+  ariaLabel,
+  clearable = false,
+  presets = false,
+  align = "left",
+}) {
+  const [open, setOpen] = useState(false);
+  const [view, setView] = useState(() => monthOf(start || new Date()));
+
+  const anchorRef = useRef(null);
+  const popRef = useRef(null);
+
+  const close = useCallback(() => setOpen(false), []);
+
+  const pos = usePopover(open, close, anchorRef, popRef, {
+    width: 300,
+    align,
+    preferBelow: true,
+  });
+
+  const today = startOfDay(new Date());
+
+  const toggle = () => {
+    if (!open) setView(monthOf(start || new Date()));
+    setOpen((o) => !o);
+  };
+
+  const shiftMonth = (delta) =>
+    setView((v) => new Date(v.getFullYear(), v.getMonth() + delta, 1));
+
+  const pick = (day) => {
+    if (!start || end || day < start) {
+      onChange({ start: day, end: null });
+      return;
+    }
+
+    onChange({ start, end: day });
+    setOpen(false);
+  };
+
+  const applyPreset = (preset) => {
+    const range = preset.range();
+    onChange(range);
+    setView(monthOf(range.start));
+    setOpen(false);
+  };
+
+  const triggerText = start
+    ? `${fmtDMY(start)} → ${end ? fmtDMY(end) : "…"}`
+    : placeholder;
+
+  const footer = !start
+    ? "Pick a start date"
+    : !end
+    ? `${fmtShort(start)} – pick an end date`
+    : sameDay(start, end)
+    ? `${fmtShort(start)}, ${start.getFullYear()}`
+    : `${fmtShort(start)} – ${fmtShort(end)}, ${end.getFullYear()}`;
+
+  return (
+    <div className={`ux-select is-${size}`} ref={anchorRef}>
+      <button
+        id={id}
+        type="button"
+        className={`ux-trigger${open ? " is-open" : ""}${
+          invalid ? " has-error" : ""
+        }`}
+        aria-haspopup="dialog"
+        aria-expanded={open}
+        aria-label={ariaLabel}
+        onClick={toggle}
+      >
+        <span className="ux-icon">
+          <CalendarDays size={15} />
+        </span>
+
+        <span className={`ux-value${start ? "" : " is-placeholder"}`}>
+          {triggerText}
+        </span>
+
+        <ChevronDown size={16} className="ux-chevron" aria-hidden="true" />
+      </button>
+
+      {open &&
+        createPortal(
+          <div
+            ref={popRef}
+            role="dialog"
+            aria-label="Choose dates"
+            className="ux-pop ux-cal"
+            style={popStyle(pos)}
+          >
+            {presets && (
+              <div className="ux-cal-presets" role="group" aria-label="Quick ranges">
+                {DATE_PRESETS.map((preset) => (
+                  <button
+                    key={preset.label}
+                    type="button"
+                    className="ux-cal-preset"
+                    onClick={() => applyPreset(preset)}
+                  >
+                    {preset.label}
+                  </button>
+                ))}
+              </div>
+            )}
+
+            <div className="ux-cal-nav">
+              <button
+                type="button"
+                className="ux-cal-arrow"
+                aria-label="Previous month"
+                onClick={() => shiftMonth(-1)}
+              >
+                <ChevronLeft size={16} />
+              </button>
+
+              <strong aria-live="polite">{fmtMonth(view)}</strong>
+
+              <button
+                type="button"
+                className="ux-cal-arrow"
+                aria-label="Next month"
+                onClick={() => shiftMonth(1)}
+              >
+                <ChevronRight size={16} />
+              </button>
+            </div>
+
+            <div className="ux-cal-weekdays" aria-hidden="true">
+              {WEEKDAYS.map((d, i) => (
+                <span key={i}>{d}</span>
+              ))}
+            </div>
+
+            <div className="ux-cal-grid">
+              {buildGrid(view).map(({ date, outside }) => {
+                const single = sameDay(start, end);
+                const isStart = sameDay(date, start);
+                const isEnd = !single && sameDay(date, end);
+                const hasRange = Boolean(start && end) && !single;
+                const inRange = hasRange && date > start && date < end;
+
+                const cellClass = [
+                  "ux-cal-cell",
+                  inRange && "in-range",
+                  hasRange && isStart && "range-start",
+                  hasRange && isEnd && "range-end",
+                ]
+                  .filter(Boolean)
+                  .join(" ");
+
+                const dayClass = [
+                  "ux-cal-day",
+                  outside && "is-outside",
+                  sameDay(date, today) && "is-today",
+                  (isStart || (single && sameDay(date, start))) && "is-start",
+                  isEnd && "is-end",
+                ]
+                  .filter(Boolean)
+                  .join(" ");
+
+                return (
+                  <div className={cellClass} key={date.getTime()}>
+                    <button
+                      type="button"
+                      className={dayClass}
+                      aria-label={date.toDateString()}
+                      aria-pressed={isStart || isEnd}
+                      onClick={() => pick(date)}
+                    >
+                      {date.getDate()}
+                    </button>
+                  </div>
+                );
+              })}
+            </div>
+
+            <div className="ux-cal-footer">
+              <span>{footer}</span>
+
+              {clearable && start && (
+                <button
+                  type="button"
+                  className="ux-cal-clear"
+                  onClick={() => {
+                    onChange({ start: null, end: null });
+                    setOpen(false);
+                  }}
+                >
+                  Clear
+                </button>
+              )}
+            </div>
+          </div>,
+          portalHost(anchorRef.current)
+        )}
+    </div>
+  );
+}
+
+/* A date range plus a start time and an end time.
+   Keeps the "YYYY-MM-DDTHH:mm" strings the form already uses. */
+function ScheduleRange({
+  label,
+  required,
+  idBase,
+  startValue,
+  endValue,
+  onChange,
+  defaultStartTime,
+  defaultEndTime,
+  error,
+}) {
+  const s = splitDT(startValue);
+  const e = splitDT(endValue);
+
+  const setDates = ({ start, end }) =>
+    onChange(
+      start ? joinDT(start, s.time || defaultStartTime) : "",
+      end ? joinDT(end, e.time || defaultEndTime) : ""
+    );
+
+  return (
+    <Field
+      label={label}
+      required={required}
+      htmlFor={`${idBase}-dates`}
+      error={error}
+    >
+      <div className="ux-range-row">
+        <div className="ux-range-cell ux-range-dates">
+          <span className="ux-mini-label">Dates</span>
+
+          <DateRangePicker
+            id={`${idBase}-dates`}
+            ariaLabel={`${label} dates`}
+            invalid={!!error}
+            start={s.date}
+            end={e.date}
+            onChange={setDates}
+          />
+        </div>
+
+        <div className="ux-range-cell">
+          <span className="ux-mini-label">Starts</span>
+
+          <TimeSelect
+            ariaLabel={`${label} start time`}
+            disabled={!s.date}
+            value={s.time}
+            onChange={(t) => onChange(joinDT(s.date, t), endValue)}
+          />
+        </div>
+
+        <div className="ux-range-cell">
+          <span className="ux-mini-label">Ends</span>
+
+          <TimeSelect
+            ariaLabel={`${label} end time`}
+            disabled={!e.date}
+            value={e.time}
+            onChange={(t) => onChange(startValue, joinDT(e.date, t))}
+          />
+        </div>
+      </div>
+    </Field>
+  );
+}
+
+/* =====================================================
+   SMALL FORM PIECES
+===================================================== */
+
+function Switch({ checked, onChange, label }) {
+  return (
+    <button
+      type="button"
+      role="switch"
+      aria-checked={checked}
+      aria-label={label}
+      className={`ae-switch${checked ? " is-on" : ""}`}
+      onClick={() => onChange(!checked)}
+    />
+  );
+}
+
+function ToggleRow({ title, description, checked, onChange }) {
+  return (
+    <div className="ae-row">
+      <div>
+        <b>{title}</b>
+        {description && <span>{description}</span>}
+      </div>
+
+      <Switch checked={checked} onChange={onChange} label={title} />
+    </div>
+  );
+}
+
+function Field({ label, required, optional, error, hint, htmlFor, children }) {
+  return (
+    <div className="ae-field">
+      {label && (
+        <label className="ae-label" htmlFor={htmlFor}>
+          {label}
+          {required && <i>*</i>}
+          {optional && <em>Optional</em>}
+        </label>
+      )}
+
+      {children}
+
+      {error ? (
+        <p className="ae-error">{error}</p>
+      ) : (
+        hint && <p className="ae-hint">{hint}</p>
+      )}
+    </div>
+  );
+}
+
+function ChipGroup({ options, value, onToggle, label }) {
+  return (
+    <div className="ae-chips" role="group" aria-label={label}>
+      {options.map((option) => {
+        const on = value.includes(option);
+
+        return (
+          <button
+            key={option}
+            type="button"
+            aria-pressed={on}
+            className={`ae-chip${on ? " is-on" : ""}`}
+            onClick={() => onToggle(option)}
+          >
+            {on && <Check size={13} />}
+            {option}
+          </button>
+        );
+      })}
+    </div>
+  );
+}
+
+function SectionCard({ id, number, title, subtitle, action, children }) {
+  return (
+    <section className="ae-card" id={id}>
+      <div className="ae-card-head">
+        <span className="ae-num">{number}</span>
+
+        <div className="ae-card-title">
+          <h3>{title}</h3>
+          {subtitle && <p>{subtitle}</p>}
+        </div>
+
+        {action}
+      </div>
+
+      {children}
+    </section>
+  );
+}
+
+function ImageUpload({ image, onPick, onClear, label, hint, ratio }) {
+  return (
+    <div className="ae-upload">
+      {image ? (
+        <>
+          <div className="ae-upload-preview" style={{ aspectRatio: ratio }}>
+            <img src={image.preview} alt={`${label} preview`} />
+          </div>
+
+          <div className="ae-upload-actions">
+            <label className="ae-btn ae-btn-sm">
+              <ImagePlus size={14} />
+              Change
+              <input type="file" accept="image/*" hidden onChange={onPick} />
+            </label>
+
+            <button
+              type="button"
+              className="ae-btn ae-btn-sm ae-btn-danger"
+              onClick={onClear}
+            >
+              <Trash2 size={14} />
+              Delete
+            </button>
+          </div>
+        </>
+      ) : (
+        <label className="ae-dropzone" style={{ aspectRatio: ratio }}>
+          <ImagePlus size={26} />
+          <b>{label}</b>
+          <span>{hint}</span>
+          <input type="file" accept="image/*" hidden onChange={onPick} />
+        </label>
+      )}
+    </div>
+  );
+}
+
+/* Text area with a working B / I / U / list toolbar */
+function RichField({
+  id,
+  label,
+  value,
+  onChange,
+  placeholder,
+  error,
+  hint,
+  max = 2000,
+}) {
+  const ref = useRef(null);
+
+  const format = (kind) => {
+    const el = ref.current;
+    if (!el) return;
+
+    const start = el.selectionStart;
+    const end = el.selectionEnd;
+    const picked = value.slice(start, end) || "text";
+
+    const wraps = {
+      bold: ["**", "**"],
+      italic: ["_", "_"],
+      underline: ["<u>", "</u>"],
+      list: ["- ", ""],
+    };
+
+    const [before, after] = wraps[kind];
+    const next =
+      value.slice(0, start) + before + picked + after + value.slice(end);
+
+    onChange(next.slice(0, max));
+
+    requestAnimationFrame(() => {
+      el.focus();
+      el.setSelectionRange(
+        start + before.length,
+        start + before.length + picked.length
+      );
+    });
+  };
+
+  return (
+    <div className="ae-field">
+      <label className="ae-label" htmlFor={id}>
+        {label}
+        <i>*</i>
+      </label>
+
+      <div className={`ae-editor${error ? " has-error" : ""}`}>
+        <div className="ae-editor-bar" role="toolbar" aria-label="Formatting">
+          <button type="button" aria-label="Bold" onClick={() => format("bold")}>
+            <Bold size={15} />
+          </button>
+          <button
+            type="button"
+            aria-label="Italic"
+            onClick={() => format("italic")}
+          >
+            <Italic size={15} />
+          </button>
+          <button
+            type="button"
+            aria-label="Underline"
+            onClick={() => format("underline")}
+          >
+            <Underline size={15} />
+          </button>
+          <button
+            type="button"
+            aria-label="Bulleted list"
+            onClick={() => format("list")}
+          >
+            <List size={15} />
+          </button>
+        </div>
+
+        <textarea
+          id={id}
+          ref={ref}
+          maxLength={max}
+          placeholder={placeholder}
+          value={value}
+          onChange={(e) => onChange(e.target.value)}
+        />
+      </div>
+
+      <div className="ae-count-row">
+        {error ? (
+          <span className="ae-error">{error}</span>
+        ) : (
+          <span className="ae-hint">{hint}</span>
+        )}
+
+        <span className="ae-hint">
+          {value.length}/{max}
+        </span>
+      </div>
+    </div>
+  );
+}
+
+/* Page header: title with a lilac accent word and a subtitle */
+function PageTop({ title, accent, subtitle }) {
+  return (
+    <header className="rz-top">
+      <div>
+        <h1>
+          {title} {accent && <em>{accent}</em>}
+        </h1>
+        {subtitle && <p>{subtitle}</p>}
+      </div>
+    </header>
+  );
+}
+
+/* =====================================================
+   ADD EVENT FORM
+===================================================== */
+
+const EVENT_FORM_DATA = {
+  SECTIONS, LANGUAGES, GENRES, CATEGORIES, ORGANISERS, CLUBS, EMPLOYEES,
+  ARTIST_SUGGESTIONS, TICKET_TYPES, GST_OPTIONS, num, money, formatWhen,
+  makeTicket, scrollToId,
+};
+
+const EVENT_FORM_UI = {
+  PageTop, Select, ScheduleRange, Switch, ToggleRow, Field, ChipGroup,
+  SectionCard, ImageUpload, RichField,
+};
+
+
+/* =====================================================
+   EVENTS LIST · HELPERS
+===================================================== */
+
+const isPastStatus = (status) =>
+  ["completed", "past", "ended", "cancelled"].includes(
+    String(status || "").toLowerCase()
+  );
+
+const statusKey = (status) =>
+  String(status || "")
+    .toLowerCase()
+    .trim()
+    .replace(/\s+/g, "-");
+
+const hashOf = (value) => {
+  let h = 0;
+  for (const ch of String(value || "")) h = (h * 31 + ch.charCodeAt(0)) >>> 0;
+  return h;
+};
+
+const hasClock = (value) => /\d{1,2}:\d{2}/.test(String(value || ""));
+
+const dayLabel = (d) =>
+  `${d.toLocaleDateString(getLocale(), { weekday: "short" })} ${formatNumber(d.getDate())} ${d.toLocaleDateString(
+    getLocale(),
+    { month: "short" }
+  )}`;
+
+const clockLabel = (d) =>
+  d.toLocaleTimeString(getLocale(), { hour: "numeric", minute: "2-digit" });
+
+
+/* Pages render only in the browser: they use window, localStorage and the
+   visitor's clock, which the server does not have. */
+function useMounted() {
+  const [mounted, setMounted] = useState(false);
+  useEffect(() => setMounted(true), []);
+  return mounted;
+}
+
+/* =====================================================
+   EVENT LIST STORE
+===================================================== */
+
+// Event list shared by /Events, /Events/Add and /Events/Details.
+// Swap these functions for API calls when the backend is ready.
+
+const LIST_KEY = "rz-list"; // the list after you add, edit or delete
+const SEED_KEY = "rz-seed"; // the sample events from page.tsx
+const LATE_KEY = "rz-late"; // set if a change was made before the samples loaded
+
+const EMPTY = [];
+let seed = null;
+let cache = null; // the changed list
+let cacheRaw = null;
+const listeners = new Set();
+
+const load = (key) => {
+  try {
+    return JSON.parse(sessionStorage.getItem(key));
+  } catch {
+    return null;
+  }
+};
+
+const save = (key, value) => {
+  try {
+    sessionStorage.setItem(key, JSON.stringify(value));
+  } catch {
+    /* no storage (server, or blocked): the list stays in memory */
+  }
+};
+
+const read = () => {
+  let raw = null;
+  try {
+    raw = sessionStorage.getItem(LIST_KEY);
+  } catch {
+    /* no storage */
+  }
+  if (raw && raw !== cacheRaw) {
+    cache = JSON.parse(raw);
+    cacheRaw = raw;
+  }
+  if (cache) return cache;
+  if (!seed) seed = load(SEED_KEY) || EMPTY;
+  return seed;
+};
+
+const seedEvents = (events) => {
+  seed = events;
+  save(SEED_KEY, events);
+
+  /* "Create Event" was used first: add the samples after that new event */
+  if (load(LATE_KEY)) {
+    save(LIST_KEY, [...(load(LIST_KEY) || []), ...events]);
+    save(LATE_KEY, false);
+  }
+};
+
+const setEvents = (next) => {
+  const current = read();
+  if (!cache && current === EMPTY) save(LATE_KEY, true);
+  cache = typeof next === "function" ? next(current) : next;
+  cacheRaw = JSON.stringify(cache);
+  save(LIST_KEY, cache);
+  listeners.forEach((fn) => fn());
+};
+
+const subscribe = (fn) => {
+  listeners.add(fn);
+  return () => listeners.delete(fn);
+};
+
+const useEvents = () =>
+  useSyncExternalStore(subscribe, read, () => EMPTY);
+
+/* ids arrive from the URL as text, so compare as text */
+const findEvent = (events, id) =>
+  id == null ? undefined : events.find((e) => String(keyOf(e)) === id);
+
+const detailsUrl = (key) =>
+  `/Events/Details?id=${encodeURIComponent(key)}`;
+
+// Gives the sample events to the list (Add and Details read them too)
+seedEvents(SAMPLE_EVENTS);
+
+
+/* =====================================================
+   EDIT MODE  (Update Event)
+
+   Shows
+   - every field the Event Details page shows: all languages, genres,
+     categories, artists, dates, venue, layout, about, terms, organiser,
+     booking %, every ticket type (with how many are already sold),
+     plus a read-only summary (ID, status, tickets sold).
+
+   Saves
+   - only the fields you changed are written onto the saved event.
+     Everything else (id, number, sold, extra backend fields ...) stays
+     exactly as it was.
+   - onUpdate(updatedEvent, changes): `changes` holds just the changed
+     fields (handy for a PATCH request).
+
+   Validates
+   - only the sections you edited can block saving, so an older event
+     with an empty optional-looking section can still be updated.
+     Publishing a draft still needs every required section.
+===================================================== */
+
+const BLANK_FORM = {
+  title: "",
+  location: "",
+  eventStart: "",
+  eventEnd: "",
+  bookingStart: "",
+  bookingEnd: "",
+  language: [],
+  genres: [],
+  organiser: "",
+  club: "None / Platform-Wide",
+  employees: [],
+  artists: [],
+  categories: [],
+  description: "",
+  terms: "",
+  bookingPercentage: "",
+  fixedTableFee: "200",
+  venueAnnouncement: false,
+  sponsored: false,
+  eighteenthEvent: false,
+  clubTableBooking: false,
+  layoutDescription: "",
+};
+
+const TICKET_KEYS = [
+  "ticketDetails",
+  "tickets",
+  "ticketTypes",
+  "ticket_types",
+  "ticketCategories",
+];
+
+const TBA_VENUE = "Venue to be announced";
+
+/* Which form fields belong to which section */
+const SECTION_FIELDS = {
+  "ae-basics": ["title", "language", "genres", "categories", "artists"],
+  "ae-schedule": ["eventStart", "eventEnd", "bookingStart", "bookingEnd"],
+  "ae-venue": ["location", "venueAnnouncement", "layoutDescription"],
+  "ae-details": ["description", "terms"],
+  "ae-team": ["organiser", "club", "employees"],
+  "ae-fees": ["sponsored", "eighteenthEvent", "bookingPercentage", "fixedTableFee"],
+  "ae-table": ["clubTableBooking"],
+};
+
+const FIELD_LABELS = {
+  title: "Title",
+  language: "Language",
+  genres: "Genres",
+  categories: "Categories",
+  artists: "Artists",
+  eventStart: "Event start",
+  eventEnd: "Event end",
+  bookingStart: "Booking opens",
+  bookingEnd: "Booking closes",
+  location: "Location",
+  venueAnnouncement: "Venue to be announced",
+  layoutDescription: "Layout description",
+  description: "About",
+  terms: "Terms",
+  organiser: "Organiser",
+  club: "Club",
+  employees: "Employees",
+  sponsored: "Sponsored",
+  eighteenthEvent: "18+ event",
+  bookingPercentage: "Booking %",
+  fixedTableFee: "Table booking fee",
+  clubTableBooking: "Club table booking",
+};
+
+/* "a, b" | ["a", { name: "b" }] -> ["a", "b"] */
+const listOf = (...values) => {
+  const name = (x) =>
+    typeof x === "object" && x
+      ? String(x.name || x.title || x.label || x.value || "")
+      : String(x ?? "");
+
+  for (const v of values) {
+    if (Array.isArray(v) && v.length) {
+      const list = v.map(name).map((x) => x.trim()).filter(Boolean);
+      if (list.length) return list;
+    }
+
+    if (typeof v === "string" && v.trim()) {
+      return v
+        .split(",")
+        .map((x) => x.trim())
+        .filter(Boolean);
+    }
+  }
+
+  return [];
+};
+
+/* Option strings of a list (options can be strings or { value }) */
+const optionValues = (options) =>
+  (options || []).map((o) => (typeof o === "object" && o ? o.value : o));
+
+/* Use the option's own spelling when the value matches it (any case) */
+const canon = (options, value) => {
+  const text = String(value ?? "").trim();
+  if (!text) return "";
+
+  const hit = optionValues(options).find(
+    (o) => String(o).toLowerCase() === text.toLowerCase()
+  );
+
+  return hit !== undefined ? String(hit) : text;
+};
+
+/* Preset options + any extra values from the event that are not in them */
+const withExtras = (options, extras) => {
+  const base = options || [];
+  const have = optionValues(base).map((o) => String(o).toLowerCase());
+  const add = [];
+
+  extras.filter(Boolean).forEach((x) => {
+    const key = String(x).toLowerCase();
+
+    if (!have.includes(key)) {
+      have.push(key);
+      add.push(String(x));
+    }
+  });
+
+  return add.length ? [...base, ...add] : base;
+};
+
+const localInput = (d) =>
+  `${d.getFullYear()}-${pad2(d.getMonth() + 1)}-${pad2(d.getDate())}T${pad2(
+    d.getHours()
+  )}:${pad2(d.getMinutes())}`;
+
+/* Value for the schedule pickers, always "YYYY-MM-DDTHH:mm".
+   - values saved by this form are kept as they are
+   - "2026-12-08" gets midnight as the time
+   - UTC / offset values ("...Z", "+05:30") become local time
+   - any other readable text ("Dec 8, 2026 8 PM") is parsed */
+const whenOf = (value) => {
+  if (!value) return "";
+
+  if (value instanceof Date) {
+    return Number.isNaN(value.getTime()) ? "" : localInput(value);
+  }
+
+  const text = String(value).trim();
+
+  if (/^\d{4}-\d{2}-\d{2}$/.test(text)) return `${text}T00:00`;
+
+  const hasZone = /(Z|[+-]\d\d:?\d\d)$/.test(text);
+
+  if (!hasZone && /^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}/.test(text)) {
+    return text.slice(0, 16);
+  }
+
+  const d = new Date(text);
+
+  return Number.isNaN(d.getTime()) ? "" : localInput(d);
+};
+
+/* Some events store the range in eventStart ("14 Nov, 7 PM to 21 Nov, 11 PM") */
+const rangeOf = (event) => {
+  const start = event.eventStart || event.date || "";
+  const end = event.eventEnd || "";
+
+  if (!end && typeof start === "string" && / to /i.test(start)) {
+    const [a, ...rest] = start.split(/ to /i);
+    return { start: a.trim(), end: rest.join(" to ").trim() };
+  }
+
+  return { start, end };
+};
+
+const textOf = (v) => (v === undefined || v === null ? "" : String(v));
+
+const dedupe = (list) => Array.from(new Set(list));
+
+const buildSeed = (event, makeTicket, data) => {
+  if (!event) {
+    return {
+      form: { ...BLANK_FORM },
+      tickets: [makeTicket()],
+      eventImage: null,
+      layoutImage: null,
+    };
+  }
+
+  const range = rangeOf(event);
+
+  const rawArtists = Array.isArray(event.artists)
+    ? event.artists
+    : Array.isArray(event.artist)
+    ? event.artist
+    : listOf(event.artists, event.artist);
+
+  const artists = rawArtists
+    .map((a) =>
+      typeof a === "object" && a ? String(a.name || a.title || "") : String(a || "")
+    )
+    .map((a) => a.trim())
+    .filter((a) => a && a !== "Not Assigned");
+
+  const venueRaw = textOf(event.venue).trim();
+  const isTba = !!event.venueAnnouncement || venueRaw === TBA_VENUE;
+  const venueText = venueRaw && venueRaw !== TBA_VENUE ? venueRaw : "";
+
+  const clubRaw = textOf(
+    typeof event.club === "object" && event.club ? event.club.name : event.club
+  ).trim();
+
+  const form = {
+    ...BLANK_FORM,
+    title: textOf(event.name ?? event.title),
+    location: textOf(event.location || venueText),
+    eventStart: whenOf(range.start),
+    eventEnd: whenOf(range.end),
+    bookingStart: whenOf(event.bookingStart),
+    bookingEnd: whenOf(event.bookingEnd),
+    language: dedupe(
+      listOf(event.language).map((l) => canon(data.LANGUAGES, l))
+    ),
+    genres: dedupe(
+      listOf(event.genres, event.genre, event.type).map((g) =>
+        canon(data.GENRES, g)
+      )
+    ),
+    organiser: canon(data.ORGANISERS, textOf(event.organiser)),
+    club: clubRaw ? canon(data.CLUBS, clubRaw) : BLANK_FORM.club,
+    employees: dedupe(
+      listOf(event.employees).map((x) => canon(data.EMPLOYEES, x))
+    ),
+    artists: dedupe(artists),
+    categories: dedupe(
+      listOf(event.categories, event.category).map((c) =>
+        canon(data.CATEGORIES, c)
+      )
+    ),
+    description: textOf(event.description),
+    terms: textOf(event.terms),
+    bookingPercentage: textOf(event.bookingPercentage),
+    fixedTableFee:
+      event.fixedTableFee === undefined || event.fixedTableFee === null
+        ? BLANK_FORM.fixedTableFee
+        : String(event.fixedTableFee),
+    venueAnnouncement: isTba,
+    sponsored: !!event.sponsored,
+    eighteenthEvent: !!event.eighteenthEvent,
+    clubTableBooking: !!event.clubTableBooking,
+    layoutDescription: textOf(event.layoutDescription),
+  };
+
+  const key = TICKET_KEYS.find((k) => Array.isArray(event[k]) && event[k].length);
+
+  const tickets = (key ? event[key] : [])
+    .filter((t) => t && typeof t === "object")
+    .map((t, i) => {
+      const blank = makeTicket();
+
+      return {
+        ...blank,
+        ...t,
+        id: t.id ?? t._id ?? `${blank.id}-${i}`,
+        type: canon(
+          data.TICKET_TYPES,
+          t.type ?? t.name ?? t.ticketType ?? t.category ?? ""
+        ),
+        gst: String(t.gst ?? blank.gst).replace("%", "").trim(),
+        price: t.price ?? "",
+        total:
+          t.total ?? t.totalTickets ?? t.quantity ?? t.totalQuantity ?? t.capacity ?? "",
+        passes: t.passes ?? blank.passes,
+        cover: t.cover ?? blank.cover,
+        CatagoryDescription:
+          t.CatagoryDescription ?? t.description ?? t.ticketDescription ?? "",
+        online: t.online ?? blank.online,
+        offline: t.offline ?? blank.offline,
+      };
+    });
+
+  return {
+    form,
+    tickets: tickets.length ? tickets : [makeTicket()],
+    eventImage: event.image ? { file: null, preview: String(event.image) } : null,
+    layoutImage: event.layoutImage
+      ? { file: null, preview: String(event.layoutImage) }
+      : null,
+  };
+};
+
+const signatureOf = (form, tickets, eventImage, layoutImage) =>
+  JSON.stringify({
+    form,
+    tickets,
+    a: eventImage?.preview || "",
+    b: layoutImage?.preview || "",
+  });
+
+const same = (a, b) => JSON.stringify(a) === JSON.stringify(b);
+
+const previewOf = (img) => img?.preview || "";
+
+
+/* Props
+     onBack, onSave(event)   - create flow (unchanged)
+     event                   - pass an event to open the page in EDIT mode
+     onUpdate(event, changes)- called when the edit is saved (async is fine).
+                               `event` is the saved event with only the changed
+                               fields applied, `changes` holds just those fields.
+                               Falls back to onSave when not passed.
+     theme, data, ui         - unchanged */
+function AddEventForm({
+  onBack,
+  onSave,
+  onUpdate,
+  event,
+  theme = "auto",
+  data,
+  ui,
+}) {
+  useLocaleChange();
+  const {
+    SECTIONS, LANGUAGES, GENRES, CATEGORIES, ORGANISERS, CLUBS, EMPLOYEES,
+    ARTIST_SUGGESTIONS, TICKET_TYPES, GST_OPTIONS, num, money, formatWhen,
+    makeTicket, scrollToId,
+  } = data;
+  const {
+    PageTop, Select, ScheduleRange, Switch, ToggleRow, Field, ChipGroup,
+    SectionCard, ImageUpload, RichField,
+  } = ui;
+  const rootRef = useRef(null);
+  const dark = useDarkMode(theme, rootRef);
+
+  useHostFlush(rootRef);
+
+  const isEdit = !!event;
+  const isDraftEvent = isEdit && String(event.status || "").toLowerCase() === "draft";
+
+  /* Update mode: only the sections you edited can block saving.
+     Create mode and "Publish draft": every required section counts. */
+  const scoped = isEdit && !isDraftEvent;
+
+  const seed = useRef(null);
+  if (!seed.current) seed.current = buildSeed(event, makeTicket, data);
+
+  const [form, setForm] = useState(seed.current.form);
+  const [artistDraft, setArtistDraft] = useState("");
+  const [eventImage, setEventImage] = useState(seed.current.eventImage);
+  const [layoutImage, setLayoutImage] = useState(seed.current.layoutImage);
+  const [tickets, setTickets] = useState(seed.current.tickets);
+  const [tried, setTried] = useState(false);
+  const [notice, setNotice] = useState("");
+  const [saving, setSaving] = useState(false);
+
+  /* Options = presets + whatever the event already uses, so every saved
+     value shows as selected even when it is not in the preset lists. */
+  const loaded = seed.current;
+
+  const languageOptions = withExtras(LANGUAGES, [
+    ...loaded.form.language,
+    ...form.language,
+  ]);
+  const genreOptions = withExtras(GENRES, [...loaded.form.genres, ...form.genres]);
+  const categoryOptions = withExtras(CATEGORIES, [
+    ...loaded.form.categories,
+    ...form.categories,
+  ]);
+  const organiserOptions = withExtras(ORGANISERS, [loaded.form.organiser, form.organiser]);
+  const clubOptions = withExtras(CLUBS, [loaded.form.club, form.club]);
+  const employeeOptions = withExtras(EMPLOYEES, [
+    ...loaded.form.employees,
+    ...form.employees,
+  ]);
+  const ticketTypeOptions = withExtras(TICKET_TYPES, [
+    ...loaded.tickets.map((t) => t.type),
+    ...tickets.map((t) => t.type),
+  ]);
+
+  /* what the form looked like when it opened, to detect unsaved changes */
+  const baseline = useRef(
+    signatureOf(
+      seed.current.form,
+      seed.current.tickets,
+      seed.current.eventImage,
+      seed.current.layoutImage
+    )
+  );
+
+  const dirty =
+    signatureOf(form, tickets, eventImage, layoutImage) !== baseline.current;
+
+  /* a different event arrives (for example it loaded late): fill the form again */
+  const eventKey = event ? String(event._id ?? event.id ?? event.number ?? "") : "";
+  const lastKey = useRef(eventKey);
+
+  useEffect(() => {
+    if (lastKey.current === eventKey) return;
+    lastKey.current = eventKey;
+
+    const next = buildSeed(event, makeTicket, data);
+
+    seed.current = next;
+
+    setForm(next.form);
+    setTickets(next.tickets);
+    setEventImage(next.eventImage);
+    setLayoutImage(next.layoutImage);
+    setArtistDraft("");
+    setTried(false);
+
+    baseline.current = signatureOf(
+      next.form,
+      next.tickets,
+      next.eventImage,
+      next.layoutImage
+    );
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [eventKey]);
+
+  /* warn before closing the tab with unsaved edits */
+  useEffect(() => {
+    if (!isEdit || !dirty) return undefined;
+
+    const warn = (e) => {
+      e.preventDefault();
+      e.returnValue = "";
+    };
+
+    window.addEventListener("beforeunload", warn);
+    return () => window.removeEventListener("beforeunload", warn);
+  }, [isEdit, dirty]);
+
+  /* ---------- updaters ---------- */
+
+  const updateField = (name, value) => {
+    setForm((prev) => ({ ...prev, [name]: value }));
+  };
+
+  const updateFields = (patch) => {
+    setForm((prev) => ({ ...prev, ...patch }));
+  };
+
+  const toggleIn = (name, value) => {
+    setForm((prev) => ({
+      ...prev,
+      [name]: prev[name].includes(value)
+        ? prev[name].filter((x) => x !== value)
+        : [...prev[name], value],
+    }));
+  };
+
+  const addArtist = () => {
+    const value = artistDraft.trim();
+
+    if (value && !form.artists.includes(value)) {
+      updateField("artists", [...form.artists, value]);
+    }
+
+    setArtistDraft("");
+  };
+
+  const handleTicketChange = (id, field, value) => {
+    setTickets((prev) =>
+      prev.map((ticket) =>
+        ticket.id === id ? { ...ticket, [field]: value } : ticket
+      )
+    );
+  };
+
+  const addTicket = () => setTickets((prev) => [...prev, makeTicket()]);
+
+  const removeTicket = (id) =>
+    setTickets((prev) => prev.filter((ticket) => ticket.id !== id));
+
+  const handleImage = (e, setter) => {
+    const file = e.target.files?.[0];
+
+    if (file) {
+      setter({ file, preview: URL.createObjectURL(file) });
+    }
+
+    e.target.value = "";
+  };
+
+  /* put every field back to how the event was when the page opened */
+  const undoAll = () => {
+    const first = seed.current;
+
+    setForm(first.form);
+    setTickets(first.tickets);
+    setEventImage(first.eventImage);
+    setLayoutImage(first.layoutImage);
+    setArtistDraft("");
+    setTried(false);
+  };
+
+  /* ---------- what changed (update mode) ---------- */
+
+  const was = seed.current;
+
+  const fieldChanged = (k) => !same(form[k], was.form[k]);
+
+  const imageChanged = previewOf(eventImage) !== previewOf(was.eventImage);
+  const layoutImageChanged = previewOf(layoutImage) !== previewOf(was.layoutImage);
+  const ticketsChanged = !same(tickets, was.tickets);
+
+  const changed = {
+    "ae-basics":
+      SECTION_FIELDS["ae-basics"].some(fieldChanged) || imageChanged,
+    "ae-schedule": SECTION_FIELDS["ae-schedule"].some(fieldChanged),
+    "ae-venue":
+      SECTION_FIELDS["ae-venue"].some(fieldChanged) || layoutImageChanged,
+    "ae-details": SECTION_FIELDS["ae-details"].some(fieldChanged),
+    "ae-team": SECTION_FIELDS["ae-team"].some(fieldChanged),
+    "ae-fees": SECTION_FIELDS["ae-fees"].some(fieldChanged),
+    "ae-tickets": ticketsChanged,
+    "ae-table": SECTION_FIELDS["ae-table"].some(fieldChanged),
+  };
+
+  const changeLabels = [
+    ...Object.keys(FIELD_LABELS)
+      .filter(fieldChanged)
+      .map((k) => FIELD_LABELS[k]),
+    ...(imageChanged ? ["Cover image"] : []),
+    ...(layoutImageChanged ? ["Layout image"] : []),
+    ...(ticketsChanged ? ["Tickets"] : []),
+  ];
+
+  /* an error or a blocking check only counts for sections you edited */
+  const on = (id) => !scoped || changed[id];
+
+  /* ---------- validation ---------- */
+
+  const start = new Date(form.eventStart);
+  const end = new Date(form.eventEnd);
+  const bookingOpen = new Date(form.bookingStart);
+  const bookingClose = new Date(form.bookingEnd);
+
+  const endBad =
+    !Number.isNaN(end.getTime()) &&
+    !Number.isNaN(start.getTime()) &&
+    end <= start;
+
+  const bookingBad =
+    !Number.isNaN(bookingClose.getTime()) &&
+    !Number.isNaN(end.getTime()) &&
+    bookingClose > end;
+
+  const belowSold = (t) => num(t.sold) > 0 && num(t.total) < num(t.sold);
+
+  const ticketsValid =
+    tickets.length > 0 &&
+    tickets.every(
+      (t) =>
+        t.type &&
+        t.price !== "" &&
+        num(t.total) > 0 &&
+        num(t.passes) > 0 &&
+        !belowSold(t)
+    );
+
+  const done = {
+    "ae-basics": !!(
+      form.title.trim() &&
+      form.language.length &&
+      form.genres.length &&
+      form.categories.length &&
+      form.artists.length
+    ),
+    "ae-schedule": !!(
+      form.eventStart &&
+      form.eventEnd &&
+      form.bookingStart &&
+      form.bookingEnd &&
+      !endBad &&
+      !bookingBad
+    ),
+    "ae-venue": form.venueAnnouncement || !!form.location.trim(),
+    "ae-details": !!(form.description.trim() && form.terms.trim()),
+    "ae-team": !!form.organiser,
+    "ae-fees": form.bookingPercentage !== "" && form.fixedTableFee !== "",
+    "ae-tickets": ticketsValid,
+  };
+
+  const requiredIds = Object.keys(done);
+  const doneCount = requiredIds.filter((id) => done[id]).length;
+  const progress = Math.round((doneCount / requiredIds.length) * 100);
+
+  /* sections that stop the save */
+  const blocking = requiredIds.filter((id) => !done[id] && on(id));
+  const missing = blocking.length;
+
+  const show = (id, condition) => tried && on(id) && condition;
+
+  const err = {
+    title: show("ae-basics", !form.title.trim()) && "Enter an event title.",
+    language:
+      show("ae-basics", !form.language.length) && "Choose at least one language.",
+    genres: show("ae-basics", !form.genres.length) && "Choose at least one genre.",
+    categories:
+      show("ae-basics", !form.categories.length) && "Choose at least one category.",
+    artists: show("ae-basics", !form.artists.length) && "Add at least one artist.",
+    eventDates:
+      (show("ae-schedule", !form.eventStart || !form.eventEnd) &&
+        "Choose the event start and end dates.") ||
+      (on("ae-schedule") && endBad && "End time must be after the start."),
+    bookingDates:
+      (show("ae-schedule", !form.bookingStart || !form.bookingEnd) &&
+        "Choose when booking opens and closes.") ||
+      (on("ae-schedule") && bookingBad && "Booking must close before the event ends."),
+    location:
+      show("ae-venue", !form.venueAnnouncement && !form.location.trim()) &&
+      "Enter the location, or mark the venue as to be announced.",
+    description:
+      show("ae-details", !form.description.trim()) && "This field is required.",
+    terms: show("ae-details", !form.terms.trim()) && "This field is required.",
+    organiser: show("ae-team", !form.organiser) && "Select an organiser.",
+    bookingPercentage:
+      show("ae-fees", form.bookingPercentage === "") && "Enter a booking percentage.",
+    fixedTableFee:
+      show("ae-fees", form.fixedTableFee === "") && "Enter the fixed fee.",
+  };
+
+  /* ---------- derived values ---------- */
+
+  const hours =
+    end > start && !Number.isNaN(end.getTime()) && !Number.isNaN(start.getTime())
+      ? (end - start) / 36e5
+      : 0;
+
+  const windowDays =
+    bookingClose > bookingOpen &&
+    !Number.isNaN(bookingClose.getTime()) &&
+    !Number.isNaN(bookingOpen.getTime())
+      ? Math.round((bookingClose - bookingOpen) / 864e5)
+      : 0;
+
+  const capacity = tickets.reduce((sum, t) => sum + num(t.total), 0);
+
+  const potentialRevenue = tickets.reduce(
+    (sum, t) => sum + num(t.total) * num(t.price),
+    0
+  );
+
+  const prices = tickets.filter((t) => t.price !== "").map((t) => num(t.price));
+  const fromPrice = prices.length ? money(Math.min(...prices)) : "—";
+
+  /* read-only summary (same facts the details page shows) */
+  const idText = isEdit
+    ? String(event.number ?? "").startsWith("EV-")
+      ? event.number
+      : `#${event.number ?? event.id ?? "—"}`
+    : "";
+
+  const mongoId = isEdit && typeof event._id === "string" ? event._id : "";
+
+  const soldTotal = isEdit
+    ? event.sold != null
+      ? num(event.sold)
+      : was.tickets.reduce((sum, t) => sum + num(t.sold), 0)
+    : 0;
+
+  /* ---------- save ---------- */
+
+  /* CREATE: a brand new event with every field */
+  const buildEvent = (status) => {
+    const artistText = form.artists.join(", ");
+    const genreText = form.genres.join(", ");
+
+    return {
+      id: Date.now(),
+      number: `EV-${Date.now()}`,
+      sold: 0,
+      name: form.title,
+      artist: artistText || "Not Assigned",
+      venue: form.venueAnnouncement ? TBA_VENUE : form.location,
+      type: genreText || "General",
+      date: form.eventStart,
+      tickets: tickets.length,
+      status,
+      ...form,
+      genre: genreText,
+      ticketDetails: tickets,
+      image: eventImage?.preview || null,
+      layoutImage: layoutImage?.preview || null,
+      // newly picked files, so the parent can upload them
+      imageFile: eventImage?.file || null,
+      layoutImageFile: layoutImage?.file || null,
+    };
+  };
+
+  /* UPDATE: start from the saved event and write ONLY the fields that were
+     changed. Returns the updated event and `changes` (just those fields). */
+  const buildUpdate = (status) => {
+    const patch = {};
+
+    Object.keys(form).forEach((k) => {
+      if (!same(form[k], was.form[k])) patch[k] = form[k];
+    });
+
+    const next = { ...event };
+    const changes = { ...patch };
+
+    Object.keys(patch).forEach((k) => {
+      switch (k) {
+        case "title":
+          next.name = patch.title;
+          break;
+
+        case "artists": {
+          // keep artist objects ({ name, image }) of the saved event
+          const known = new Map(
+            (Array.isArray(event.artists) ? event.artists : [])
+              .filter((a) => a && typeof a === "object")
+              .map((a) => [String(a.name || a.title || ""), a])
+          );
+
+          next.artists = patch.artists.map((name) => known.get(name) || name);
+          next.artist = patch.artists.join(", ") || "Not Assigned";
+          break;
+        }
+
+        case "genres":
+          next.genres = patch.genres;
+          next.genre = patch.genres.join(", ");
+          next.type = patch.genres.join(", ") || "General";
+          break;
+
+        case "eventStart":
+          next.eventStart = patch.eventStart;
+          next.date = patch.eventStart;
+          break;
+
+        case "location":
+        case "venueAnnouncement":
+          next[k] = patch[k];
+          next.venue = form.venueAnnouncement ? TBA_VENUE : form.location;
+          break;
+
+        default:
+          next[k] = patch[k];
+      }
+    });
+
+    if (ticketsChanged) {
+      next.ticketDetails = tickets;
+      changes.ticketDetails = tickets;
+    }
+
+    if (imageChanged) {
+      next.image = eventImage?.preview || null;
+      next.imageFile = eventImage?.file || null;
+      changes.image = next.image;
+    }
+
+    if (layoutImageChanged) {
+      next.layoutImage = layoutImage?.preview || null;
+      next.layoutImageFile = layoutImage?.file || null;
+      changes.layoutImage = next.layoutImage;
+    }
+
+    if (status !== event.status) {
+      next.status = status;
+      changes.status = status;
+    }
+
+    return { next, changes };
+  };
+
+  const flash = (message) => {
+    setNotice(message);
+    setTimeout(() => setNotice(""), 2600);
+  };
+
+  const commit = async (payload, changes) => {
+    if (saving) return;
+
+    setSaving(true);
+
+    try {
+      await (isEdit ? onUpdate || onSave : onSave)?.(payload, changes);
+
+      // saved: this is the new starting point
+      baseline.current = signatureOf(form, tickets, eventImage, layoutImage);
+      seed.current = {
+        form: { ...form },
+        tickets: tickets.map((t) => ({ ...t })),
+        eventImage,
+        layoutImage,
+      };
+    } catch (error) {
+      flash(error?.message || "Could not save. Please try again.");
+    } finally {
+      setSaving(false);
+    }
+  };
+
+  const handleBack = () => {
+    if (isEdit && dirty && !window.confirm("Discard your changes?")) return;
+    onBack?.();
+  };
+
+  const handleSubmit = (e) => {
+    e.preventDefault();
+    setTried(true);
+
+    if (missing > 0) {
+      scrollToId(blocking[0]);
+      flash(
+        `${missing} ${scoped ? "edited " : ""}${
+          missing === 1 ? "section needs" : "sections need"
+        } attention`
+      );
+      return;
+    }
+
+    if (isEdit && !dirty && !isDraftEvent) {
+      flash("No changes to save");
+      return;
+    }
+
+    if (isEdit) {
+      // publishing a draft -> Upcoming; editing keeps the status
+      const status = isDraftEvent ? "Upcoming" : event.status;
+      const { next, changes } = buildUpdate(status);
+      commit(next, changes);
+      return;
+    }
+
+    commit(buildEvent("Upcoming"));
+  };
+
+  const handleDraft = () => {
+    if (!form.title.trim()) {
+      setTried(true);
+      scrollToId("ae-basics");
+      flash("Add an event title to save a draft");
+      return;
+    }
+
+    if (isEdit) {
+      const { next, changes } = buildUpdate("Draft");
+      commit(next, changes);
+      return;
+    }
+
+    commit(buildEvent("Draft"));
+  };
+
+  /* ---------- status line in the action bar ---------- */
+
+  const statusText =
+    missing > 0
+      ? scoped
+        ? `${missing} edited ${missing === 1 ? "section needs" : "sections need"} attention`
+        : `${missing} required ${missing === 1 ? "section" : "sections"} left`
+      : isEdit
+      ? isDraftEvent
+        ? "Everything required is filled in. Ready to publish."
+        : changeLabels.length
+        ? `${changeLabels.length} ${
+            changeLabels.length === 1 ? "change" : "changes"
+          } ready to save.`
+        : "No changes yet."
+      : "Everything required is filled in. Ready to create.";
+
+  /* ---------- render ---------- */
+
+  return (
+    <div
+      ref={rootRef}
+      className={`rz-page add-event-page${dark ? " rz-dark is-dark" : ""}`}
+    >
+      <div className="rz-app">
+        {/* HEADER */}
+
+        <PageTop
+          title={isEdit ? "Update" : "Add"}
+          accent="Event"
+          subtitle={
+            isEdit
+              ? "Change only what you need, then save. Everything else stays as it is"
+              : "Fill in the required sections, then create the event"
+          }
+        />
+
+        <div className="add-event-header">
+          <button type="button" className="event-back-button" onClick={handleBack}>
+            <ArrowLeft size={15} />
+            Back
+          </button>
+
+          <span
+            className={`ae-draft-pill${isEdit && !isDraftEvent ? " is-live" : ""}`}
+          >
+            {isEdit ? event.status || "Event" : "Draft"}
+          </span>
+
+          <div className="event-breadcrumb">
+            Events <span>/</span> Events List <span>/</span>{" "}
+            {isEdit ? "Update Event" : "Add Event"}
+          </div>
+        </div>
+
+        <form onSubmit={handleSubmit} noValidate>
+          <div className="ae-layout">
+            {/* PROGRESS RAIL */}
+
+            <nav className="ae-card ae-rail ae-sticky" aria-label="Form sections">
+              <div className="ae-rail-head">
+                <div>
+                  <b>Progress</b>
+                  <span>
+                    {doneCount} of {requiredIds.length}
+                  </span>
+                </div>
+
+                <div className="ae-progress">
+                  <i style={{ width: `${progress}%` }} />
+                </div>
+              </div>
+
+              {SECTIONS.map((section, index) => {
+                const isDone = !!done[section.id];
+                const edited = isEdit && changed[section.id];
+
+                return (
+                  <button
+                    key={section.id}
+                    type="button"
+                    className={`ae-step${edited ? " is-changed" : ""}`}
+                    onClick={() => scrollToId(section.id)}
+                  >
+                    <span className={`ae-dot${isDone ? " is-done" : ""}`}>
+                      {isDone ? <Check size={12} strokeWidth={3} /> : index + 1}
+                    </span>
+
+                    <span className="ae-step-label">{section.label}</span>
+
+                    {edited && (
+                      <span className="ae-step-edited" title="Edited">
+                        Edited
+                      </span>
+                    )}
+
+                    {!edited && section.optional && (
+                      <span className="ae-step-optional">Optional</span>
+                    )}
+                  </button>
+                );
+              })}
+            </nav>
+
+            {/* MAIN FORM */}
+
+            <div className="ae-main">
+              {/* EVENT SUMMARY + CHANGES (update mode only) */}
+
+              {isEdit && (
+                <>
+                  <section className="ae-card ae-info" aria-label="Event summary">
+                    <div className="ae-info-grid">
+                      <div className="ae-info-item">
+                        <small>Event ID</small>
+                        <strong>{idText}</strong>
+                      </div>
+
+                      <div className="ae-info-item">
+                        <small>Status</small>
+                        <strong>{event.status || "—"}</strong>
+                      </div>
+
+                      <div className="ae-info-item">
+                        <small>Tickets sold</small>
+                        <strong>
+                          {formatNumber(soldTotal)}
+                          {capacity > 0 && ` / ${formatNumber(capacity)}`}
+                        </strong>
+                      </div>
+
+                      {mongoId && (
+                        <div className="ae-info-item is-wide">
+                          <small>Record ID</small>
+                          <code>{mongoId}</code>
+                        </div>
+                      )}
+                    </div>
+                  </section>
+
+                  <div
+                    className={`ae-changes${changeLabels.length ? " has-changes" : ""}`}
+                    role="status"
+                  >
+                    <div className="ae-changes-text">
+                      <b>
+                        {changeLabels.length
+                          ? `${changeLabels.length} ${
+                              changeLabels.length === 1 ? "change" : "changes"
+                            } to save`
+                          : "Nothing changed yet"}
+                      </b>
+
+                      <span>
+                        {changeLabels.length
+                          ? "Only these fields will be updated."
+                          : "Only the fields you edit will be updated."}
+                      </span>
+
+                      {changeLabels.length > 0 && (
+                        <div className="ae-changes-list">
+                          {changeLabels.map((label) => (
+                            <span key={label}>{label}</span>
+                          ))}
+                        </div>
+                      )}
+                    </div>
+
+                    {changeLabels.length > 0 && (
+                      <button
+                        type="button"
+                        className="ae-btn ae-btn-sm"
+                        onClick={undoAll}
+                        disabled={saving}
+                      >
+                        <RotateCcw size={14} />
+                        Undo all
+                      </button>
+                    )}
+                  </div>
+                </>
+              )}
+
+              {/* 1 BASICS */}
+
+              <SectionCard
+                id="ae-basics"
+                number="1"
+                title="Event basics"
+                subtitle="The first things guests see on the event page."
+              >
+                <div className="ae-basics-top">
+                  <div className="ae-poster">
+                    <span className="ae-label">Cover image</span>
+
+                    <ImageUpload
+                      image={eventImage}
+                      label="Upload Image"
+                      hint="JPG or PNG, 4:5"
+                      ratio="4 / 5"
+                      onPick={(e) => handleImage(e, setEventImage)}
+                      onClear={() => setEventImage(null)}
+                    />
+                  </div>
+
+                  <div className="ae-stack">
+                    <Field
+                      label="Title"
+                      required
+                      htmlFor="ae-title"
+                      error={err.title}
+                    >
+                      <input
+                        id="ae-title"
+                        className={`ae-input${err.title ? " has-error" : ""}`}
+                        placeholder="Enter Event Title"
+                        value={form.title}
+                        onChange={(e) => updateField("title", e.target.value)}
+                      />
+                    </Field>
+
+                    <Field label="Language" required error={err.language}>
+                      <ChipGroup
+                        label="Languages"
+                        options={languageOptions}
+                        value={form.language}
+                        onToggle={(v) => toggleIn("language", v)}
+                      />
+                    </Field>
+
+                    <Field label="Genres" required error={err.genres}>
+                      <ChipGroup
+                        label="Genres"
+                        options={genreOptions}
+                        value={form.genres}
+                        onToggle={(v) => toggleIn("genres", v)}
+                      />
+                    </Field>
+                  </div>
+                </div>
+
+                <div className="ae-stack ae-gap-top">
+                  <Field label="Categories" required error={err.categories}>
+                    <ChipGroup
+                      label="Categories"
+                      options={categoryOptions}
+                      value={form.categories}
+                      onToggle={(v) => toggleIn("categories", v)}
+                    />
+                  </Field>
+
+                  <Field
+                    label="Artist/s"
+                    required
+                    htmlFor="ae-artist"
+                    error={err.artists}
+                    hint="Type a name and press Enter."
+                  >
+                    <div className="ae-inline">
+                      <input
+                        id="ae-artist"
+                        list="ae-artist-list"
+                        className={`ae-input${err.artists ? " has-error" : ""}`}
+                        placeholder="Add artist"
+                        value={artistDraft}
+                        onChange={(e) => setArtistDraft(e.target.value)}
+                        onKeyDown={(e) => {
+                          if (e.key === "Enter") {
+                            e.preventDefault();
+                            addArtist();
+                          }
+                        }}
+                      />
+
+                      <datalist id="ae-artist-list">
+                        {ARTIST_SUGGESTIONS.map((item) => (
+                          <option key={item} value={item} />
+                        ))}
+                      </datalist>
+
+                      <button type="button" className="ae-btn" onClick={addArtist}>
+                        Add
+                      </button>
+                    </div>
+
+                    {form.artists.length > 0 && (
+                      <div className="ae-chips ae-chips-gap">
+                        {form.artists.map((artist) => (
+                          <button
+                            key={artist}
+                            type="button"
+                            className="ae-chip is-removable"
+                            aria-label={`Remove ${artist}`}
+                            onClick={() =>
+                              updateField(
+                                "artists",
+                                form.artists.filter((x) => x !== artist)
+                              )
+                            }
+                          >
+                            {artist}
+                            <X size={13} />
+                          </button>
+                        ))}
+                      </div>
+                    )}
+                  </Field>
+                </div>
+              </SectionCard>
+
+              {/* 2 SCHEDULE */}
+
+              <SectionCard
+                id="ae-schedule"
+                number="2"
+                title="Date & time"
+                subtitle="When the event runs and when guests can book."
+              >
+                <div className="ae-stack ae-stack-lg">
+                  <ScheduleRange
+                    label="Event Dates & Timings"
+                    required
+                    idBase="ae-event"
+                    startValue={form.eventStart}
+                    endValue={form.eventEnd}
+                    defaultStartTime="20:00"
+                    defaultEndTime="23:00"
+                    error={err.eventDates}
+                    onChange={(s, e) =>
+                      updateFields({ eventStart: s, eventEnd: e })
+                    }
+                  />
+
+                  <ScheduleRange
+                    label="Booking Window"
+                    required
+                    idBase="ae-booking"
+                    startValue={form.bookingStart}
+                    endValue={form.bookingEnd}
+                    defaultStartTime="10:00"
+                    defaultEndTime="18:00"
+                    error={err.bookingDates}
+                    onChange={(s, e) =>
+                      updateFields({ bookingStart: s, bookingEnd: e })
+                    }
+                  />
+                </div>
+
+                <div className="ae-pills">
+                  <div className="ae-pill">
+                    <b>{hours ? `${+hours.toFixed(1)} h` : "—"}</b>
+                    event length
+                  </div>
+
+                  <div className="ae-pill">
+                    <b>{windowDays ? `${windowDays} days` : "—"}</b>
+                    booking window
+                  </div>
+                </div>
+              </SectionCard>
+
+              {/* 3 VENUE */}
+
+              <SectionCard
+                id="ae-venue"
+                number="3"
+                title="Venue"
+                subtitle="Where it happens, and the floor layout guests will see."
+              >
+                <ToggleRow
+                  title="Venue To Be Announced?"
+                  description="Hide the address on the event page until you confirm it."
+                  checked={form.venueAnnouncement}
+                  onChange={(v) => updateField("venueAnnouncement", v)}
+                />
+
+                <Field
+                  label="Location"
+                  required
+                  htmlFor="ae-location"
+                  error={err.location}
+                >
+                  <div className="ae-prefix">
+                    <MapPin size={16} />
+
+                    <input
+                      id="ae-location"
+                      className={`ae-input${err.location ? " has-error" : ""}`}
+                      placeholder="Enter Event Location"
+                      value={form.location}
+                      disabled={form.venueAnnouncement}
+                      onChange={(e) => updateField("location", e.target.value)}
+                    />
+                  </div>
+                </Field>
+
+                <div className="ae-layout-row">
+                  <div className="ae-poster">
+                    <span className="ae-label">Layout image</span>
+
+                    <ImageUpload
+                      image={layoutImage}
+                      label="Upload Layout"
+                      hint="Optional"
+                      ratio="4 / 3"
+                      onPick={(e) => handleImage(e, setLayoutImage)}
+                      onClear={() => setLayoutImage(null)}
+                    />
+                  </div>
+
+                  <Field label="Layout Description" htmlFor="ae-layout-desc">
+                    <textarea
+                      id="ae-layout-desc"
+                      className="ae-input ae-textarea"
+                      placeholder="Layout Description"
+                      value={form.layoutDescription}
+                      onChange={(e) =>
+                        updateField("layoutDescription", e.target.value)
+                      }
+                    />
+                  </Field>
+                </div>
+              </SectionCard>
+
+              {/* 4 DETAILS */}
+
+              <SectionCard
+                id="ae-details"
+                number="4"
+                title="About & terms"
+                subtitle="What guests read before they buy."
+              >
+                <div className="ae-stack ae-stack-lg">
+                  <RichField
+                    id="ae-about"
+                    label="About"
+                    placeholder="Write Description..."
+                    hint="Shown on the event page."
+                    value={form.description}
+                    error={err.description}
+                    onChange={(v) => updateField("description", v)}
+                  />
+
+                  <RichField
+                    id="ae-terms"
+                    label="Terms"
+                    placeholder="Write Terms..."
+                    hint="Guests accept these at checkout."
+                    value={form.terms}
+                    error={err.terms}
+                    onChange={(v) => updateField("terms", v)}
+                  />
+                </div>
+              </SectionCard>
+
+              {/* 5 TEAM */}
+
+              <SectionCard
+                id="ae-team"
+                number="5"
+                title="Organiser & team"
+                subtitle="Who runs the event and who can sell tickets for it."
+              >
+                <div className="ae-grid-2">
+                  <Field
+                    label="Assign Organiser"
+                    required
+                    htmlFor="ae-organiser"
+                    error={err.organiser}
+                  >
+                    <Select
+                      id="ae-organiser"
+                      icon={<User size={15} />}
+                      invalid={!!err.organiser}
+                      options={organiserOptions}
+                      placeholder="Select organiser"
+                      value={form.organiser}
+                      onChange={(v) => updateField("organiser", v)}
+                    />
+                  </Field>
+
+                  <Field label="Club" optional htmlFor="ae-club">
+                    <Select
+                      id="ae-club"
+                      icon={<Building2 size={15} />}
+                      options={clubOptions}
+                      value={form.club}
+                      onChange={(v) => updateField("club", v)}
+                    />
+                  </Field>
+                </div>
+
+                <div className="ae-gap-top">
+                  <Field label="Assign Employees And Operators" optional>
+                    <ChipGroup
+                      label="Employees and operators"
+                      options={employeeOptions}
+                      value={form.employees}
+                      onToggle={(v) => toggleIn("employees", v)}
+                    />
+                  </Field>
+                </div>
+              </SectionCard>
+
+              {/* 6 SETTINGS & FEES */}
+
+              <SectionCard
+                id="ae-fees"
+                number="6"
+                title="Settings & fees"
+                subtitle="Audience rules and platform fees."
+              >
+                <ToggleRow
+                  title="Sponsored Event?"
+                  description="Mark the event as sponsored on the listing."
+                  checked={form.sponsored}
+                  onChange={(v) => updateField("sponsored", v)}
+                />
+
+                <ToggleRow
+                  title="18+ Event"
+                  description="Guests must show a valid ID at the door."
+                  checked={form.eighteenthEvent}
+                  onChange={(v) => updateField("eighteenthEvent", v)}
+                />
+
+                <div className="ae-grid-2 ae-gap-top">
+                  <Field
+                    label="Booking %"
+                    required
+                    htmlFor="ae-booking-pct"
+                    error={err.bookingPercentage}
+                  >
+                    <div className="ae-suffix">
+                      <input
+                        id="ae-booking-pct"
+                        type="number"
+                        min="0"
+                        max="100"
+                        className={`ae-input${
+                          err.bookingPercentage ? " has-error" : ""
+                        }`}
+                        placeholder="Enter Booking %"
+                        value={form.bookingPercentage}
+                        onChange={(e) =>
+                          updateField("bookingPercentage", e.target.value)
+                        }
+                      />
+                      <span>%</span>
+                    </div>
+                  </Field>
+
+                  <Field
+                    label="Fixed Table Booking Fee (₹)"
+                    required
+                    htmlFor="ae-table-fee"
+                    error={err.fixedTableFee}
+                  >
+                    <div className="ae-prefix">
+                      <span className="ae-prefix-text">₹</span>
+
+                      <input
+                        id="ae-table-fee"
+                        type="number"
+                        min="0"
+                        className={`ae-input${
+                          err.fixedTableFee ? " has-error" : ""
+                        }`}
+                        value={form.fixedTableFee}
+                        onChange={(e) =>
+                          updateField("fixedTableFee", e.target.value)
+                        }
+                      />
+                    </div>
+                  </Field>
+                </div>
+              </SectionCard>
+
+              {/* 7 TICKETS */}
+
+              <SectionCard
+                id="ae-tickets"
+                number="7"
+                title="Add Ticket"
+                subtitle="Add each ticket type with its price, GST and quantity."
+                action={
+                  <button
+                    type="button"
+                    className="ae-btn ae-btn-primary"
+                    onClick={addTicket}
+                  >
+                    <Plus size={15} />
+                    Add Ticket
+                  </button>
+                }
+              >
+                <div className="ae-pills">
+                  <div className="ae-pill">
+                    <b>{tickets.length}</b>
+                    ticket types
+                  </div>
+
+                  <div className="ae-pill">
+                    <b>{formatNumber(capacity)}</b>
+                    total tickets
+                  </div>
+
+                  <div className="ae-pill">
+                    <b>{money(potentialRevenue)}</b>
+                    potential revenue
+                  </div>
+                </div>
+
+                {tickets.map((ticket, index) => {
+                  const price = num(ticket.price);
+                  const gst = num(ticket.gst);
+                  const gstAmount = Math.round((price * gst) / (100 + gst));
+                  const sold = num(ticket.sold);
+                  const hasSold = ticket.sold !== undefined && ticket.sold !== null;
+
+                  const bad = (condition) =>
+                    tried && on("ae-tickets") && condition ? " has-error" : "";
+
+                  const totalError = belowSold(ticket)
+                    ? `Can't be below the ${formatNumber(sold)} already sold.`
+                    : undefined;
+
+                  return (
+                    <div className="ae-ticket" key={ticket.id}>
+                      <div className="ae-ticket-head">
+                        <span className="ae-num ae-num-plain">{index + 1}</span>
+
+                        <h4>{ticket.type || "New ticket"}</h4>
+
+                        <button
+                          type="button"
+                          className="ae-btn ae-btn-sm ae-btn-danger"
+                          onClick={() => removeTicket(ticket.id)}
+                          disabled={tickets.length === 1 || sold > 0}
+                          title={
+                            sold > 0
+                              ? "This ticket type already has sales"
+                              : undefined
+                          }
+                        >
+                          <Trash2 size={14} />
+                          Remove
+                        </button>
+                      </div>
+
+                      <div className="ae-grid-4">
+                        <Field label="Ticket Type" required>
+                          <Select
+                            ariaLabel="Ticket type"
+                            icon={<Ticket size={15} />}
+                            invalid={tried && on("ae-tickets") && !ticket.type}
+                            options={ticketTypeOptions}
+                            placeholder="Select type"
+                            value={ticket.type}
+                            onChange={(v) =>
+                              handleTicketChange(ticket.id, "type", v)
+                            }
+                          />
+                        </Field>
+
+                        <Field label="GST (All Inc)">
+                          <Select
+                            ariaLabel="GST percentage"
+                            avatar={false}
+                            icon={<Percent size={15} />}
+                            options={GST_OPTIONS}
+                            value={ticket.gst}
+                            onChange={(v) =>
+                              handleTicketChange(ticket.id, "gst", v)
+                            }
+                          />
+                        </Field>
+
+                        <Field label="Ticket Price" required>
+                          <div className="ae-prefix">
+                            <span className="ae-prefix-text">₹</span>
+
+                            <input
+                              type="number"
+                              min="0"
+                              aria-label="Ticket price"
+                              className={`ae-input${bad(ticket.price === "")}`}
+                              placeholder="0.00"
+                              value={ticket.price}
+                              onChange={(e) =>
+                                handleTicketChange(
+                                  ticket.id,
+                                  "price",
+                                  e.target.value
+                                )
+                              }
+                            />
+                          </div>
+                        </Field>
+
+                        <Field label="Total Tickets" required error={totalError}>
+                          <input
+                            type="number"
+                            min={sold || 0}
+                            aria-label="Total number of tickets"
+                            className={`ae-input${
+                              totalError ? " has-error" : bad(num(ticket.total) <= 0)
+                            }`}
+                            placeholder="Enter Total"
+                            value={ticket.total}
+                            onChange={(e) =>
+                              handleTicketChange(ticket.id, "total", e.target.value)
+                            }
+                          />
+                        </Field>
+
+                        <Field label="Passes Per Ticket" required>
+                          <input
+                            type="number"
+                            min="1"
+                            aria-label="Passes per ticket"
+                            className={`ae-input${bad(num(ticket.passes) <= 0)}`}
+                            value={ticket.passes}
+                            onChange={(e) =>
+                              handleTicketChange(
+                                ticket.id,
+                                "passes",
+                                e.target.value
+                              )
+                            }
+                          />
+                        </Field>
+
+                        <Field label="Cover Amount (₹)">
+                          <div className="ae-prefix">
+                            <span className="ae-prefix-text">₹</span>
+
+                            <input
+                              type="number"
+                              min="0"
+                              aria-label="Cover amount"
+                              className="ae-input"
+                              value={ticket.cover}
+                              onChange={(e) =>
+                                handleTicketChange(
+                                  ticket.id,
+                                  "cover",
+                                  e.target.value
+                                )
+                              }
+                            />
+                          </div>
+                        </Field>
+
+                        <div className="ae-span-2">
+                          <Field label="Category Description">
+                            <input
+                              aria-label="Category description"
+                              className="ae-input"
+                              placeholder="Category Description"
+                              value={ticket.CatagoryDescription}
+                              onChange={(e) =>
+                                handleTicketChange(
+                                  ticket.id,
+                                  "CatagoryDescription",
+                                  e.target.value
+                                )
+                              }
+                            />
+                          </Field>
+                        </div>
+                      </div>
+
+                      <p className="ae-hint ae-gst-note">
+                        {price > 0
+                          ? `Guests pay ${money(price)} · includes ${gst}% GST (${money(gstAmount)})`
+                          : "Enter a price to see the GST included."}
+                      </p>
+
+                      {isEdit && hasSold && (
+                        <p className="ae-sold-note">
+                          <b>{formatNumber(sold)}</b> sold
+                          {num(ticket.total) > 0 && (
+                            <>
+                              {" "}
+                              · <b>{formatNumber(Math.max(num(ticket.total) - sold, 0))}</b>{" "}
+                              left
+                            </>
+                          )}
+                        </p>
+                      )}
+
+                      <div className="ae-ticket-switches">
+                        <label className="ae-inline-switch">
+                          <Switch
+                            checked={ticket.online}
+                            label="Online and queue sold out"
+                            onChange={(v) =>
+                              handleTicketChange(ticket.id, "online", v)
+                            }
+                          />
+                          Online / Queue Sold Out
+                        </label>
+
+                        <label className="ae-inline-switch">
+                          <Switch
+                            checked={ticket.offline}
+                            label="Offline sold out"
+                            onChange={(v) =>
+                              handleTicketChange(ticket.id, "offline", v)
+                            }
+                          />
+                          Offline Sold Out
+                        </label>
+                      </div>
+                    </div>
+                  );
+                })}
+              </SectionCard>
+
+              {/* 8 TABLE BOOKING */}
+
+              <section className="ae-card" id="ae-table">
+                <div className="ae-card-head ae-card-head-row">
+                  <span className="ae-num">8</span>
+
+                  <div className="ae-card-title">
+                    <h3>
+                      Club Table Booking <em>Optional</em>
+                    </h3>
+                    <p>Let guests reserve tables for this event.</p>
+                  </div>
+
+                  <Switch
+                    checked={form.clubTableBooking}
+                    label="Enable club table booking"
+                    onChange={(v) => updateField("clubTableBooking", v)}
+                  />
+                </div>
+
+                {form.clubTableBooking && (
+                  <div className="ae-callout">
+                    Table booking is on. A fixed fee of{" "}
+                    {money(form.fixedTableFee)} applies to each table booking.
+                  </div>
+                )}
+              </section>
+            </div>
+
+            {/* LIVE PREVIEW */}
+
+            <aside className="ae-preview ae-sticky" aria-label="Live preview">
+              <span className="ae-preview-label">Live preview</span>
+
+              <div className="ae-card ae-preview-card">
+                <div
+                  className="ae-preview-poster"
+                  style={
+                    eventImage
+                      ? { backgroundImage: `url(${eventImage.preview})` }
+                      : undefined
+                  }
+                >
+                  <div className="ae-preview-badges">
+                    {form.eighteenthEvent && <span>18+</span>}
+                    {form.sponsored && <span>Sponsored</span>}
+                  </div>
+
+                  <div className="ae-preview-title">
+                    {!eventImage && <small>No cover image yet</small>}
+                    {form.title.trim() || "Untitled event"}
+                  </div>
+                </div>
+
+                <div className="ae-preview-body">
+                  <div className="ae-meta">
+                    <span className="ae-meta-icon">
+                      <CalendarDays size={15} />
+                    </span>
+                    <span>{formatWhen(form.eventStart)}</span>
+                  </div>
+
+                  <div className="ae-meta">
+                    <span className="ae-meta-icon">
+                      <MapPin size={15} />
+                    </span>
+                    <span>
+                      {form.venueAnnouncement
+                        ? TBA_VENUE
+                        : form.location.trim() || "Location not set"}
+                    </span>
+                  </div>
+
+                  <div className="ae-meta">
+                    <span className="ae-meta-icon">
+                      <User size={15} />
+                    </span>
+                    <span>
+                      {form.artists.length
+                        ? form.artists.join(", ")
+                        : "No artists yet"}
+                    </span>
+                  </div>
+
+                  {form.genres.length > 0 && (
+                    <div className="ae-chips">
+                      {form.genres.map((genre) => (
+                        <span className="ae-tag" key={genre}>
+                          {genre}
+                        </span>
+                      ))}
+                    </div>
+                  )}
+
+                  <div className="ae-preview-foot">
+                    <div>
+                      <small>Tickets from</small>
+                      <strong>{fromPrice}</strong>
+                    </div>
+
+                   
+                  </div>
+                </div>
+              </div>
+
+              <p className="ae-hint ae-preview-hint">
+                Updates as you type. This is how the event card looks to guests.
+              </p>
+            </aside>
+          </div>
+
+          {/* ACTION BAR */}
+
+          {notice && (
+            <div className="ae-toast" role="status">
+              {notice}
+            </div>
+          )}
+
+          <div className="ae-actionbar">
+            <div className="ae-actionbar-inner">
+              <div className="ae-status">
+                <span className={`ae-dot${missing === 0 ? " is-done" : ""}`}>
+                  {missing === 0 ? <Check size={12} strokeWidth={3} /> : missing}
+                </span>
+
+                {statusText}
+              </div>
+
+              <div className="add-event-actions">
+                <button
+                  type="button"
+                  className="event-cancel-button"
+                  onClick={handleBack}
+                  disabled={saving}
+                >
+                  Cancel
+                </button>
+
+                {(!isEdit || isDraftEvent) && (
+                  <button
+                    type="button"
+                    className="event-cancel-button"
+                    onClick={handleDraft}
+                    disabled={saving}
+                  >
+                    <Save size={15} />
+                    Save Draft
+                  </button>
+                )}
+
+                <button type="submit" className="event-save-button" disabled={saving}>
+                  {isEdit ? <Save size={16} /> : <Plus size={16} />}
+                  {saving
+                    ? "Saving…"
+                    : isEdit
+                    ? isDraftEvent
+                      ? "Publish Event"
+                      : "Save Changes"
+                    : "Create Event"}
+                </button>
+              </div>
+            </div>
+          </div>
+        </form>
+      </div>
+    </div>
+  );
+}
+
+/* /Events/Add          -> create
+   /Events/Add?id=123   -> update that event */
+function AddEventRoute() {
+  const router = useRouter();
+  const id = useSearchParams().get("id");
+  const events = useEvents();
+  const event = findEvent(events, id);
+
+  const goBack = () =>
+    router.push(event ? detailsUrl(keyOf(event)) : "/Events");
+
+  const handleSave = (created) => {
+    setEvents((prev) => [created, ...prev]);
+    router.push("/Events");
+  };
+
+  const handleUpdate = async (updated) => {
+    setEvents((prev) =>
+      prev.map((e) => (String(keyOf(e)) === id ? { ...e, ...updated } : e))
+    );
+    router.push(detailsUrl(keyOf({ ...event, ...updated })));
+  };
+
+  return (
+    <AddEventForm
+      key={id ?? "new"}
+      theme={PAGE_THEME}
+      data={EVENT_FORM_DATA}
+      ui={EVENT_FORM_UI}
+      event={event}
+      onBack={goBack}
+      onSave={handleSave}
+      onUpdate={handleUpdate}
+    />
+  );
+}
+
+export default function AddEventPage() {
+  if (!useMounted()) return null;
+
+  return (
+    <Suspense fallback={null}>
+      <AddEventRoute />
+    </Suspense>
+  );
+}

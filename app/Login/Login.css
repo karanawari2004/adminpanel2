@@ -1,0 +1,491 @@
+
+/* =====================================================
+   RIZZTIX - PREMIUM LOGIN PAGE
+   ===================================================== */
+
+.lg-page,
+.lg-page * {
+  box-sizing: border-box;
+}
+
+.lg-page {
+  position: fixed;
+  inset: 0;
+  z-index: 2000;
+
+  min-height: 100vh;
+  min-height: 100dvh;
+
+  display: flex;
+  align-items: center;
+  justify-content: center;
+
+  overflow-y: auto;
+  padding: 35px 20px;
+
+  font-family: Inter, Arial, sans-serif;
+  color: #24213d;
+
+  background:
+    radial-gradient(ellipse at 10% 15%, rgba(119, 91, 255, 0.15), transparent 35%),
+    radial-gradient(ellipse at 90% 85%, rgba(151, 133, 255, 0.17), transparent 35%),
+    linear-gradient(135deg, #f5f4ff 0%, #f8f9ff 50%, #eeedff 100%);
+}
+
+/* Decorative background circles */
+
+.lg-page::before,
+.lg-page::after {
+  content: "";
+  position: fixed;
+  border-radius: 50%;
+  pointer-events: none;
+  filter: blur(2px);
+}
+
+.lg-page::before {
+  width: 260px;
+  height: 260px;
+  top: -100px;
+  right: 8%;
+  background: rgba(116, 91, 255, 0.08);
+}
+
+.lg-page::after {
+  width: 320px;
+  height: 320px;
+  bottom: -150px;
+  left: 5%;
+  background: rgba(116, 91, 255, 0.09);
+}
+
+/* =====================================================
+   LOGIN CARD
+   ===================================================== */
+
+.lg-card {
+  position: relative;
+  z-index: 1;
+
+  width: 100%;
+  max-width: 490px;
+
+  margin: auto;
+  padding: 38px 42px 35px;
+
+  display: flex;
+  flex-direction: column;
+
+  background: rgba(255, 255, 255, 0.97);
+
+  border: 1px solid rgba(220, 216, 245, 0.9);
+  border-radius: 25px;
+
+  box-shadow:
+    0 25px 70px rgba(49, 35, 120, 0.10),
+    0 5px 18px rgba(49, 35, 120, 0.04);
+
+  animation: loginAppear 0.5s ease;
+}
+
+@keyframes loginAppear {
+  from {
+    opacity: 0;
+    transform: translateY(18px);
+  }
+
+  to {
+    opacity: 1;
+    transform: translateY(0);
+  }
+}
+
+/* =====================================================
+   LOGO - INCREASED SIZE
+   ===================================================== */
+
+.lg-logo {
+  width: 100%;
+  max-width: 360px;
+  height: 145px;
+
+  margin: 0 auto 15px;
+  padding: 5px;
+
+  display: flex;
+  align-items: center;
+  justify-content: center;
+
+  background: transparent;
+  border: none;
+  box-shadow: none;
+
+  overflow: visible;
+}
+
+.lg-logo img {
+  display: block;
+
+  width: 100%;
+  height: 100%;
+
+  max-width: 340px;
+  max-height: 135px;
+
+  object-fit: contain;
+  object-position: center;
+
+  /* Converts a white transparent logo to dark */
+  filter: brightness(0) contrast(1.1);
+
+  background: transparent;
+  border: none;
+}
+
+/* =====================================================
+   HEADING
+   ===================================================== */
+
+.lg-card h1 {
+  margin: 12px 0 0;
+
+  color: #24213d;
+
+  font-size: 32px;
+  font-weight: 800;
+  letter-spacing: -1px;
+  line-height: 1.25;
+
+  text-align: center;
+}
+
+.lg-sub {
+  margin: 10px 0 24px;
+
+  color: #858199;
+
+  font-size: 14px;
+  font-weight: 400;
+  line-height: 1.7;
+
+  text-align: center;
+}
+
+/* =====================================================
+   LABELS
+   ===================================================== */
+
+.lg-card label {
+  margin: 17px 0 9px;
+
+  color: #38344f;
+
+  font-size: 13px;
+  font-weight: 700;
+  letter-spacing: 0.2px;
+}
+
+/* =====================================================
+   INPUT FIELDS
+   ===================================================== */
+
+.lg-card input {
+  width: 100%;
+  height: 53px;
+
+  padding: 0 16px;
+
+  border: 1px solid #e4e1ef;
+  border-radius: 12px;
+
+  background: #fafaff;
+  color: #28243e;
+
+  font-family: inherit;
+  font-size: 14px;
+
+  outline: none;
+
+  transition: all 0.22s ease;
+}
+
+.lg-card input:hover {
+  border-color: #c7bff5;
+  background: #ffffff;
+}
+
+.lg-card input:focus {
+  border-color: #6949ed;
+  background: #ffffff;
+
+  box-shadow: 0 0 0 4px rgba(105, 73, 237, 0.10);
+}
+
+.lg-card input::placeholder {
+  color: #aaa6bc;
+}
+
+/* =====================================================
+   ACCOUNT DROPDOWN
+   ===================================================== */
+
+.lg-card select {
+  appearance: none;
+  -webkit-appearance: none;
+
+  width: 100%;
+  height: 53px;
+
+  padding: 0 45px 0 16px;
+
+  border: 1px solid #e4e1ef;
+  border-radius: 12px;
+
+  background-color: #fafaff;
+
+  background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='20' height='20' viewBox='0 0 24 24' fill='none' stroke='%236449e9' stroke-width='2' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='m6 9 6 6 6-6'/%3E%3C/svg%3E");
+
+  background-repeat: no-repeat;
+  background-position: right 16px center;
+  background-size: 18px;
+
+  color: #302b48;
+
+  font-family: inherit;
+  font-size: 14px;
+  font-weight: 600;
+
+  cursor: pointer;
+  outline: none;
+
+  transition: all 0.22s ease;
+}
+
+.lg-card select:hover {
+  border-color: #c7bff5;
+  background-color: #ffffff;
+}
+
+.lg-card select:focus {
+  border-color: #6949ed;
+  background-color: #ffffff;
+
+  box-shadow: 0 0 0 4px rgba(105, 73, 237, 0.10);
+}
+
+.lg-card select option {
+  background: #ffffff;
+  color: #302b48;
+  padding: 12px;
+}
+
+/* =====================================================
+   SIGN IN BUTTON
+   ===================================================== */
+
+.lg-submit {
+  width: 100%;
+  height: 54px;
+
+  margin-top: 27px;
+  padding: 0 18px;
+
+  border: none;
+  border-radius: 12px;
+
+  background: linear-gradient(110deg, #6545e9, #5030d4);
+  color: #ffffff;
+
+  font-family: inherit;
+  font-size: 15px;
+  font-weight: 750;
+  letter-spacing: 0.3px;
+
+  cursor: pointer;
+
+  box-shadow: 0 8px 20px rgba(91, 58, 222, 0.23);
+
+  transition: all 0.25s ease;
+}
+
+.lg-submit:hover {
+  background: linear-gradient(110deg, #5535d9, #4324c4);
+
+  box-shadow: 0 11px 25px rgba(91, 58, 222, 0.30);
+
+  transform: translateY(-2px);
+}
+
+.lg-submit:active {
+  transform: translateY(0);
+}
+
+.lg-submit:focus-visible {
+  outline: 3px solid rgba(100, 69, 233, 0.3);
+  outline-offset: 4px;
+}
+
+/* =====================================================
+   FORGOT PASSWORD
+   ===================================================== */
+
+.lg-link {
+  align-self: center;
+
+  margin-top: 19px;
+  padding: 6px 10px;
+
+  border: none;
+  background: transparent;
+
+  color: #6245df;
+
+  font-family: inherit;
+  font-size: 13px;
+  font-weight: 700;
+
+  cursor: pointer;
+  transition: color 0.2s ease;
+}
+
+.lg-link:hover {
+  color: #3920b5;
+  text-decoration: underline;
+}
+
+/* =====================================================
+   ERROR MESSAGE
+   ===================================================== */
+
+.lg-error {
+  margin: 14px 0 0;
+  padding: 12px 14px;
+
+  border: 1px solid #f2c9ce;
+  border-radius: 10px;
+
+  background: #fff5f5;
+  color: #b42332;
+
+  font-size: 13px;
+  line-height: 1.5;
+}
+
+/* =====================================================
+   INFO MESSAGE
+   ===================================================== */
+
+.lg-note {
+  margin: 14px 0 0;
+  padding: 12px 14px;
+
+  border: 1px solid #ddd5ff;
+  border-radius: 10px;
+
+  background: #f7f5ff;
+  color: #5941c4;
+
+  font-size: 13px;
+  line-height: 1.5;
+  text-align: center;
+}
+
+/* =====================================================
+   TABLET
+   ===================================================== */
+
+@media (max-width: 768px) {
+  .lg-card {
+    max-width: 460px;
+    padding: 32px;
+  }
+
+  .lg-logo {
+    max-width: 330px;
+    height: 130px;
+  }
+
+  .lg-logo img {
+    max-width: 310px;
+    max-height: 120px;
+  }
+}
+
+/* =====================================================
+   MOBILE
+   ===================================================== */
+
+@media (max-width: 480px) {
+  .lg-page {
+    padding: 18px 14px;
+  }
+
+  .lg-card {
+    max-width: 100%;
+    padding: 26px 22px;
+    border-radius: 19px;
+  }
+
+  .lg-logo {
+    max-width: 280px;
+    height: 115px;
+    margin-bottom: 12px;
+  }
+
+  .lg-logo img {
+    max-width: 270px;
+    max-height: 110px;
+  }
+
+  .lg-card h1 {
+    font-size: 27px;
+  }
+
+  .lg-sub {
+    font-size: 13px;
+    margin-bottom: 18px;
+  }
+
+  .lg-card input,
+  .lg-card select {
+    height: 49px;
+  }
+
+  .lg-submit {
+    height: 50px;
+  }
+}
+
+/* =====================================================
+   SMALL MOBILE
+   ===================================================== */
+
+@media (max-width: 360px) {
+  .lg-card {
+    padding: 23px 17px;
+  }
+
+  .lg-logo {
+    height: 100px;
+  }
+
+  .lg-logo img {
+    max-height: 95px;
+  }
+
+  .lg-card h1 {
+    font-size: 25px;
+  }
+}
+
+/* =====================================================
+   ACCESSIBILITY
+   ===================================================== */
+
+@media (prefers-reduced-motion: reduce) {
+  .lg-card,
+  .lg-card * {
+    animation: none !important;
+    transition: none !important;
+  }
+}

@@ -1,0 +1,1674 @@
+@import url("https://fonts.googleapis.com/css2?family=Outfit:wght@300;400;500;600&family=Inter:wght@400;500;600&display=swap");
+
+/* =========================================================
+   RIZZTIXX · EVENTS PAGE  (Rizztix dashboard theme)
+   Events list (cards / list / calendar).
+   Also gives the Add Event page its colours.
+   Plain global CSS: save as Events.css, NOT Events.module.css
+
+   Structure:  .rz-page (page + gutter)  >  .rz-app (rounded frame)  >  content
+   Light = off-white page, white cards, indigo accent, navy text
+   Light colours only (dark mode removed)
+========================================================= */
+
+/* ---------- LIGHT (default) ---------- */
+:is(.admin-events-page, .add-event-page) {
+  --rz-gutter: clamp(6px, 1.2vw, 12px);
+
+  --rz-page: #F8F8FD;
+  --rz-frame: #F8F8FD;
+  --rz-side: #FFFFFF;
+  --rz-card: #FFFFFF;
+  --rz-glow: transparent;
+  --rz-fg: #17172E;
+  --rz-muted: #667085;
+  --rz-line: #E7E7F1;
+  --rz-edge: transparent;
+  --rz-pill-line: rgba(82, 54, 237, 0.45);
+  --rz-pa1: #5236ED;
+  --rz-pa2: #5236ED;
+  --rz-pa-fg: #FFFFFF;
+  --rz-field: #ffffff;
+  --rz-track: #ECEBFA;
+  --rz-hl: #F1EFFD;
+  --rz-h1: #7C5CF0;
+  --rz-h2: #9B87F5;
+  --rz-h3: #d9822f;
+  --rz-h4: #5236ED;
+  --rz-pos: #138a55;
+  --rz-neg: #c93b55;
+  --rz-accent: #5236ED;
+  --rz-welcome: #17172E;
+  --rz-shadow: 0 1px 3px rgba(23, 23, 46, 0.05);
+  --rz-shadow-hover: 0 8px 22px -14px rgba(23, 23, 46, 0.22);
+  --rz-pop: 0 18px 40px -16px rgba(23, 23, 46, 0.25);
+  --rz-f-d: "Inter", Arial, sans-serif;
+  --rz-f-b: "Inter", Arial, sans-serif;
+  --rz-ease: cubic-bezier(0.22, 1, 0.36, 1);
+
+  /* short names */
+  --grad: linear-gradient(120deg, var(--rz-pa1), var(--rz-pa2));
+  --glass: var(--rz-card);
+  --on-accent: var(--rz-pa-fg);
+  --text: var(--rz-fg);
+  --muted: var(--rz-muted);
+  --hover-line: var(--rz-pill-line);
+  --hover-strong: color-mix(in srgb, var(--rz-pa1) 28%, transparent);
+  --head: #F4F4FA;
+  --soft: #EDEBFD;
+  --ring: color-mix(in srgb, var(--rz-accent) 24%, transparent);
+  --danger: var(--rz-neg);
+  --ok: var(--rz-pos);
+  --cal-band: color-mix(in srgb, var(--rz-pa1) 34%, transparent);
+  --cal-band-hover: color-mix(in srgb, var(--rz-pa1) 52%, transparent);
+  --r-card: 12px;
+
+  /* ON / OFF switch (used by the Add Event form) */
+  --switch-off: #E4E4F0;
+  --switch-border: #B9B9CC;
+  --switch-thumb: #667085;
+
+  display: block;
+  box-sizing: border-box;
+  flex: 1 1 0;
+  width: 100%;
+  min-width: 0;
+  max-width: 100%;
+  min-height: calc(100vh - var(--admin-topbar-height, 68px));
+  min-height: calc(100dvh - var(--admin-topbar-height, 68px));
+  margin: 0;
+  padding: var(--rz-gutter);
+  padding-left: max(var(--rz-gutter), env(safe-area-inset-left));
+  padding-right: max(var(--rz-gutter), env(safe-area-inset-right));
+  -webkit-text-size-adjust: 100%;
+  text-size-adjust: 100%;
+  background: var(--rz-page);
+  color: var(--rz-fg);
+  font-family: var(--rz-f-b);
+  font-size: 14px;
+  line-height: 1.5;
+  color-scheme: light;
+  overflow-x: clip;
+  -webkit-font-smoothing: antialiased;
+  transition: background 0.5s, color 0.5s;
+}
+
+/* wrappers around the page (added automatically by useHostFlush) */
+.rz-host {
+  flex: 1 1 0% !important;
+  min-width: 0 !important;
+  max-width: none !important;
+  margin: 0 !important;
+  padding: 0 !important;
+  background: transparent !important;
+}
+
+.rz-shell { gap: 0 !important; column-gap: 0 !important; }
+
+:is(.admin-events-page, .add-event-page) *,
+:is(.admin-events-page, .add-event-page) *::before,
+:is(.admin-events-page, .add-event-page) *::after { box-sizing: border-box; }
+
+:is(.admin-events-page, .add-event-page) button,
+:is(.admin-events-page, .add-event-page) input,
+:is(.admin-events-page, .add-event-page) textarea { font-family: inherit; }
+
+:is(.admin-events-page, .add-event-page) h1,
+:is(.admin-events-page, .add-event-page) h2,
+:is(.admin-events-page, .add-event-page) h3,
+:is(.admin-events-page, .add-event-page) h4 {
+  margin: 0;
+  color: inherit;
+  font-family: var(--rz-f-d);
+  font-weight: 400;
+}
+
+@keyframes rz-rise { from { opacity: 0; transform: translateY(12px); } }
+@keyframes rz-sheen { to { transform: translateX(130%); } }
+@keyframes rz-fill { from { transform: scaleX(0); } }
+@keyframes uxPop { from { opacity: 0; transform: translateY(-4px); } to { opacity: 1; transform: none; } }
+@keyframes rz-bar-sheen { from { transform: translateX(-120%); } to { transform: translateX(260%); } }
+@keyframes ev-pulse { 0% { box-shadow: 0 0 0 0 color-mix(in srgb, currentColor 45%, transparent); } 100% { box-shadow: 0 0 0 8px transparent; } }
+
+/* =========================================================
+   APP FRAME + PAGE HEADER
+========================================================= */
+.rz-app {
+  width: 100%;
+  max-width: none;
+  margin: 0;
+  padding: clamp(10px, 1.5vw, 14px);
+  border-radius: clamp(22px, 3vw, 30px);
+  border: 1px solid var(--rz-line);
+  background: var(--rz-frame);
+  box-shadow: var(--rz-shadow);
+  transition: background 0.5s;
+}
+
+.rz-top {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  flex-wrap: wrap;
+  gap: 14px;
+  padding: 6px 8px 0;
+  animation: rz-rise 0.6s var(--rz-ease);
+}
+
+.rz-top h1 { color: var(--text); font-size: clamp(1.5rem, 3vw, 2.05rem); font-weight: 400; }
+.rz-top h1 em { color: var(--rz-welcome); font-style: normal; }
+.rz-top p { margin: 3px 0 0; color: var(--muted); font-size: 0.8rem; }
+
+/* Add / Edit event header (shared with the form) */
+.add-event-header {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 14px;
+  min-height: 44px;
+  margin: 14px 0;
+  padding: 6px 8px 0;
+  animation: rz-rise 0.6s var(--rz-ease);
+}
+.add-event-header h2 { color: var(--rz-welcome); font-size: clamp(1.5rem, 3vw, 2.05rem); font-weight: 400; }
+.event-breadcrumb { margin-left: auto; color: var(--muted); font-size: 0.8rem; }
+.event-breadcrumb span { padding: 0 7px; color: var(--rz-accent); }
+.add-event-actions { display: flex; flex-wrap: wrap; gap: 10px; }
+
+/* =========================================================
+   CONTENT + ACTION BAR
+========================================================= */
+.ev-content {
+  display: flex;
+  flex-direction: column;
+  gap: 16px;
+  width: 100%;
+  min-width: 0;
+  margin-top: 14px;
+}
+
+.ev-content > * { animation: rz-rise 0.6s var(--rz-ease) backwards; }
+.ev-content > :nth-child(2) { animation-delay: 0.04s; }
+.ev-content > :nth-child(3) { animation-delay: 0.08s; }
+.ev-content > :nth-child(4) { animation-delay: 0.12s; }
+
+.ev-sr { position: absolute; width: 1px; height: 1px; overflow: hidden; clip: rect(0 0 0 0); white-space: nowrap; }
+
+.ev-bar { display: flex; align-items: center; justify-content: space-between; flex-wrap: wrap; gap: 12px; }
+.ev-tabs { display: flex; flex-wrap: wrap; gap: 8px; }
+
+:is(.admin-events-page, .add-event-page) .ev-tab {
+  display: inline-flex;
+  align-items: center;
+  gap: 9px;
+  padding: 9px 18px;
+  border: 1px solid var(--rz-line);
+  border-radius: 99px;
+  background: var(--rz-side);
+  color: var(--text);
+  font-size: 0.88rem;
+  cursor: pointer;
+  transition: border-color 0.35s, background 0.4s, color 0.3s, transform 0.35s var(--rz-ease), box-shadow 0.35s var(--rz-ease);
+}
+
+:is(.admin-events-page, .add-event-page) .ev-tab:hover { border-color: var(--hover-line); }
+:is(.admin-events-page, .add-event-page) .ev-tab:active { transform: scale(0.96); }
+
+:is(.admin-events-page, .add-event-page) .ev-tab.is-active,
+:is(.admin-events-page, .add-event-page) .ev-tab.is-active:hover {
+  border-color: transparent;
+  background: var(--grad);
+  color: var(--on-accent);
+  box-shadow: 0 12px 22px -14px var(--rz-pa2);
+}
+
+.ev-tab-count {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  min-width: 22px;
+  height: 20px;
+  padding: 0 7px;
+  border-radius: 99px;
+  background: var(--rz-track);
+  color: var(--muted);
+  font-size: 11px;
+  font-weight: 600;
+}
+
+.ev-tab.is-active .ev-tab-count { background: rgba(255, 255, 255, 0.28); color: var(--on-accent); }
+
+.ev-bar-actions { display: flex; align-items: center; flex-wrap: wrap; gap: 10px; }
+
+/* view switch (Cards / List / Calendar) */
+.ev-view {
+  display: inline-flex;
+  gap: 4px;
+  padding: 4px;
+  border: 1px solid var(--rz-line);
+  border-radius: 99px;
+  background: var(--rz-side);
+}
+
+:is(.admin-events-page, .add-event-page) .ev-view-btn {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 7px;
+  min-height: 36px;
+  padding: 0 15px;
+  border: 0;
+  border-radius: 99px;
+  background: transparent;
+  color: var(--muted);
+  font-size: 0.85rem;
+  font-weight: 500;
+  cursor: pointer;
+  transition: background 0.35s, color 0.3s, box-shadow 0.35s;
+}
+
+:is(.admin-events-page, .add-event-page) .ev-view-btn:hover { color: var(--text); }
+
+:is(.admin-events-page, .add-event-page) .ev-view-btn.is-on {
+  background: var(--grad);
+  color: var(--on-accent);
+  box-shadow: 0 8px 16px -10px var(--rz-pa2);
+}
+
+/* buttons */
+:is(.admin-events-page, .add-event-page) .admin-primary-button {
+  position: relative;
+  overflow: hidden;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 8px;
+  height: 44px;
+  min-height: 44px;
+  padding: 0 24px;
+  border: 0;
+  border-radius: 99px;
+  background: var(--grad);
+  color: var(--on-accent);
+  font-size: 0.9rem;
+  font-weight: 500;
+  white-space: nowrap;
+  cursor: pointer;
+  box-shadow: 0 12px 24px -14px var(--rz-pa2);
+  transition: transform 0.35s var(--rz-ease), filter 0.3s, box-shadow 0.35s var(--rz-ease);
+}
+
+:is(.admin-events-page, .add-event-page) .admin-primary-button::after {
+  content: "";
+  position: absolute;
+  inset: 0;
+  background: linear-gradient(115deg, transparent 32%, rgba(255, 255, 255, 0.4) 48%, transparent 62%);
+  transform: translateX(-130%);
+  pointer-events: none;
+}
+
+:is(.admin-events-page, .add-event-page) .admin-primary-button:hover::after { animation: rz-sheen 0.9s var(--rz-ease); }
+:is(.admin-events-page, .add-event-page) .admin-primary-button:hover { filter: brightness(1.07); }
+:is(.admin-events-page, .add-event-page) .admin-primary-button:active { transform: translateY(1px) scale(0.98); }
+
+:is(.admin-events-page, .add-event-page) .admin-secondary-button {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 8px;
+  height: 44px;
+  min-height: 44px;
+  padding: 0 22px;
+  border: 1px solid var(--rz-line);
+  border-radius: 99px;
+  background: var(--rz-side);
+  color: var(--text);
+  font-size: 0.9rem;
+  white-space: nowrap;
+  cursor: pointer;
+  transition: border-color 0.35s, background 0.4s, color 0.3s, transform 0.35s var(--rz-ease), box-shadow 0.35s var(--rz-ease);
+}
+
+:is(.admin-events-page, .add-event-page) .admin-secondary-button:hover { border-color: var(--hover-line); }
+
+:is(.admin-events-page, .add-event-page) .ev-tab:focus-visible,
+:is(.admin-events-page, .add-event-page) .ev-view-btn:focus-visible,
+:is(.admin-events-page, .add-event-page) .ev-kebab:focus-visible,
+:is(.admin-events-page, .add-event-page) .ev-menu-item:focus-visible,
+:is(.admin-events-page, .add-event-page) .admin-primary-button:focus-visible,
+:is(.admin-events-page, .add-event-page) .admin-secondary-button:focus-visible { outline: 2px solid var(--rz-accent); outline-offset: 2px; }
+
+/* =========================================================
+   SEARCH + FILTERS
+========================================================= */
+.ev-toolbar { display: flex; align-items: center; flex-wrap: wrap; gap: 12px; }
+.ev-toolbar > .ev-search { flex: 2 1 260px; }
+.ev-artist-search { flex: 1 1 220px; }
+.ev-toolbar .ev-filter-date { flex: 1 1 220px; width: auto; }
+.ev-no-match { padding: 10px 12px; color: var(--muted); }
+
+:is(.admin-events-page, .add-event-page) .admin-search-bar {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  width: 100%;
+  min-width: 0;
+  height: 48px;
+  padding: 0 18px;
+  border: 1px solid var(--rz-line);
+  border-radius: 99px;
+  background: var(--rz-field);
+  color: var(--muted);
+  transition: border-color 0.3s, box-shadow 0.3s, transform 0.35s var(--rz-ease);
+}
+
+:is(.admin-events-page, .add-event-page) .admin-search-bar:hover { border-color: var(--hover-line); }
+:is(.admin-events-page, .add-event-page) .admin-search-bar:focus-within { border-color: var(--rz-accent); box-shadow: 0 0 0 4px var(--ring); }
+:is(.admin-events-page, .add-event-page) .admin-search-bar > svg { flex: none; }
+
+:is(.admin-events-page, .add-event-page) .admin-search-bar input {
+  flex: 1;
+  min-width: 0;
+  border: 0;
+  outline: 0;
+  background: transparent;
+  color: var(--text);
+  font: inherit;
+}
+
+:is(.admin-events-page, .add-event-page) .admin-search-bar input::placeholder { color: var(--muted); opacity: 1; }
+
+:is(.admin-events-page, .add-event-page) .admin-search-bar button {
+  display: grid;
+  place-items: center;
+  padding: 3px;
+  border: 0;
+  border-radius: 50%;
+  background: transparent;
+  color: var(--muted);
+  cursor: pointer;
+}
+
+:is(.admin-events-page, .add-event-page) .admin-search-bar button:hover { background: var(--hover-strong); color: var(--text); }
+
+.ev-kbd {
+  display: grid;
+  flex-shrink: 0;
+  place-items: center;
+  width: 24px;
+  height: 22px;
+  border: 1px solid var(--rz-line);
+  border-radius: 6px;
+  background: var(--head);
+  color: var(--muted);
+  font-family: inherit;
+  font-size: 11px;
+}
+
+:is(.admin-events-page, .add-event-page) .ev-reset { padding: 6px; border: 0; background: none; color: var(--muted); text-decoration: underline; text-underline-offset: 3px; cursor: pointer; }
+:is(.admin-events-page, .add-event-page) .ev-reset:hover { color: var(--rz-accent); }
+
+/* =========================================================
+   HIGHLIGHTS (live / next event + needs attention)
+========================================================= */
+.ev-highlights { display: grid; grid-template-columns: minmax(0, 2fr) minmax(0, 1fr); gap: 16px; }
+
+.ev-panel {
+  min-width: 0;
+  padding: clamp(18px, 2.2vw, 26px);
+  border: 1px solid var(--rz-line);
+  border-radius: var(--r-card);
+  background: var(--glass);
+  box-shadow: inset 0 1px 0 var(--rz-edge), var(--rz-shadow);
+  transition: transform 0.5s var(--rz-ease), box-shadow 0.5s var(--rz-ease), border-color 0.4s;
+}
+
+.ev-spot {
+  position: relative;
+  display: grid;
+  grid-template-columns: minmax(0, 1.25fr) minmax(0, 1fr);
+  align-items: stretch;
+  gap: clamp(18px, 3vw, 36px);
+  overflow: hidden;
+}
+
+/* soft decorative glows */
+.ev-spot::before,
+.ev-spot::after {
+  content: "";
+  position: absolute;
+  border-radius: 50%;
+  background: var(--grad);
+  filter: blur(10px);
+  pointer-events: none;
+}
+.ev-spot::before { top: -120px; right: -80px; width: 340px; height: 340px; opacity: 0.2; }
+.ev-spot::after { bottom: -140px; left: 28%; width: 260px; height: 260px; opacity: 0.1; }
+.ev-spot > * { position: relative; z-index: 1; }
+
+.ev-spot-info { display: flex; flex-direction: column; align-items: flex-start; gap: 14px; min-width: 0; }
+.ev-spot-top { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; }
+
+.ev-spot-chip {
+  padding: 4px 12px;
+  border: 1px solid var(--rz-line);
+  border-radius: 99px;
+  background: var(--head);
+  color: var(--muted);
+  font-size: 0.72rem;
+  font-weight: 500;
+  letter-spacing: 0.03em;
+}
+
+.ev-spot-info h2 { color: var(--text); font-size: clamp(1.7rem, 3vw, 2.4rem); font-weight: 500; line-height: 1.1; letter-spacing: -0.01em; overflow-wrap: anywhere; }
+
+.ev-spot-meta { display: grid; gap: 10px; width: 100%; margin: 0; padding: 0; list-style: none; }
+.ev-spot-meta li { display: flex; align-items: center; gap: 12px; min-width: 0; color: var(--text); font-size: 0.9rem; }
+.ev-spot-ico { display: grid; flex: none; place-items: center; width: 32px; height: 32px; border-radius: 11px; background: var(--soft); color: var(--rz-accent); }
+.ev-spot-txt { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+
+:is(.admin-events-page, .add-event-page) .ev-spot-info .admin-primary-button { margin-top: 4px; }
+
+.ev-spot-sales {
+  display: flex;
+  flex-direction: column;
+  justify-content: center;
+  gap: 14px;
+  min-width: 0;
+  padding: clamp(16px, 2vw, 24px);
+  border: 1px solid var(--rz-line);
+  border-radius: 18px;
+  background: color-mix(in srgb, var(--rz-card) 55%, transparent);
+  -webkit-backdrop-filter: blur(6px);
+  backdrop-filter: blur(6px);
+}
+
+.ev-spot-kicker { color: var(--muted); font-size: 0.72rem; font-weight: 500; letter-spacing: 0.12em; text-transform: uppercase; }
+
+.ev-spot-sales strong {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: baseline;
+  gap: 4px 10px;
+  color: var(--text);
+  font-family: var(--rz-f-d);
+  font-size: clamp(2.6rem, 4.4vw, 3.4rem);
+  font-weight: 500;
+  line-height: 1;
+}
+
+.ev-spot-sales strong small { color: var(--muted); font-family: var(--rz-f-b); font-size: 0.95rem; font-weight: 400; }
+.ev-spot-sales .ev-progress { height: 10px; min-width: 0; }
+.ev-spot-foot { display: flex; align-items: center; justify-content: space-between; gap: 10px; color: var(--muted); font-size: 0.82rem; }
+.ev-spot-foot b { color: var(--text); font-weight: 600; }
+.ev-spot-note { margin: 0; color: var(--muted); font-size: 0.85rem; }
+
+.ev-attention { display: flex; flex-direction: column; gap: 12px; }
+.ev-attention h3 { color: var(--text); font-size: 1.15rem; font-weight: 500; }
+
+.ev-alert {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  padding: 12px 14px;
+  border: 1px solid var(--rz-line);
+  border-left: 3px solid var(--rz-h3);
+  border-radius: 16px;
+  background: var(--head);
+}
+
+.ev-alert b { display: block; color: var(--text); font-weight: 600; }
+.ev-alert span { display: block; color: var(--rz-h3); font-size: 0.78rem; }
+
+.ev-calm { display: flex; flex: 1; flex-direction: column; align-items: center; justify-content: center; gap: 12px; padding: 18px 8px; color: var(--muted); text-align: center; }
+.ev-calm p { max-width: 24ch; margin: 0; line-height: 1.5; }
+.ev-calm-icon { display: grid; place-items: center; width: 46px; height: 46px; border: 1px solid color-mix(in srgb, var(--ok) 40%, transparent); border-radius: 50%; background: color-mix(in srgb, var(--ok) 14%, transparent); color: var(--ok); }
+
+/* =========================================================
+   STATUS PILL (shared)
+========================================================= */
+:is(.admin-events-page, .add-event-page) .admin-status-pill {
+  --s: var(--rz-accent);
+  display: inline-flex;
+  align-items: center;
+  gap: 7px;
+  padding: 4px 12px;
+  border: 1px solid color-mix(in srgb, var(--s) 45%, transparent);
+  border-radius: 99px;
+  background: color-mix(in srgb, var(--s) 10%, transparent);
+  color: var(--s);
+  font-size: 0.68rem;
+  font-weight: 600;
+  letter-spacing: 0.06em;
+  text-transform: uppercase;
+  white-space: nowrap;
+  transition: transform 0.4s var(--rz-ease), background 0.3s, border-color 0.3s;
+}
+
+:is(.admin-events-page, .add-event-page) .admin-status-dot { width: 6px; height: 6px; border-radius: 50%; background: currentColor; }
+:is(.admin-events-page, .add-event-page) .admin-status-pill.ongoing { --s: var(--rz-pos); }
+:is(.admin-events-page, .add-event-page) .admin-status-pill.ongoing .admin-status-dot { animation: ev-pulse 1.6s ease-out infinite; }
+:is(.admin-events-page, .add-event-page) .admin-status-pill.upcoming { --s: var(--rz-h4); }
+:is(.admin-events-page, .add-event-page) .admin-status-pill.completed,
+:is(.admin-events-page, .add-event-page) .admin-status-pill.past,
+:is(.admin-events-page, .add-event-page) .admin-status-pill.ended { --s: var(--rz-h1); }
+:is(.admin-events-page, .add-event-page) .admin-status-pill.draft { --s: var(--rz-h3); }
+:is(.admin-events-page, .add-event-page) .admin-status-pill.cancelled { --s: var(--rz-neg); }
+
+/* tonal avatars (artist + dropdown) */
+.tone-mint { --c: var(--rz-pos); }
+.tone-amber { --c: var(--rz-h3); }
+.tone-lavender { --c: var(--rz-h4); }
+.tone-sky { --c: var(--rz-h1); }
+.tone-rose { --c: var(--rz-neg); }
+
+/* =========================================================
+   EVENT CARDS
+========================================================= */
+.ev-cards { display: grid; grid-template-columns: repeat(auto-fill, minmax(min(300px, 100%), 1fr)); gap: 18px; }
+
+.ev-card {
+  position: relative;
+  display: flex;
+  flex-direction: column;
+  min-width: 0;
+  overflow: hidden;
+  border: 1px solid var(--rz-line);
+  border-radius: 24px;
+  background: var(--glass);
+  box-shadow: inset 0 1px 0 var(--rz-edge), var(--rz-shadow);
+  cursor: pointer;
+  animation: rz-rise 0.5s var(--rz-ease) backwards;
+  animation-delay: calc(var(--event-index, 0) * 45ms);
+  transition: transform 0.5s var(--rz-ease), border-color 0.35s, box-shadow 0.5s var(--rz-ease);
+}
+
+.ev-card:focus-visible { outline: 2px solid var(--rz-accent); outline-offset: 3px; }
+
+/* accent line that draws across the top on hover */
+.ev-card::before {
+  content: "";
+  position: absolute;
+  top: 0;
+  left: 0;
+  right: 0;
+  z-index: 4;
+  height: 3px;
+  background: var(--grad);
+  transform: scaleX(0);
+  transform-origin: left;
+  transition: transform 0.6s var(--rz-ease);
+}
+
+/* poster */
+.ev-card-poster {
+  position: relative;
+  isolation: isolate;
+  display: flex;
+  align-items: flex-start;
+  justify-content: space-between;
+  gap: 10px;
+  height: 178px;
+  padding: 14px;
+  overflow: hidden;
+}
+
+.ev-card-poster.g0, .ev-card-poster.g4 { background: linear-gradient(140deg, #1b1147, #5236ED 75%, #8b76f5); }
+.ev-card-poster.g1 { background: linear-gradient(140deg, #321d3f, #8b4a86 75%, #d28bc9); }
+.ev-card-poster.g2 { background: linear-gradient(140deg, #3a2218, #a8622c 75%, #f0a35e); }
+.ev-card-poster.g3 { background: linear-gradient(140deg, #181f4d, #5f58c4 75%, #9d97ff); }
+
+/* soft light + subtle dots, so posters without an image still look rich */
+.ev-card-poster::before {
+  content: "";
+  position: absolute;
+  inset: 0;
+  z-index: -1;
+  background:
+    radial-gradient(circle at 85% 12%, rgba(255, 255, 255, 0.28), transparent 45%),
+    radial-gradient(rgba(255, 255, 255, 0.14) 1px, transparent 1px) 0 0 / 14px 14px;
+  opacity: 0.8;
+}
+
+/* dark fade at the bottom keeps overlay text readable */
+.ev-card-poster::after {
+  content: "";
+  position: absolute;
+  inset: 0;
+  z-index: 0;
+  background: linear-gradient(to top, rgba(6, 8, 18, 0.55), transparent 58%);
+  pointer-events: none;
+}
+
+.ev-card-poster img {
+  position: absolute;
+  inset: 0;
+  z-index: -1;
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+  transition: transform 0.9s var(--rz-ease);
+}
+
+.ev-card-date {
+  position: relative;
+  z-index: 2;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  min-width: 52px;
+  padding: 7px 12px;
+  border: 1px solid rgba(255, 255, 255, 0.32);
+  border-radius: 16px;
+  background: rgba(255, 255, 255, 0.18);
+  -webkit-backdrop-filter: blur(12px);
+  backdrop-filter: blur(12px);
+  color: #fff;
+  box-shadow: 0 10px 20px -12px rgba(0, 0, 0, 0.6);
+}
+
+.ev-card-date small { font-size: 0.64rem; font-weight: 600; letter-spacing: 0.1em; text-transform: uppercase; opacity: 0.9; }
+.ev-card-date b { font-family: var(--rz-f-d); font-size: 1.4rem; font-weight: 500; line-height: 1.05; }
+
+:is(.admin-events-page, .add-event-page) .ev-card-poster .admin-status-pill {
+  position: relative;
+  z-index: 2;
+  margin-left: auto;
+  background: color-mix(in srgb, var(--rz-card) 86%, transparent);
+  -webkit-backdrop-filter: blur(8px);
+  backdrop-filter: blur(8px);
+}
+
+/* body */
+.ev-card-body { display: flex; flex: 1; flex-direction: column; gap: 10px; padding: 16px 18px 18px; }
+.ev-card-head { display: flex; align-items: flex-start; justify-content: space-between; gap: 10px; }
+.ev-card-title { display: flex; flex-direction: column; gap: 2px; min-width: 0; }
+
+.ev-card-title strong {
+  overflow: hidden;
+  color: var(--text);
+  font-family: var(--rz-f-d);
+  font-size: 1.2rem;
+  font-weight: 500;
+  line-height: 1.2;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  transition: color 0.3s;
+}
+
+.ev-card-title small { overflow: hidden; color: var(--muted); font-size: 0.78rem; text-overflow: ellipsis; white-space: nowrap; }
+
+.ev-card-meta { display: flex; align-items: center; gap: 10px; margin: 0; color: var(--text); font-size: 0.82rem; }
+.ev-card-meta span { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+
+/* icons sit in a small tinted tile */
+.ev-card-meta svg {
+  box-sizing: content-box;
+  flex: none;
+  width: 14px;
+  height: 14px;
+  padding: 6px;
+  border-radius: 10px;
+  background: var(--soft);
+  color: var(--rz-accent);
+}
+
+.ev-card-tickets {
+  display: flex;
+  flex-direction: column;
+  gap: 9px;
+  margin-top: auto;
+  padding: 12px 14px;
+  border: 1px solid var(--rz-line);
+  border-radius: 16px;
+  background: var(--head);
+}
+
+.ev-card-tickets > div:first-child { display: flex; align-items: baseline; justify-content: space-between; flex-wrap: wrap; gap: 6px; }
+.ev-card-tickets .ev-sold { font-size: 0.82rem; }
+.ev-card-tickets .ev-sold b { font-family: var(--rz-f-d); font-size: 1.15rem; font-weight: 600; }
+.ev-card-tickets .ev-price { padding: 2px 10px; border-radius: 99px; background: var(--soft); color: var(--text); font-size: 0.72rem; font-weight: 600; }
+.ev-card-tickets .ev-progress { height: 7px; }
+
+.ev-cards-empty { padding: 56px 20px; color: var(--muted); text-align: center; }
+.ev-cards-foot { margin: 12px 6px 0; color: var(--muted); font-size: 0.78rem; }
+
+/* =========================================================
+   LIST VIEW (table)
+========================================================= */
+.ev-table-card {
+  container: evlist / inline-size;
+  width: 100%;
+  min-width: 0;
+  overflow: hidden;
+  border: 1px solid var(--rz-line);
+  border-radius: var(--r-card);
+  background: var(--glass);
+  box-shadow: inset 0 1px 0 var(--rz-edge), var(--rz-shadow);
+  transition: box-shadow 0.5s var(--rz-ease), border-color 0.4s;
+}
+
+.ev-table-wrap { max-width: 100%; overflow-x: auto; scrollbar-width: thin; }
+.ev-table { width: 100%; min-width: 860px; border-collapse: separate; border-spacing: 0; table-layout: fixed; text-align: left; color: var(--text); }
+
+.ev-col-event { width: 30%; }
+.ev-col-when { width: 22%; }
+.ev-col-artist { width: 15%; }
+.ev-col-tickets { width: 17%; }
+.ev-col-status { width: 12%; }
+.ev-col-menu { width: 60px; }
+
+.ev-table thead th {
+  position: relative; /* keeps the hidden "Actions" label inside the table */
+  padding: 13px 16px;
+  border-bottom: 1px solid var(--rz-line);
+  background: var(--head);
+  color: var(--muted);
+  font-size: 0.68rem;
+  font-weight: 500;
+  letter-spacing: 0.1em;
+  text-transform: uppercase;
+  white-space: nowrap;
+}
+
+.ev-table tbody td {
+  min-width: 0;
+  padding: 14px 16px;
+  border-bottom: 1px solid var(--rz-line);
+  background: transparent;
+  color: var(--text);
+  font-size: 0.84rem;
+  vertical-align: middle;
+  transition: background 0.3s, box-shadow 0.4s var(--rz-ease);
+}
+
+.ev-table tbody tr { animation: rz-rise 0.5s var(--rz-ease) backwards; animation-delay: calc(var(--event-index, 0) * 30ms); }
+.ev-table tbody tr:hover td { background: var(--rz-hl); }
+.ev-table tbody tr:last-child td { border-bottom: 0; }
+.ev-table tbody tr.is-clickable { cursor: pointer; }
+.ev-table tbody tr.is-clickable:focus-visible { outline: 2px solid var(--rz-accent); outline-offset: -2px; }
+.ev-table tbody tr.is-clickable:hover .ev-event-text strong { color: var(--rz-accent); }
+
+.ev-table-foot { padding: 14px 18px; border-top: 1px solid var(--rz-line); color: var(--muted); font-size: 0.78rem; }
+.ev-table .ev-empty { padding: 56px 20px; color: var(--muted); text-align: center; }
+
+.ev-event { display: flex; align-items: center; gap: 14px; min-width: 0; }
+
+.ev-tile {
+  display: grid;
+  flex-shrink: 0;
+  place-items: center;
+  width: 50px;
+  height: 58px;
+  overflow: hidden;
+  border-radius: 14px;
+  color: #fff;
+  font-family: var(--rz-f-d);
+  font-size: 1.4rem;
+  font-weight: 500;
+  box-shadow: 0 8px 16px -10px rgba(0, 0, 0, 0.55);
+  transition: transform 0.5s var(--rz-ease), box-shadow 0.4s var(--rz-ease);
+}
+
+.ev-tile img { width: 100%; height: 100%; object-fit: cover; }
+.ev-tile.g0 { background: linear-gradient(150deg, #1b1147, #5236ED); }
+.ev-tile.g1 { background: linear-gradient(150deg, #321d3f, #8b4a86); }
+.ev-tile.g2 { background: linear-gradient(150deg, #3a2218, #a8622c); }
+.ev-tile.g3 { background: linear-gradient(150deg, #181f4d, #5f58c4); }
+.ev-tile.g4 { background: var(--grad); color: var(--on-accent); }
+
+.ev-event-text, .ev-when-text, .ev-artist-text { display: flex; flex-direction: column; gap: 3px; min-width: 0; }
+
+.ev-event-text strong {
+  overflow: hidden;
+  color: var(--text);
+  font-family: var(--rz-f-d);
+  font-size: 1rem;
+  font-weight: 500;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  transition: color 0.3s, transform 0.4s var(--rz-ease);
+}
+
+.ev-event-text small, .ev-when-text small, .ev-artist-text small { overflow: hidden; color: var(--muted); font-size: 0.72rem; text-overflow: ellipsis; white-space: nowrap; }
+
+.ev-when { display: flex; align-items: center; gap: 12px; min-width: 0; }
+
+.ev-date-badge {
+  display: flex;
+  flex-shrink: 0;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  width: 46px;
+  height: 50px;
+  border: 1px solid var(--rz-line);
+  border-radius: 14px;
+  background: var(--head);
+  transition: transform 0.45s var(--rz-ease), border-color 0.3s, background 0.3s;
+}
+
+.ev-date-badge small { color: var(--rz-accent); font-size: 0.66rem; font-weight: 600; letter-spacing: 0.08em; text-transform: uppercase; }
+.ev-date-badge b { color: var(--text); font-family: var(--rz-f-d); font-size: 1.1rem; font-weight: 500; line-height: 1.1; }
+
+.ev-when-text strong { overflow: hidden; color: var(--text); font-size: 0.84rem; font-weight: 500; text-overflow: ellipsis; white-space: nowrap; }
+.ev-when-fallback { color: var(--muted); }
+
+.ev-artist { display: flex; align-items: center; gap: 10px; min-width: 0; }
+
+.ev-artist-avatar,
+.ux-avatar {
+  display: grid;
+  flex-shrink: 0;
+  place-items: center;
+  border: 1px solid color-mix(in srgb, var(--c, var(--rz-accent)) 38%, transparent);
+  border-radius: 50%;
+  background: color-mix(in srgb, var(--c, var(--rz-accent)) 20%, var(--rz-card));
+  color: var(--c, var(--rz-accent));
+  font-family: var(--rz-f-d);
+  font-weight: 600;
+  transition: transform 0.45s var(--rz-ease), box-shadow 0.4s var(--rz-ease);
+}
+
+.ev-artist-avatar { width: 34px; height: 34px; font-size: 0.72rem; }
+.ux-avatar { width: 28px; height: 28px; font-size: 0.64rem; }
+
+.ev-artist-text strong { display: flex; align-items: baseline; gap: 6px; overflow: hidden; color: var(--text); font-size: 0.88rem; font-weight: 500; white-space: nowrap; }
+.ev-artist-text strong em { color: var(--muted); font-size: 0.7rem; font-style: normal; }
+
+.ev-tickets { display: flex; flex-direction: column; gap: 6px; min-width: 0; }
+.ev-sold { color: var(--muted); font-size: 0.8rem; white-space: nowrap; }
+.ev-sold b { color: var(--text); font-weight: 600; }
+
+.ev-progress { position: relative; height: 6px; min-width: 110px; overflow: hidden; border-radius: 99px; background: var(--rz-track); }
+
+.ev-progress i {
+  display: block;
+  height: 100%;
+  border-radius: inherit;
+  background: linear-gradient(90deg, var(--rz-pa2), var(--rz-pa1));
+  transform-origin: left;
+  animation: rz-fill 1.2s var(--rz-ease) 0.3s backwards;
+}
+
+.ev-progress::after {
+  content: "";
+  position: absolute;
+  top: 0;
+  bottom: 0;
+  left: 0;
+  width: 40%;
+  background: linear-gradient(90deg, transparent, rgba(255, 255, 255, 0.55), transparent);
+  transform: translateX(-120%);
+  pointer-events: none;
+}
+
+.ev-price { overflow: hidden; color: var(--muted); font-size: 0.72rem; text-overflow: ellipsis; white-space: nowrap; }
+
+/* row menu */
+.ev-cell-menu { padding-right: 14px !important; padding-left: 0 !important; text-align: right; }
+.ev-menu { display: inline-block; }
+
+:is(.admin-events-page, .add-event-page) .ev-kebab {
+  display: grid;
+  place-items: center;
+  width: 36px;
+  height: 36px;
+  padding: 0;
+  border: 1px solid transparent;
+  border-radius: 50%;
+  background: transparent;
+  color: var(--muted);
+  cursor: pointer;
+  transition: border-color 0.3s, transform 0.4s var(--rz-ease), color 0.3s, background 0.3s;
+}
+
+:is(.admin-events-page, .add-event-page) .ev-kebab:hover,
+:is(.admin-events-page, .add-event-page) .ev-kebab.is-open { border-color: var(--hover-line); background: var(--rz-hl); color: var(--text); }
+
+.ev-card-head .ev-kebab { border-color: var(--rz-line); background: var(--rz-side); }
+
+.ev-menu-pop { padding: 6px; }
+
+:is(.admin-events-page, .add-event-page) .ev-menu-item {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  width: 100%;
+  padding: 9px 12px;
+  border: 0;
+  border-radius: 12px;
+  background: transparent;
+  color: var(--text);
+  font-size: 0.85rem;
+  text-align: left;
+  cursor: pointer;
+  transition: background 0.25s, transform 0.35s var(--rz-ease);
+}
+
+:is(.admin-events-page, .add-event-page) .ev-menu-item:hover { background: var(--rz-hl); }
+:is(.admin-events-page, .add-event-page) .ev-menu-item.is-danger { color: var(--danger); }
+:is(.admin-events-page, .add-event-page) .ev-menu-item.is-danger:hover { background: color-mix(in srgb, var(--danger) 14%, transparent); }
+
+/* =========================================================
+   CALENDAR VIEW
+========================================================= */
+.ev-month { padding: clamp(14px, 2vw, 26px); }
+
+.ev-month-head { display: flex; align-items: center; justify-content: space-between; flex-wrap: wrap; gap: 12px; margin-bottom: 14px; }
+.ev-month-title { display: flex; flex-direction: column; gap: 2px; }
+.ev-month-title h3 { color: var(--text); font-size: clamp(1.5rem, 2.8vw, 2rem); font-weight: 500; line-height: 1.1; letter-spacing: -0.01em; }
+.ev-month-title span { color: var(--muted); font-size: 0.82rem; }
+
+.ev-month-nav { display: flex; align-items: center; gap: 8px; }
+.ev-month-nav .ux-cal-arrow { width: 38px; height: 38px; background: var(--rz-side); }
+
+:is(.admin-events-page, .add-event-page) .ev-today-btn {
+  height: 38px;
+  min-height: 0;
+  padding: 0 20px;
+  border: 1px solid var(--rz-pill-line);
+  border-radius: 99px;
+  background: transparent;
+  color: var(--text);
+  font-size: 0.82rem;
+  font-weight: 500;
+  cursor: pointer;
+  transition: border-color 0.3s, color 0.3s, background 0.3s;
+}
+
+:is(.admin-events-page, .add-event-page) .ev-today-btn:hover { border-color: var(--rz-accent); background: var(--rz-hl); color: var(--rz-accent); }
+
+/* colour groups (legend, calendar pills, agenda) */
+.k-ongoing { --s: var(--rz-pos); }
+.k-upcoming { --s: var(--rz-h4); }
+.k-draft { --s: var(--rz-h3); }
+.k-past { --s: var(--rz-muted); }
+.k-cancelled { --s: var(--rz-neg); }
+
+.ev-legend { display: flex; flex-wrap: wrap; gap: 8px; margin-bottom: 16px; }
+
+.ev-legend span {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  padding: 5px 12px;
+  border: 1px solid var(--rz-line);
+  border-radius: 99px;
+  background: var(--head);
+  color: var(--text);
+  font-size: 0.76rem;
+}
+
+.ev-dot { display: inline-block; flex: none; width: 8px; height: 8px; border-radius: 50%; background: var(--s); box-shadow: 0 0 0 3px color-mix(in srgb, var(--s) 22%, transparent); }
+
+.ev-month-body { display: grid; grid-template-columns: minmax(0, 1fr) 320px; align-items: start; gap: 20px; }
+
+/* the grid is one rounded box with thin lines between the days */
+.ev-month-scroll {
+  min-width: 0;
+  overflow-x: auto;
+  border: 1px solid var(--rz-line);
+  border-radius: 20px;
+  background: var(--rz-card);
+  scrollbar-width: thin;
+}
+
+.ev-month-grid { display: grid; grid-template-columns: repeat(7, minmax(0, 1fr)); min-width: 680px; }
+
+.ev-month-weekday {
+  padding: 12px 0;
+  border-bottom: 1px solid var(--rz-line);
+  background: var(--head);
+  color: var(--muted);
+  font-size: 0.7rem;
+  font-weight: 600;
+  letter-spacing: 0.12em;
+  text-align: center;
+  text-transform: uppercase;
+}
+
+.ev-day {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  min-width: 0;
+  min-height: 128px;
+  padding: 8px 7px 8px;
+  border-right: 1px solid var(--rz-line);
+  border-bottom: 1px solid var(--rz-line);
+  background: transparent;
+  transition: background 0.3s;
+}
+
+.ev-day:nth-child(7n),
+.ev-month-weekday:nth-child(7n) { border-right: 0; }
+.ev-day:nth-last-child(-n + 7) { border-bottom: 0; }
+.ev-day.is-weekend { background: color-mix(in srgb, var(--rz-pa1) 7%, transparent); }
+.ev-day.is-outside { background: color-mix(in srgb, var(--rz-track) 60%, transparent); }
+.ev-day.is-outside > * { opacity: 0.4; }
+.ev-day:not(.is-outside):hover { background: var(--rz-hl); }
+
+.ev-day-num {
+  display: grid;
+  place-items: center;
+  width: 28px;
+  height: 28px;
+  border-radius: 50%;
+  color: var(--text);
+  font-size: 0.82rem;
+  font-weight: 500;
+}
+
+.ev-day.is-outside .ev-day-num { color: var(--muted); }
+
+.ev-day.is-today { box-shadow: inset 0 0 0 2px var(--rz-accent); background: color-mix(in srgb, var(--rz-accent) 7%, transparent); }
+.ev-day.is-today .ev-day-num { background: var(--grad); color: var(--on-accent); font-weight: 700; box-shadow: 0 6px 14px -6px var(--rz-pa2); }
+
+.ev-day-events { display: flex; flex-direction: column; gap: 4px; min-width: 0; }
+
+:is(.admin-events-page, .add-event-page) .ev-evt {
+  display: flex;
+  align-items: center;
+  width: 100%;
+  min-width: 0;
+  min-height: 0;
+  margin: 0;
+  padding: 5px 8px;
+  border: 0;
+  border-left: 3px solid var(--s);
+  border-radius: 7px 10px 10px 7px;
+  background: color-mix(in srgb, var(--s) 16%, transparent);
+  box-shadow: none;
+  color: var(--text);
+  font-size: 0.72rem;
+  font-weight: 600;
+  line-height: 1.3;
+  text-align: left;
+  cursor: pointer;
+  transition: background 0.25s, transform 0.3s var(--rz-ease), box-shadow 0.3s;
+}
+
+:is(.admin-events-page, .add-event-page) .ev-evt:hover { background: color-mix(in srgb, var(--s) 30%, transparent); transform: translateX(2px); box-shadow: 0 6px 12px -8px var(--s); }
+:is(.admin-events-page, .add-event-page) .ev-evt span { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+:is(.admin-events-page, .add-event-page) .ev-evt.k-past { opacity: 0.78; }
+:is(.admin-events-page, .add-event-page) .ev-evt.k-cancelled { opacity: 0.78; text-decoration: line-through; }
+:is(.admin-events-page, .add-event-page) .ev-evt.is-extra { display: none; }
+
+:is(.admin-events-page, .add-event-page) .ev-more {
+  min-height: 0;
+  margin: 0;
+  padding: 2px 6px;
+  border: 0;
+  background: none;
+  box-shadow: none;
+  color: var(--rz-accent);
+  font-size: 0.7rem;
+  font-weight: 600;
+  text-align: left;
+  cursor: pointer;
+}
+
+:is(.admin-events-page, .add-event-page) .ev-more:hover { text-decoration: underline; text-underline-offset: 3px; }
+
+:is(.admin-events-page, .add-event-page) .ev-day button:focus-visible,
+:is(.admin-events-page, .add-event-page) .ev-agenda-item:focus-visible,
+:is(.admin-events-page, .add-event-page) .ev-today-btn:focus-visible { outline: 2px solid var(--rz-accent); outline-offset: 2px; }
+
+/* agenda */
+.ev-agenda {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+  max-height: 700px;
+  padding: 16px;
+  overflow-y: auto;
+  border: 1px solid var(--rz-line);
+  border-radius: 20px;
+  background: var(--head);
+  scrollbar-width: thin;
+}
+
+.ev-agenda h4 { display: flex; align-items: baseline; justify-content: space-between; gap: 8px; margin-bottom: 2px; color: var(--text); font-size: 1.05rem; font-weight: 500; }
+.ev-agenda h4 small { color: var(--muted); font-family: var(--rz-f-b); font-size: 0.74rem; }
+
+:is(.admin-events-page, .add-event-page) .ev-agenda-item {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  width: 100%;
+  min-height: 0;
+  margin: 0;
+  padding: 10px 12px 10px 10px;
+  border: 1px solid var(--rz-line);
+  border-left: 3px solid var(--s);
+  border-radius: 16px;
+  background: var(--rz-card);
+  box-shadow: none;
+  color: var(--text);
+  text-align: left;
+  cursor: pointer;
+  transition: border-color 0.3s, transform 0.35s var(--rz-ease), box-shadow 0.35s var(--rz-ease);
+}
+
+:is(.admin-events-page, .add-event-page) .ev-agenda-item:hover { border-color: var(--s); transform: translateY(-2px); box-shadow: 0 12px 22px -16px var(--s); }
+
+.ev-agenda-date {
+  display: flex;
+  flex: none;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  width: 46px;
+  height: 50px;
+  border-radius: 13px;
+  background: color-mix(in srgb, var(--s) 15%, transparent);
+  color: var(--s);
+}
+
+.ev-agenda-date small { font-size: 0.64rem; font-weight: 600; letter-spacing: 0.08em; text-transform: uppercase; }
+.ev-agenda-date b { color: var(--text); font-family: var(--rz-f-d); font-size: 1.1rem; font-weight: 500; line-height: 1.1; }
+
+.ev-agenda-text { display: flex; flex: 1; flex-direction: column; gap: 2px; min-width: 0; }
+.ev-agenda-text strong { overflow: hidden; color: var(--text); font-size: 0.88rem; font-weight: 500; text-overflow: ellipsis; white-space: nowrap; }
+.ev-agenda-text small { overflow: hidden; color: var(--muted); font-size: 0.72rem; text-overflow: ellipsis; white-space: nowrap; }
+.ev-agenda-empty { margin: 0; padding: 28px 4px; color: var(--muted); text-align: center; }
+
+.ev-month-undated { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; margin-top: 16px; padding-top: 14px; border-top: 1px solid var(--rz-line); color: var(--muted); font-size: 0.78rem; }
+:is(.admin-events-page, .add-event-page) .ev-month-undated button { min-height: 0; padding: 4px 12px; border: 1px solid var(--rz-line); border-radius: 99px; background: var(--rz-side); color: var(--text); font-size: 0.76rem; cursor: pointer; }
+
+/* undo message */
+.ev-toast {
+  position: fixed;
+  bottom: 24px;
+  left: 50%;
+  z-index: 1001;
+  display: flex;
+  align-items: center;
+  gap: 14px;
+  width: max-content;
+  max-width: 92%;
+  padding: 8px 8px 8px 18px;
+  border: 1px solid var(--rz-line);
+  border-radius: 99px;
+  background: var(--rz-card);
+  color: var(--text);
+  box-shadow: var(--rz-pop);
+  transform: translateX(-50%);
+}
+
+:is(.admin-events-page, .add-event-page) .ev-toast button { min-height: 36px; padding: 0 16px; border: 0; border-radius: 99px; background: var(--grad); color: var(--on-accent); font-weight: 600; cursor: pointer; }
+
+/* =========================================================
+   CUSTOM SELECT (.ux-select)
+========================================================= */
+.ux-select { position: relative; width: 100%; min-width: 0; }
+
+.ux-select .ux-trigger {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  width: 100%;
+  height: 48px;
+  padding: 0 12px 0 8px;
+  border: 1px solid var(--rz-line);
+  border-radius: 99px;
+  background: var(--rz-field);
+  color: var(--text);
+  font-size: 0.9rem;
+  text-align: left;
+  cursor: pointer;
+  transition: border-color 0.35s, box-shadow 0.5s var(--rz-ease), transform 0.3s var(--rz-ease);
+}
+
+.ux-select .ux-trigger.no-icon { padding-left: 16px; }
+.ux-select .ux-trigger:hover:not(:disabled) { border-color: var(--hover-line); }
+.ux-select .ux-trigger.is-open,
+.ux-select .ux-trigger:focus-visible { border-color: var(--rz-accent); box-shadow: 0 0 0 4px var(--ring); outline: none; }
+.ux-select .ux-trigger.has-error { border-color: var(--danger); }
+.ux-select .ux-trigger:disabled { opacity: 0.5; cursor: not-allowed; }
+
+.ux-icon { display: grid; flex: none; place-items: center; width: 32px; height: 32px; border-radius: 50%; background: var(--grad); color: var(--on-accent); transition: transform 0.45s var(--rz-ease); }
+.ux-value { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.ux-value.is-placeholder { color: var(--muted); }
+.ux-chevron { flex: none; color: var(--muted); transition: transform 0.6s var(--rz-ease), color 0.3s; }
+.ux-trigger.is-open .ux-chevron { transform: rotate(180deg); color: var(--rz-accent); }
+
+.ux-select.is-compact .ux-trigger { height: 44px; font-size: 0.85rem; }
+.ux-select.is-compact .ux-icon { width: 30px; height: 30px; }
+.ux-select.is-mini { min-width: 120px; }
+.ux-select.is-mini .ux-trigger { height: 32px; gap: 7px; padding: 0 10px; font-size: 0.72rem; }
+.ux-select.is-mini .ux-icon { width: auto; height: auto; background: none; color: var(--muted); }
+
+/* ---------- popover (menu + calendar), portalled + fixed ---------- */
+.ux-pop {
+  position: fixed;
+  z-index: 10000;
+  margin: 0;
+  overflow-x: hidden;
+  overflow-y: auto;
+  overscroll-behavior: contain;
+  border: 1px solid var(--rz-line);
+  border-radius: 18px;
+  background: var(--rz-card);
+  color: var(--text);
+  font-family: var(--rz-f-b);
+  box-shadow: var(--rz-pop);
+  animation: uxPop 0.2s ease both;
+  scrollbar-width: thin;
+}
+
+.ux-menu { padding: 6px; list-style: none; }
+
+.ux-option {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  padding: 8px 10px;
+  border-radius: 14px;
+  background: transparent;
+  color: var(--text);
+  cursor: pointer;
+  transition: background 0.25s, transform 0.35s var(--rz-ease);
+}
+
+.ux-option.is-active { background: var(--rz-hl); }
+.ux-option.is-selected { background: linear-gradient(90deg, color-mix(in srgb, var(--rz-pa1) 38%, transparent), transparent); }
+.ux-option.is-selected.is-active { background: linear-gradient(90deg, color-mix(in srgb, var(--rz-pa1) 48%, transparent), var(--rz-hl)); }
+
+.ux-option-text { display: flex; flex: 1; flex-direction: column; min-width: 0; line-height: 1.25; }
+.ux-option-text strong { color: var(--text); font-size: 0.88rem; font-weight: 500; }
+.ux-option-text small { color: var(--muted); font-size: 0.72rem; }
+.ux-check { flex: none; color: var(--rz-accent); }
+
+/* ---------- date range calendar (popup) ---------- */
+.ux-cal { padding: 10px 12px; border-radius: 18px; box-shadow: inset 0 1px 0 var(--rz-edge), var(--rz-pop); user-select: none; }
+
+.ux-cal-presets { display: flex; flex-wrap: wrap; gap: 6px; margin-bottom: 10px; padding-bottom: 10px; border-bottom: 1px solid var(--rz-line); }
+
+.ux-cal-preset {
+  padding: 5px 11px;
+  border: 1px solid var(--rz-pill-line);
+  border-radius: 99px;
+  background: transparent;
+  color: var(--text);
+  font-size: 0.75rem;
+  cursor: pointer;
+  transition: background 0.4s, color 0.3s, border-color 0.3s, transform 0.3s var(--rz-ease);
+}
+
+.ux-cal-preset:hover { border-color: transparent; background: var(--grad); color: var(--on-accent); }
+
+.ux-cal-nav { display: flex; align-items: center; justify-content: space-between; margin-bottom: 4px; }
+.ux-cal-nav strong { color: var(--text); font-family: var(--rz-f-d); font-size: 0.95rem; font-weight: 500; letter-spacing: 0.04em; text-transform: uppercase; }
+
+.ux-cal-arrow {
+  display: grid;
+  place-items: center;
+  width: 30px;
+  height: 30px;
+  padding: 0;
+  border: 1px solid var(--rz-pill-line);
+  border-radius: 50%;
+  background: transparent;
+  color: var(--text);
+  cursor: pointer;
+  transition: color 0.3s, border-color 0.3s, transform 0.3s var(--rz-ease);
+}
+
+.ux-cal-arrow:hover { border-color: var(--rz-accent); color: var(--rz-accent); }
+.ux-cal-arrow:active { transform: scale(0.94); }
+
+.ux-cal-weekdays, .ux-cal-grid { display: grid; grid-template-columns: repeat(7, 1fr); }
+.ux-cal-weekdays { margin-bottom: 3px; }
+.ux-cal-weekdays span { padding: 4px 0; color: var(--muted); font-size: 0.7rem; font-weight: 600; text-align: center; }
+.ux-cal-grid { row-gap: 2px; }
+
+.ux-cal-cell { display: grid; place-items: center; height: 30px; }
+.ux-cal-cell.in-range { background: var(--cal-band); }
+.ux-cal-cell.in-range:nth-child(7n + 1) { border-radius: 99px 0 0 99px; }
+.ux-cal-cell.in-range:nth-child(7n) { border-radius: 0 99px 99px 0; }
+.ux-cal-cell.range-start { background: linear-gradient(to right, transparent 50%, var(--cal-band) 50%); }
+.ux-cal-cell.range-end { background: linear-gradient(to left, transparent 50%, var(--cal-band) 50%); }
+
+.ux-cal-day {
+  position: relative;
+  display: grid;
+  place-items: center;
+  width: 28px;
+  height: 28px;
+  padding: 0;
+  border: 0;
+  border-radius: 50%;
+  background: transparent;
+  color: var(--text);
+  font-size: 0.8rem;
+  cursor: pointer;
+  transition: background 0.2s, color 0.2s, transform 0.3s var(--rz-ease);
+}
+
+.ux-cal-day:hover { background: var(--rz-hl); }
+.ux-cal-cell.in-range .ux-cal-day { font-weight: 600; }
+.ux-cal-cell.in-range .ux-cal-day:hover { background: var(--cal-band-hover); }
+.ux-cal-day.is-outside { color: var(--muted); opacity: 0.55; }
+.ux-cal-day.is-today { text-decoration: underline; text-decoration-color: var(--rz-accent); text-decoration-thickness: 2px; text-underline-offset: 5px; font-weight: 600; }
+
+.ux-cal-day.is-start,
+.ux-cal-day.is-end,
+.ux-cal-day.is-start:hover,
+.ux-cal-day.is-end:hover { background: var(--grad); color: var(--on-accent); font-weight: 600; box-shadow: 0 4px 14px -4px var(--rz-pa1); }
+
+.ux-cal-day:focus-visible,
+.ux-cal-arrow:focus-visible,
+.ux-cal-preset:focus-visible,
+.ux-cal-clear:focus-visible { outline: 2px solid var(--rz-accent); outline-offset: 2px; }
+
+.ux-cal-footer {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  margin-top: 8px;
+  padding-top: 8px;
+  border-top: 1px solid var(--rz-line);
+  color: var(--muted);
+  font-size: 0.68rem;
+  font-weight: 600;
+  letter-spacing: 0.08em;
+  text-transform: uppercase;
+}
+
+.ux-cal-footer span { flex: 1; min-width: 0; }
+.ux-cal-clear { padding: 5px 12px; border: 0; border-radius: 99px; background: none; color: var(--muted); font-size: 0.72rem; font-weight: 600; text-decoration: underline; text-underline-offset: 3px; cursor: pointer; }
+.ux-cal-clear:hover { color: var(--rz-accent); }
+
+/* schedule row (date range + start/end time) used by the Add Event form */
+.ux-range-row { display: grid; grid-template-columns: minmax(0, 1.8fr) minmax(0, 1fr) minmax(0, 1fr); gap: 14px; }
+.ux-range-cell { min-width: 0; }
+.ux-mini-label { display: block; margin: 0 0 6px 4px; color: var(--muted); font-size: 0.7rem; letter-spacing: 0.08em; text-transform: uppercase; }
+
+@container aecard (max-width: 520px) {
+  .ux-range-row { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+  .ux-range-dates { grid-column: 1 / -1; }
+}
+
+@container aecard (max-width: 340px) {
+  .ux-range-row { grid-template-columns: minmax(0, 1fr); }
+}
+
+@supports not (container-type: inline-size) {
+  @media (max-width: 920px) {
+    .ux-range-row { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+    .ux-range-dates { grid-column: 1 / -1; }
+  }
+}
+
+/* =========================================================
+   HOVER ANIMATIONS (mouse / trackpad only)
+========================================================= */
+@media (hover: hover) {
+  .ev-panel:hover,
+  .ev-table-card:hover {
+    border-color: color-mix(in srgb, var(--rz-accent) 38%, var(--rz-line));
+    box-shadow: inset 0 1px 0 var(--rz-edge), 0 0 0 1px color-mix(in srgb, var(--rz-accent) 10%, transparent), var(--rz-shadow-hover);
+  }
+
+  /* cards */
+  .ev-card:hover {
+    transform: translateY(-6px);
+    border-color: color-mix(in srgb, var(--rz-accent) 55%, var(--rz-line));
+    box-shadow: inset 0 1px 0 var(--rz-edge), 0 0 0 1px color-mix(in srgb, var(--rz-accent) 18%, transparent), 0 30px 46px -24px color-mix(in srgb, var(--rz-pa2) 55%, transparent);
+  }
+
+  .ev-card:hover::before { transform: scaleX(1); }
+  .ev-card:hover .ev-card-poster img { transform: scale(1.08); }
+  .ev-card:hover .ev-card-title strong { color: var(--rz-accent); }
+  .ev-card:hover .ev-progress::after { animation: rz-bar-sheen 1s var(--rz-ease); }
+  .ev-card:hover .ev-card-date { transform: translateY(-2px); }
+  .ev-card-date { transition: transform 0.45s var(--rz-ease); }
+
+  /* buttons + tabs */
+  :is(.admin-events-page, .add-event-page) .admin-primary-button:hover { transform: translateY(-3px); box-shadow: 0 18px 28px -14px var(--rz-pa2); }
+  :is(.admin-events-page, .add-event-page) .admin-primary-button:active { transform: translateY(0) scale(0.98); }
+  :is(.admin-events-page, .add-event-page) .admin-secondary-button:hover { transform: translateY(-2px); box-shadow: 0 12px 20px -14px var(--rz-pa2); }
+  :is(.admin-events-page, .add-event-page) .ev-tab:hover { transform: translateY(-2px); box-shadow: 0 10px 18px -12px var(--rz-pa2); }
+  :is(.admin-events-page, .add-event-page) .ev-tab:active { transform: translateY(0) scale(0.96); }
+  :is(.admin-events-page, .add-event-page) .admin-primary-button svg { transition: transform 0.5s var(--rz-ease); }
+  :is(.admin-events-page, .add-event-page) .admin-primary-button:hover svg { transform: rotate(90deg) scale(1.1); }
+  :is(.admin-events-page, .add-event-page) .ev-spot .admin-primary-button:hover svg { transform: translateX(4px); }
+  :is(.admin-events-page, .add-event-page) .admin-search-bar:hover { transform: translateY(-1px); }
+
+  /* list rows */
+  .ev-table tbody tr:hover td:first-child { box-shadow: inset 3px 0 0 var(--rz-accent); }
+  .ev-table tbody tr:hover .ev-tile { transform: translateY(-2px) rotate(-3deg) scale(1.07); box-shadow: 0 14px 22px -10px rgba(0, 0, 0, 0.6); }
+  .ev-table tbody tr:hover .ev-event-text strong { transform: translateX(3px); }
+  .ev-table tbody tr:hover .ev-date-badge { transform: translateY(-2px); border-color: color-mix(in srgb, var(--rz-accent) 55%, transparent); background: var(--soft); }
+  .ev-table tbody tr:hover .ev-artist-avatar { transform: scale(1.14) rotate(-6deg); box-shadow: 0 10px 18px -8px var(--c, var(--rz-pa1)); }
+  .ev-table tbody tr:hover .ev-progress::after { animation: rz-bar-sheen 1s var(--rz-ease); }
+  .ev-table tbody tr:hover .admin-status-pill { transform: scale(1.06); background: color-mix(in srgb, var(--s) 18%, transparent); }
+  :is(.admin-events-page, .add-event-page) .ev-kebab:hover { transform: rotate(90deg); }
+  :is(.admin-events-page, .add-event-page) .ev-kebab.is-open { transform: rotate(90deg); }
+  :is(.admin-events-page, .add-event-page) .ev-menu-item:hover { transform: translateX(4px); }
+
+  /* dropdowns + calendar popup */
+  .ux-select .ux-trigger:hover:not(:disabled) { transform: translateY(-1px); box-shadow: 0 10px 18px -14px var(--rz-pa2); }
+  .ux-select .ux-trigger.is-open:hover { transform: none; }
+  .ux-trigger:hover:not(:disabled) .ux-icon { transform: scale(1.1) rotate(-8deg); }
+  .ux-option:hover { transform: translateX(4px); }
+  .ux-option:hover .ux-avatar { transform: scale(1.12); }
+  .ux-cal-day:hover { transform: scale(1.14); }
+  .ux-cal-day.is-start:hover, .ux-cal-day.is-end:hover { transform: scale(1.1); }
+  .ux-cal-preset:hover { transform: translateY(-2px); }
+  .ux-cal-arrow:hover { transform: scale(1.1); }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  :is(.admin-events-page, .add-event-page) *, :is(.admin-events-page, .add-event-page) *::before, :is(.admin-events-page, .add-event-page) *::after, .ux-pop {
+    animation: none !important;
+    transition-duration: 0.01ms !important;
+    transition-delay: 0s !important;
+  }
+  :is(.admin-events-page, .add-event-page) *:hover { transform: none !important; }
+}
+
+/* =========================================================
+   RESPONSIVE
+   >= 1800 extra wide · <= 1180 calendar agenda below
+   list cards by its own width · <= 1000 highlights stack · <= 760 phone
+   <= 480 small phone · <= 360 tiny phone
+========================================================= */
+@media (min-width: 1600px) {
+  :is(.admin-events-page, .add-event-page) { font-size: 15px; }
+}
+
+@media (min-width: 1800px) {
+  .ev-content { gap: 20px; }
+}
+
+@media (max-width: 1180px) {
+  .ev-month-body { grid-template-columns: minmax(0, 1fr); }
+  .ev-agenda { max-height: none; }
+}
+
+@media (max-width: 1000px) {
+  .ev-highlights { grid-template-columns: minmax(0, 1fr); }
+}
+
+@media (max-width: 920px) {
+  .ev-toolbar > .ev-search { flex-basis: 100%; }
+}
+
+@media (max-width: 760px) {
+  .ev-content { gap: 12px; margin-top: 12px; }
+
+  .ev-bar-actions { order: -1; width: 100%; }
+  .ev-bar-actions > button { flex: 1; }
+  .ev-view { width: 100%; overflow-x: auto; }
+  :is(.admin-events-page, .add-event-page) .ev-view-btn { flex: 1; }
+  .ev-tabs { width: 100%; }
+  :is(.admin-events-page, .add-event-page) .ev-tab { flex: 1; justify-content: center; padding: 9px 12px; }
+  .ev-toolbar > * { flex-basis: 100% !important; }
+
+  .ev-spot { grid-template-columns: minmax(0, 1fr); }
+
+  /* cards: slightly shorter poster */
+  .ev-card-poster { height: 150px; }
+
+  /* calendar: events become coloured dots, the agenda below names them */
+  .ev-month-scroll { border-radius: 16px; }
+  .ev-month-grid { min-width: 0; }
+  .ev-month-weekday { padding: 8px 0; font-size: 0.6rem; letter-spacing: 0.04em; }
+  .ev-day { align-items: center; gap: 4px; min-height: 58px; padding: 5px 2px; }
+  .ev-day-events { flex-direction: row; flex-wrap: wrap; justify-content: center; gap: 3px; }
+  :is(.admin-events-page, .add-event-page) .ev-evt,
+  :is(.admin-events-page, .add-event-page) .ev-evt.is-extra { display: block; width: 9px; height: 9px; padding: 0; border: 0; border-radius: 50%; background: var(--s); }
+  :is(.admin-events-page, .add-event-page) .ev-evt span { display: none; }
+  :is(.admin-events-page, .add-event-page) .ev-evt:hover { background: var(--s); transform: none; box-shadow: none; }
+  :is(.admin-events-page, .add-event-page) .ev-more { display: none; }
+
+  .add-event-header { gap: 10px; padding: 4px 4px 0; }
+  .event-breadcrumb { order: 3; width: 100%; margin-left: 0; }
+  .add-event-actions { display: grid; grid-template-columns: 1fr 1fr; width: 100%; gap: 8px; }
+  .add-event-actions button { width: 100%; }
+}
+
+/* list view: rows become cards when the list itself is narrow
+   (works with or without the sidebar) */
+@container evlist (max-width: 980px) {
+  /* list view: every row becomes a card */
+  .ev-table-wrap { overflow: visible; }
+  .ev-table, .ev-table tbody { display: block; width: 100%; min-width: 0; }
+  .ev-table colgroup, .ev-table thead { display: none; }
+  .ev-table tbody { display: grid; gap: 12px; padding: 12px; }
+
+  .ev-table tbody tr {
+    position: relative;
+    display: grid;
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    gap: 14px 16px;
+    padding: 16px 14px;
+    border: 1px solid var(--rz-line);
+    border-radius: 18px;
+    background: color-mix(in srgb, var(--rz-card) 78%, transparent);
+    transition: background 0.3s, border-color 0.3s;
+  }
+
+  .ev-table tbody tr:hover { border-color: var(--hover-line); background: var(--rz-hl); }
+
+  .ev-table tbody td { display: block; min-width: 0; padding: 0; border: 0; background: transparent !important; box-shadow: none !important; }
+  .ev-table tbody td:first-child { grid-column: 1 / -1; padding-right: 40px; }
+
+  .ev-table tbody td:nth-child(2)::before { content: "When"; }
+  .ev-table tbody td:nth-child(3)::before { content: "Artist"; }
+  .ev-table tbody td:nth-child(4)::before { content: "Tickets"; }
+  .ev-table tbody td:nth-child(5)::before { content: "Status"; }
+
+  .ev-table tbody td:nth-child(n + 2):nth-child(-n + 5)::before {
+    display: block;
+    margin-bottom: 6px;
+    color: var(--muted);
+    font-size: 0.64rem;
+    font-weight: 500;
+    letter-spacing: 0.1em;
+    text-transform: uppercase;
+  }
+
+  .ev-table tbody td.ev-cell-menu { position: absolute; top: 10px; right: 10px; padding: 0 !important; }
+  .ev-table tbody tr:has(> .ev-empty) { display: block; padding: 0; border: 0; background: none; }
+  .ev-table tbody td.ev-empty { padding: 40px 12px; text-align: center; }
+
+  .ev-tile { width: 44px; height: 52px; font-size: 1.2rem; }
+  .ev-event { gap: 12px; }
+  .ev-event-text strong { white-space: normal; overflow-wrap: anywhere; }
+  .ev-progress { min-width: 0; width: 100%; max-width: 200px; }
+}
+
+@media (max-width: 480px) {
+  .add-event-header h2 { font-size: 1.35rem; }
+  .ux-cal { padding: 8px 10px; }
+  .ev-card-body { padding: 14px 14px 16px; }
+}
+
+@media (max-width: 420px) {
+  .ev-table tbody tr { grid-template-columns: minmax(0, 1fr); }
+}
+
+@media (max-width: 360px) {
+  .rz-app { padding: 8px; border-radius: 20px; }
+}
+
+/* inputs: 16px stops iOS from zooming in on focus */
+@media (max-width: 760px), (pointer: coarse) {
+  :is(.admin-events-page, .add-event-page) .admin-search-bar input { font-size: 16px; }
+}
+
+/* touch screens: bigger tap targets */
+@media (pointer: coarse) {
+  :is(.admin-events-page, .add-event-page) .ev-tab { min-height: 44px; }
+  :is(.admin-events-page, .add-event-page) .ev-kebab { width: 44px; height: 44px; }
+  :is(.admin-events-page, .add-event-page) .ev-menu-item { padding: 12px; }
+  .ux-option { padding: 11px 12px; }
+  .ux-cal-arrow { width: 34px; height: 34px; }
+}
+
+/* =========================================================
+   DASHBOARD SHAPES: flat page, square-ish corners, bold titles
+========================================================= */
+.rz-app { padding: clamp(8px, 1.6vw, 20px); border: 0; border-radius: 0; box-shadow: none; }
+:is(.admin-events-page, .add-event-page) :is(h1, h2, h3, h4) { font-weight: 700; }
+:is(.admin-events-page, .add-event-page) :is(.admin-primary-button, .admin-secondary-button, .admin-search-bar, .ev-tab, .ev-view, .ev-view-btn, .ev-today-btn, .ux-trigger) { border-radius: 8px; }
+:is(.admin-events-page, .add-event-page) .admin-primary-button::after { display: none; }
+:is(.admin-events-page, .add-event-page) .ev-card { border-radius: 12px; }
+.ev-spot::before, .ev-spot::after { display: none; }
+.ev-spot-sales, .ev-card-tickets, .ev-alert, .ev-date-badge, .ev-tile, .ev-agenda, .ev-month-scroll, .ev-agenda-item, .ux-icon, .ev-spot-ico, .ux-pop { border-radius: 8px; }
+
+/* =========================================================
+   SAME COLOURS ON EVERY EVENT PAGE (matches Add Event)
+========================================================= */
+:is(.admin-events-page, .add-event-page) :is(.ev-panel, .ev-table-card, .ev-card) { background: #FFFFFF; border-color: #E7E7F1; border-top: 3px solid #5236ED; }
+:is(.admin-events-page, .add-event-page) :is(.admin-search-bar, .ux-trigger) { background: #FAFAFF; border-color: #DCD9F7; }
+:is(.admin-events-page, .add-event-page) :is(.admin-search-bar:focus-within, .ux-trigger.is-open) { background: #FFFFFF; border-color: #5236ED; }
+:is(.admin-events-page, .add-event-page) :is(.admin-secondary-button, .ev-tab:not(.is-active), .ev-today-btn) { background: #FFFFFF; border-color: #DCD9F7; color: #5236ED; }
+:is(.admin-events-page, .add-event-page) .ev-view { border-color: #DCD9F7; }
+:is(.admin-events-page, .add-event-page) :is(.ev-spot-sales, .ev-card-tickets, .ev-alert, .ev-agenda, .ev-date-badge) { background: #F6F5FE; border-color: #E4E1FA; }
+:is(.admin-events-page, .add-event-page) .ev-alert { border-left-color: var(--rz-h3); }
+:is(.admin-events-page, .add-event-page) :is(.ev-table thead th, .ev-month-weekday) { background: #F6F5FE; border-color: #E4E1FA; color: #5236ED; }
+
+/* one poster colour for every event (uploaded photos keep their own colours) */
+:is(.ev-card-poster, .ev-tile):is(.g0, .g1, .g2, .g3, .g4) { background: linear-gradient(140deg, #1b1147, #5236ED); }
+:is(.ev-card-poster, .ev-tile) img[src^="data:image/svg"] { mix-blend-mode: luminosity; }
+
+/* =========================================================
+   POPOVER POSITION GUARD (keep at the very end)
+   Stops global app CSS (button / dialog styles) from moving or
+   restyling the portalled menus and the calendar popup.
+========================================================= */
+#ux-portal.ux-portal { display: contents !important; }
+
+#ux-portal .ux-pop {
+  position: fixed !important;
+  right: auto !important;
+  bottom: auto !important;
+  margin: 0 !important;
+  transform: none !important;
+  translate: none !important;
+  min-width: 0 !important;
+  min-height: 0 !important;
+}
+
+#ux-portal .ux-cal { height: auto !important; text-align: left; line-height: 1.4; }
+
+#ux-portal .ux-cal button {
+  box-sizing: border-box;
+  min-width: 0;
+  min-height: 0;
+  margin: 0;
+  line-height: 1;
+  letter-spacing: normal;
+  text-transform: none;
+}
+
+#ux-portal .ux-cal-arrow { width: 30px; height: 30px; padding: 0; }
+#ux-portal .ux-cal-day { width: 28px; height: 28px; padding: 0; }
+#ux-portal .ux-cal-arrow svg { display: block; flex: none; width: 16px; height: 16px; }
