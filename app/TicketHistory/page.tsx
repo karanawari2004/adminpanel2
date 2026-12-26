@@ -35,13 +35,12 @@ const TABS: {
   key: Tab;
   label: string;
   source: DataKey;
-  defaultStatus: string;
   columns: Column[];
 }[] = [
-  { key: "history", label: "Ticket History", source: "tickets", defaultStatus: "Paid", columns: TICKET_COLUMNS },
-  { key: "tables", label: "Tables", source: "tables", defaultStatus: "Paid", columns: TABLE_COLUMNS },
+  { key: "history", label: "Ticket History", source: "tickets", columns: TICKET_COLUMNS },
+  { key: "tables", label: "Tables", source: "tables", columns: TABLE_COLUMNS },
   /* Recovery shows only the expired tickets */
-  { key: "recovery", label: "Recovery", source: "tickets", defaultStatus: "Expired", columns: TICKET_COLUMNS },
+  { key: "recovery", label: "Recovery", source: "tickets", columns: TICKET_COLUMNS },
 ];
 
 /* ---------- static data (replace with your API later) ---------- */
@@ -101,7 +100,8 @@ export default function TicketHistoryPage() {
     clearFilter();
   };
 
-  const openAdd = () => setForm({ status: current.defaultStatus });
+  /* a new recovery entry starts as Expired, so it shows in this tab */
+  const openAdd = () => setForm({ status: "Expired" });
 
   const applyFilters = (e: FormEvent) => {
     e.preventDefault();
@@ -134,6 +134,15 @@ export default function TicketHistoryPage() {
         [source]: all[source].filter((r) => r.id !== row.id),
       }));
     }
+  };
+
+  /* brings an expired ticket back */
+  const recover = (row: Row) => {
+    setMenu(null);
+    setData((all) => ({
+      ...all,
+      tickets: all.tickets.map((r) => (r.id === row.id ? { ...r, status: "Paid" } : r)),
+    }));
   };
 
   return (
@@ -181,10 +190,12 @@ export default function TicketHistoryPage() {
       <div className="th-head">
         <h1>{label}</h1>
 
-        <button type="button" className="th-btn th-btn-primary" onClick={openAdd}>
-          <Plus size={15} />
-          Add {columns[0].label}
-        </button>
+        {tab === "recovery" && (
+          <button type="button" className="th-btn th-btn-primary" onClick={openAdd}>
+            <Plus size={15} />
+            Add Recovery
+          </button>
+        )}
       </div>
 
       <section className="th-card">
@@ -237,6 +248,11 @@ export default function TicketHistoryPage() {
                       <>
                         <div className="th-menu-back" onClick={() => setMenu(null)} />
                         <div className="th-menu">
+                          {tab === "recovery" && (
+                            <button type="button" onClick={() => recover(row)}>
+                              Recover
+                            </button>
+                          )}
                           <button
                             type="button"
                             onClick={() => {
