@@ -1,8 +1,9 @@
 .cl-page{flex:1;min-width:0;min-height:100vh;padding:32px;background:#f7f8fd;color:#15132f;font-family:var(--font-geist-sans),Arial,Helvetica,sans-serif}
 .cl-page *{box-sizing:border-box}
+.cl-page [hidden]{display:none!important}
 
 .cl-head{display:flex;flex-wrap:wrap;align-items:center;justify-content:space-between;gap:12px;margin-bottom:24px}
-.cl-head h1{margin:0;font-size:32px;font-weight:700;letter-spacing:-.5px}
+.cl-head h1,.cl-editor-head h1{margin:0;font-size:32px;font-weight:700;letter-spacing:-.5px}
 
 .cl-primary,.cl-secondary{display:inline-flex;align-items:center;justify-content:center;gap:6px;height:44px;padding:0 20px;border-radius:10px;font:inherit;font-size:14px;font-weight:700;cursor:pointer}
 .cl-primary{border:0;background:#5333ed;color:#fff}
@@ -12,8 +13,16 @@
 .cl-card{padding:24px;background:#fff;border:1px solid #e5e3f5;border-radius:16px}
 .cl-filters{display:flex;flex-wrap:wrap;gap:12px;margin-bottom:18px}
 .cl-filters input{width:280px;max-width:100%}
-.cl-page input{height:44px;padding:0 14px;border:1px solid #dddbef;border-radius:10px;background:#fff;color:#15132f;font:inherit;font-size:14px}
-.cl-page input:focus{outline:2px solid #5333ed;outline-offset:1px}
+
+/* text boxes only: file, range and checkbox keep their own look */
+.cl-page input:where(:not([type=file],[type=range],[type=checkbox])),.cl-page textarea{border:1px solid #dddbef;border-radius:10px;background:#fff;color:#15132f;font:inherit;font-size:14px}
+.cl-page input:where(:not([type=file],[type=range],[type=checkbox])){height:44px;padding:0 14px}
+.cl-page textarea{padding:12px 14px;resize:vertical}
+.cl-page input:focus-visible,.cl-page textarea:focus,.cl-page button:focus-visible{outline:2px solid #5333ed;outline-offset:1px}
+.cl-page input:disabled{background:#f4f3fc;color:#6b6a80}
+.cl-page [aria-invalid="true"]{border-color:#b4232f}
+.cl-page input[type=range]{width:100%;accent-color:#5333ed}
+.cl-page input[type=file]{max-width:100%;font-size:13px}
 
 /* bottom space keeps the row menu from being cut off */
 .cl-scroll{overflow-x:auto;padding-bottom:70px;margin-bottom:-60px}
@@ -31,21 +40,104 @@
 .cl-menu button:hover{background:#f4f3fc}
 .cl-menu .is-danger{color:#b4232f}
 
-.cl-overlay{position:fixed;inset:0;z-index:200;display:flex;overflow:auto;padding:16px;background:rgba(21,19,47,.4);backdrop-filter:blur(3px)}
-.cl-modal{width:100%;max-width:680px;margin:auto;padding:24px;background:#fff;border-radius:16px;box-shadow:0 30px 60px rgba(21,19,47,.25)}
-.cl-modal-head{display:flex;align-items:center;justify-content:space-between;margin-bottom:20px}
-.cl-modal-head h2{margin:0;font-size:20px}
-.cl-close{display:flex;align-items:center;justify-content:center;width:44px;height:44px;border:1px solid #e5e3f5;border-radius:10px;background:#fff;color:#15132f;cursor:pointer}
-.cl-grid{display:grid;grid-template-columns:1fr 1fr;gap:20px}
-.cl-grid label{display:flex;flex-direction:column;gap:8px;font-size:14px}
-.cl-grid input{width:100%}
-.cl-save{width:100%;margin-top:18px}
+/* ---------- editor ---------- */
+.cl-editor{max-width:1200px;margin:0 auto}
+.cl-editor-head{display:flex;flex-wrap:wrap;align-items:flex-end;justify-content:space-between;gap:16px;margin-bottom:20px}
+.cl-editor-head p{margin:6px 0 0;color:#6b6a80;font-size:14px}
+.cl-back{display:inline-flex;align-items:center;gap:6px;margin-bottom:10px;padding:0;border:0;background:none;color:#5333ed;font:inherit;font-size:14px;font-weight:600;cursor:pointer}
+.cl-progress{width:240px;max-width:100%;text-align:right;font-size:13px}
+.cl-progress-track{height:8px;margin-bottom:8px;overflow:hidden;background:#e5e3f5;border-radius:99px}
+.cl-progress-track span{display:block;height:100%;background:#5333ed;transition:width .25s}
 
+.cl-steps{display:grid;grid-template-columns:repeat(4,1fr);gap:12px;margin-bottom:20px}
+.cl-step{display:flex;align-items:center;gap:10px;padding:12px;border:1px solid #e5e3f5;border-radius:12px;background:#fff;color:#15132f;font:inherit;text-align:left;cursor:pointer}
+.cl-step[aria-current="step"]{border-color:#5333ed;box-shadow:0 0 0 1px #5333ed}
+.cl-step strong{display:block;font-size:14px}
+.cl-step small{color:#6b6a80;font-size:12px}
+.cl-step-mark{display:flex;flex:none;align-items:center;justify-content:center;width:30px;height:30px;border-radius:50%;background:#f0eefc;color:#5333ed;font-weight:700}
+.cl-step.is-done .cl-step-mark{background:#157347;color:#fff}
+.cl-banner{margin-bottom:16px;padding:12px 16px;background:#fdecee;border:1px solid #f3c2c7;border-radius:10px;color:#b4232f;font-size:14px}
+
+.cl-layout{display:grid;grid-template-columns:minmax(0,1fr) 280px;align-items:start;gap:20px}
+.cl-section-head{display:flex;flex-wrap:wrap;align-items:center;gap:12px;margin-bottom:20px}
+.cl-section-head h3{margin:0;font-size:18px}
+.cl-section-head p{margin:4px 0 0;color:#6b6a80;font-size:13px}
+.cl-section-icon{display:flex;align-items:center;justify-content:center;width:40px;height:40px;border-radius:10px;background:#f0eefc;color:#5333ed}
+.cl-grow{flex:1;min-width:180px}
+
+.cl-grid{display:grid;grid-template-columns:1fr 1fr;gap:20px}
+.cl-full{grid-column:1/-1}
+.cl-field{display:flex;flex-direction:column;align-items:stretch;gap:8px;min-width:0;font-size:14px}
+.cl-field label{font-weight:600}
+.cl-field b{color:#b4232f}
+.cl-field small{color:#6b6a80;font-size:12px}
+.cl-field .cl-error,.cl-error{color:#b4232f;font-size:12px}
+.cl-remove{align-self:flex-start;padding:6px 12px;border:1px solid #f3c2c7;border-radius:8px;background:#fff;color:#b4232f;font:inherit;font-size:13px;cursor:pointer}
+
+.cl-logo-row{display:flex;flex-wrap:wrap;align-items:center;gap:14px}
+.cl-logo-preview,.cl-bg-preview{display:flex;align-items:center;justify-content:center;overflow:hidden;border:1px dashed #c9c6e6;border-radius:12px;background:#f7f8fd;color:#6b6a80;font-size:12px}
+.cl-logo-preview{width:80px;height:80px}
+.cl-logo-preview img{width:100%;height:100%;object-fit:contain}
+.cl-bg-preview{height:110px}
+.cl-bg-preview img{width:100%;height:100%;object-fit:cover}
+.cl-bg-grid{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:16px}
+.cl-opacity-head{display:flex;justify-content:space-between;font-size:13px}
+.cl-page .cl-code{font-family:var(--font-geist-mono),monospace}
+
+.cl-accordion{margin-top:20px;border:1px solid #e5e3f5;border-radius:12px}
+.cl-accordion-btn{display:flex;align-items:center;justify-content:space-between;width:100%;padding:14px 16px;border:0;background:none;color:#15132f;font:inherit;font-size:14px;font-weight:700;cursor:pointer}
+.cl-accordion-btn>span{display:flex;align-items:center;gap:8px}
+.cl-badge{padding:2px 8px;border-radius:99px;background:#f0eefc;color:#5333ed;font-size:12px}
+.cl-accordion-body{padding:16px;border-top:1px solid #e5e3f5}
+
+.cl-fees{margin-bottom:20px;padding:16px;background:#f7f8fd;border-radius:12px}
+.cl-fees h4{margin:0 0 14px}
+.cl-example{margin:14px 0 0;color:#6b6a80;font-size:13px}
+
+.cl-count{padding:6px 12px;border-radius:99px;background:#f0eefc;color:#5333ed;font-size:13px;font-weight:700}
+.cl-gallery{display:grid;grid-template-columns:repeat(auto-fill,minmax(130px,1fr));gap:12px;margin-bottom:16px}
+.cl-gallery-item{position:relative;aspect-ratio:4/3;overflow:hidden;border-radius:10px;cursor:grab}
+.cl-gallery-item img{width:100%;height:100%;object-fit:cover}
+.cl-gallery-item button{position:absolute;top:6px;right:6px;display:flex;align-items:center;justify-content:center;width:28px;height:28px;border:0;border-radius:8px;background:rgba(21,19,47,.75);color:#fff;cursor:pointer}
+.cl-gallery-empty{margin-bottom:16px;padding:32px;border:1px dashed #c9c6e6;border-radius:12px;color:#6b6a80;text-align:center;font-size:14px}
+.cl-add-images{position:relative;margin-right:12px}
+.cl-add-images:focus-within{outline:2px solid #5333ed}
+.cl-add-images.is-disabled{opacity:.5;cursor:not-allowed}
+.cl-page .cl-hidden-input{position:absolute;width:1px;height:1px;opacity:0}
+
+.cl-tabs{display:flex;flex-wrap:wrap;gap:8px;margin-bottom:20px}
+.cl-tab{padding:9px 14px;border:1px solid #dddbef;border-radius:99px;background:#fff;color:#15132f;font:inherit;font-size:13px;font-weight:600;cursor:pointer}
+.cl-tab[aria-pressed="true"]{border-color:#5333ed;background:#5333ed;color:#fff}
+.cl-tab.has-error:not([aria-pressed="true"]){border-color:#b4232f;color:#b4232f}
+
+.cl-preview{position:sticky;top:20px;display:flex;flex-direction:column;gap:12px;font-size:14px}
+.cl-preview-card{position:relative;overflow:hidden;padding:24px 16px;background:#15132f;border-radius:16px;color:#fff;text-align:center;overflow-wrap:anywhere}
+.cl-preview-hero{position:absolute;inset:0;width:100%;height:100%;object-fit:cover}
+.cl-preview-card>:not(.cl-preview-hero){position:relative}
+.cl-preview-logo{display:flex;align-items:center;justify-content:center;width:72px;height:72px;margin:0 auto 12px;overflow:hidden;border-radius:50%;background:#fff;color:#15132f;font-size:28px;font-weight:700}
+.cl-preview-logo img{width:100%;height:100%;object-fit:contain}
+.cl-preview-card h4{margin:0 0 4px;font-size:17px;text-shadow:0 1px 4px rgba(0,0,0,.6)}
+.cl-preview-card span{font-size:12px;text-shadow:0 1px 4px rgba(0,0,0,.6)}
+.cl-todo{display:flex;flex-direction:column;gap:6px;padding:16px;background:#fff;border:1px solid #e5e3f5;border-radius:16px}
+.cl-todo button{padding:4px 0;border:0;background:none;color:#5333ed;font:inherit;font-size:13px;text-align:left;cursor:pointer}
+
+.cl-footer{position:sticky;bottom:0;z-index:20;display:flex;flex-wrap:wrap;align-items:center;gap:12px;margin-top:20px;padding:14px 18px;background:#fff;border:1px solid #e5e3f5;border-radius:14px;box-shadow:0 -8px 24px rgba(30,20,80,.08)}
+.cl-toggle{display:flex;align-items:center;gap:8px;font-size:14px;font-weight:600}
+.cl-toggle input{width:18px;height:18px;accent-color:#5333ed}
+.cl-remaining{flex:1;color:#6b6a80;font-size:13px}
+
+@media (max-width:1024px){
+  .cl-layout{grid-template-columns:1fr}
+  .cl-preview{position:static}
+  .cl-bg-grid{grid-template-columns:1fr}
+}
 @media (max-width:768px){
   .cl-page{padding:18px 12px}
   .cl-card{padding:14px}
+  .cl-steps{grid-template-columns:1fr 1fr}
 }
 @media (max-width:520px){
   .cl-grid{grid-template-columns:1fr}
-  .cl-filters input,.cl-secondary{width:100%}
+  .cl-filters input,.cl-filters .cl-secondary{width:100%}
+  .cl-remaining{flex-basis:100%}
 }

@@ -2,8 +2,21 @@
 
 import { useEffect, useState, type FormEvent } from "react";
 import Link from "next/link";
-import { Bell, Layers, MoreHorizontal, Pencil, Plus, Search, Trash2, X } from "lucide-react";
+import {
+  Bell,
+  Layers,
+  MonitorSmartphone,
+  MoreHorizontal,
+  Pencil,
+  Plus,
+  Search,
+  Smartphone,
+  Trash2,
+  X,
+} from "lucide-react";
 
+import { useAuth } from "@/Components/Auth/AuthProvider";
+import { clubsMatch } from "@/lib/clubStore";
 import "./Device.css";
 
 type Tab = "devices" | "assignments";
@@ -30,7 +43,7 @@ const DEVICE_COLUMNS: Column[] = [
   { key: "product", label: "Product", options: ["RIZZSCAN", "RIZZGROUND", "AtomX", "Other"] },
   { key: "platform", label: "Platform" },
   { key: "location", label: "Location" },
-  { key: "status", label: "Status" },
+  { key: "status", label: "Status", options: ["Online", "Offline"] },
   { key: "deviceId", label: "Device ID" },
 ];
 
@@ -50,6 +63,7 @@ const ASSIGNMENT_COLUMNS: Column[] = [
 const newId = () => `${Date.now()}-${Math.random().toString(36).slice(2, 7)}`;
 
 export default function DevicesPage() {
+  const { selectedClub, isClubRestricted, canAccessClub, can } = useAuth();
   const [tab, setTab] = useState<Tab>("devices");
   const [devices, setDevices] = useState<Row[]>(START_DEVICES);
   const [assignments, setAssignments] = useState<Row[]>(START_ASSIGNMENTS);
@@ -62,14 +76,23 @@ export default function DevicesPage() {
 
   const isDevices = tab === "devices";
   const title = isDevices ? "Devices" : "Assignments";
+  const noun = isDevices ? "Device" : "Assignment";
   const columns = isDevices ? DEVICE_COLUMNS : ASSIGNMENT_COLUMNS;
-  const rows = isDevices ? devices : assignments;
+  const scopedAssignments = assignments.filter((a) => {
+    if (isClubRestricted) return canAccessClub(a.club);
+    if (selectedClub) return clubsMatch(a.club, selectedClub);
+    return true;
+  });
+  const rows = isDevices ? devices : scopedAssignments;
   const setRows = isDevices ? setDevices : setAssignments;
 
   const needle = filter.trim().toLowerCase();
   const visible = rows.filter((row) =>
     columns.some((c) => (row[c.key] || "").toLowerCase().includes(needle))
   );
+
+  const onlineCount = devices.filter((d) => d.status === "Online").length;
+  const offlineCount = devices.filter((d) => d.status === "Offline").length;
 
   const editing = Boolean(form?.id);
   const fields = isDevices && !editing ? [...DEVICE_COLUMNS, ...EXTRA_FIELDS] : columns;
@@ -93,7 +116,12 @@ export default function DevicesPage() {
     setMenu(null);
   };
 
-  const openAdd = () => setForm(isDevices ? { product: "RIZZSCAN" } : {});
+  const openAdd = () =>
+    setForm(
+      isDevices
+        ? { product: "RIZZSCAN", status: "Online", club: selectedClub || "" }
+        : { club: selectedClub || "" }
+    );
 
   const applyFilters = (e: FormEvent) => {
     e.preventDefault();
@@ -105,7 +133,9 @@ export default function DevicesPage() {
     if (!form) return;
 
     const row: Row = { id: form.id || newId() };
-    columns.forEach((c) => (row[c.key] = (form[c.key] || "").trim()));
+    columns.forEach(
+      (c) => (row[c.key] = (form[c.key] || c.options?.[0] || "").trim())
+    );
 
     setRows((list) =>
       form.id ? list.map((r) => (r.id === form.id ? row : r)) : [...list, row]
@@ -169,12 +199,21 @@ export default function DevicesPage() {
       </div>
 
       <div className="dv-head">
-        <h1>{title}</h1>
+        <div>
+          <h1>{title}</h1>
+          <p className="dv-summary">
+            {isDevices
+              ? `${onlineCount} online · ${offlineCount} offline`
+              : `${scopedAssignments.length} total`}
+          </p>
+        </div>
 
-        <button type="button" className="dv-btn dv-btn-primary" onClick={openAdd}>
-          <Plus size={15} />
-          Add Device
-        </button>
+        {can("devices", "create") && (
+          <button type="button" className="dv-btn dv-btn-primary" onClick={openAdd}>
+            <Plus size={16} />
+            {isDevices ? "Add Device" : "Add Assignment"}
+          </button>
+        )}
       </div>
 
       <section className="dv-card">
@@ -210,7 +249,26 @@ export default function DevicesPage() {
                 <tr key={row.id}>
                   {columns.map((c) => (
                     <td key={c.key} data-label={c.label}>
-                      {row[c.key] || "—"}
+                      {c.key === "device" ? (
+                        <span className="dv-name">
+                          <span className="dv-icon">
+                            {isDevices ? (
+                              <Smartphone size={19} />
+                            ) : (
+                              <MonitorSmartphone size={19} />
+                            )}
+                          </span>
+                          {row.device || "—"}
+                        </span>
+                      ) : c.key === "status" && row.status ? (
+                        <span
+                          className={`dv-status${row.status === "Online" ? " is-online" : ""}`}
+                        >
+                          {row.status}
+                        </span>
+                      ) : (
+                        row[c.key] || "—"
+                      )}
                     </td>
                   ))}
 
@@ -253,12 +311,16 @@ export default function DevicesPage() {
               {visible.length === 0 && (
                 <tr>
                   <td className="dv-empty" colSpan={columns.length + 1}>
-                    No results found.
+                    No {title.toLowerCase()} match your search.
                   </td>
                 </tr>
               )}
             </tbody>
           </table>
+        </div>
+
+        <div className="dv-footer">
+          Showing {visible.length} of {rows.length} {title.toLowerCase()}
         </div>
       </section>
 
@@ -269,11 +331,11 @@ export default function DevicesPage() {
             className="dv-modal"
             role="dialog"
             aria-modal="true"
-            aria-label={title}
+            aria-label={`${editing ? "Edit" : "Add"} ${noun}`}
             onClick={(e) => e.stopPropagation()}
           >
             <div className="dv-modal-head">
-              <h2>{title}</h2>
+              <h2>{editing ? "Edit" : "Add"} {noun}</h2>
               <button type="button" className="dv-close" aria-label="Close" onClick={() => setForm(null)}>
                 <X size={18} />
               </button>

@@ -2,6 +2,7 @@
 
 import { useEffect, useState } from "react";
 import { useAuth } from "@/Components/Auth/AuthProvider";
+import { clubsMatch, useClubs } from "@/lib/clubStore";
 import {
   addTeamMember,
   createCustomRole,
@@ -29,8 +30,6 @@ import {
   RoleRecord,
 } from "@/lib/rbac";
 import "./TeamAndAccess.css";
-
-const CLUBS = ["All Clubs", "Thalassa", "Goa Club", "Rizztixx"];
 
 type Tab = "users" | "perms";
 
@@ -97,7 +96,18 @@ function countMatrixDiff(a: PermissionMatrix, b: PermissionMatrix): number {
 }
 
 export default function TeamAndAccessPage() {
-  const { user: currentUser, can, refreshSession } = useAuth();
+  const {
+    user: currentUser,
+    can,
+    refreshSession,
+    isClubRestricted,
+    selectedClub,
+    canAccessClub,
+  } = useAuth();
+  const liveClubs = useClubs();
+  const clubChoices = isClubRestricted
+    ? [currentUser?.club || selectedClub]
+    : ["All Clubs", ...liveClubs.map((c) => c.name)];
   const [tab, setTab] = useState<Tab>("users");
   const [roles, setRoles] = useState<RoleRecord[]>([]);
   const [users, setUsers] = useState<PublicUser[]>([]);
@@ -155,6 +165,10 @@ export default function TeamAndAccessPage() {
 
   const query = q.trim().toLowerCase();
   const filteredUsers = users.filter((u) => {
+    if (isClubRestricted && !canAccessClub(u.club)) return false;
+    if (!isClubRestricted && selectedClub && u.club !== "All Clubs" && !clubsMatch(u.club, selectedClub)) {
+      return false;
+    }
     if (fRole && u.roleId !== fRole) return false;
     if (fStatus && u.status !== fStatus) return false;
     if (fModule && !u.permissions[fModule as ModuleKey]?.view) return false;
@@ -804,11 +818,15 @@ export default function TeamAndAccessPage() {
                 Club
                 <select
                   value={memberForm.club}
+                  disabled={isClubRestricted}
                   onChange={(e) =>
                     setMemberForm({ ...memberForm, club: e.target.value, error: "" })
                   }
                 >
-                  {CLUBS.map((c) => (
+                  {!clubChoices.includes(memberForm.club) && memberForm.club && (
+                    <option value={memberForm.club}>{memberForm.club}</option>
+                  )}
+                  {clubChoices.map((c) => (
                     <option key={c} value={c}>
                       {c}
                     </option>

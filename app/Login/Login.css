@@ -101,8 +101,9 @@
   object-fit: cover; /* trims the empty space above and below the logo */
   object-position: center;
 
-  /* Turns a white transparent logo dark */
-  filter: brightness(0) contrast(1.1);
+  /* Pure dark black logo */
+  filter: brightness(0) saturate(100%);
+  opacity: 1;
 }
 
 /* "CLUB TICKET BOOKING PLATFORM" line */

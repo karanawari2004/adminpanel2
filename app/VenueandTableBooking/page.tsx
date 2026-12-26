@@ -2461,11 +2461,11 @@ export default function VenueTableBookingPage() {
       <p className="vt-lead">Pick a club to manage its layouts, time slots and table bookings.</p>
 
       <span className="vt-dd-label">Search clubs</span>
-      <label className="vt-search">
+      {/* <label className="vt-search">
         <Icon name="search" size={17} sw={1.9} />
         <input type="text" placeholder="Filter clubs by name, slug or id" aria-label="Search clubs"
           value={search} onChange={(e) => setSearch(e.target.value)} />
-      </label>
+      </label> */}
 
       <div className="vt-gap" />
 
