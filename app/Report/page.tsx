@@ -1,6 +1,7 @@
 "use client";
 
-import { useState, type ReactNode } from "react";
+import { useEffect, useLayoutEffect, useRef, useState, type KeyboardEvent, type ReactNode } from "react";
+import { CalendarDays, Check, ChevronDown, ChevronLeft, ChevronRight } from "lucide-react";
 import "./Report.css";
 
 /* SAMPLE DATA: replace with your API data */
@@ -45,6 +46,166 @@ const BOOKINGS = [
 const inr = (n: number, d = 0) =>
   "₹" + n.toLocaleString("en-IN", { minimumFractionDigits: d, maximumFractionDigits: d });
 const iso = (d: Date) => new Date(d.getTime() - d.getTimezoneOffset() * 60000).toISOString().slice(0, 10);
+
+const MONTHS = ["January", "February", "March", "April", "May", "June",
+  "July", "August", "September", "October", "November", "December"];
+const WEEK = ["Mo", "Tu", "We", "Th", "Fr", "Sa", "Su"];
+const PRESETS = ["Today", "Last 7 days", "This month", "Last month"];
+
+const toDate = (v: string) => {
+  const [y, m, d] = v.split("-").map(Number);
+  return new Date(y, m - 1, d);
+};
+const shortDate = (v: string) => {
+  const d = toDate(v);
+  return `${d.getDate()} ${MONTHS[d.getMonth()].slice(0, 3)} ${d.getFullYear()}`;
+};
+const presetRange = (key: string): [string, string] => {
+  const n = new Date();
+  const y = n.getFullYear(), m = n.getMonth(), d = n.getDate();
+  const range = key === "Today" ? [n, n] : key === "Last 7 days" ? [new Date(y, m, d - 6), n]
+    : key === "This month" ? [new Date(y, m, 1), new Date(y, m + 1, 0)]
+    : [new Date(y, m - 1, 1), new Date(y, m, 0)];
+  return [iso(range[0]), iso(range[1])];
+};
+
+/* keeps a popup inside the page: shifts it sideways, or opens it upwards */
+function usePlacement() {
+  const ref = useRef<HTMLDivElement>(null);
+
+  useLayoutEffect(() => {
+    const el = ref.current;
+    if (!el) return;
+
+    const place = () => {
+      el.style.marginLeft = "0px";
+      el.classList.remove("up");
+
+      const pop = el.getBoundingClientRect();
+      const field = el.parentElement!.getBoundingClientRect();
+      const page = (el.closest(".rp") ?? document.body).getBoundingClientRect();
+
+      const over = pop.right - (page.right - 10);
+      if (over > 0) el.style.marginLeft = `${-Math.min(over, pop.left - page.left - 10)}px`;
+
+      if (pop.bottom > window.innerHeight - 8) {
+        if (field.top > pop.height + 16) el.classList.add("up");
+        else el.scrollIntoView({ block: "nearest" });
+      }
+    };
+
+    place();
+    window.addEventListener("resize", place);
+    return () => window.removeEventListener("resize", place);
+  }, []);
+
+  return ref;
+}
+
+/* ---------- dropdown ---------- */
+
+function Menu({ label, options, value, onPick }: { label: string; options: string[]; value: string; onPick: (v: string) => void }) {
+  const ref = usePlacement();
+
+  useEffect(() => {
+    ref.current?.querySelector<HTMLButtonElement>('[aria-selected="true"]')?.focus({ preventScroll: true });
+  }, [ref]);
+
+  const onKey = (e: KeyboardEvent<HTMLDivElement>) => {
+    if (!["ArrowDown", "ArrowUp", "Home", "End"].includes(e.key)) return;
+    e.preventDefault();
+    const items = Array.from(e.currentTarget.querySelectorAll("button"));
+    const i = items.indexOf(document.activeElement as HTMLButtonElement);
+    const next = e.key === "Home" ? 0 : e.key === "End" ? items.length - 1
+      : (i + (e.key === "ArrowDown" ? 1 : -1) + items.length) % items.length;
+    items[next].focus();
+  };
+
+  return (
+    <div className="rp-pop rp-menu" role="listbox" aria-label={label} ref={ref} onKeyDown={onKey}>
+      {options.map((o) => (
+        <button key={o} type="button" role="option" aria-selected={o === value}
+          className={`rp-option${o === value ? " picked" : ""}`} onClick={() => onPick(o)}>
+          <span>{o}</span>
+          {o === value && <Check size={16} strokeWidth={3} />}
+        </button>
+      ))}
+    </div>
+  );
+}
+
+/* ---------- calendar ---------- */
+
+function Calendar({ side, from, to, onChange, onDone }: {
+  side: "from" | "to";
+  from: string;
+  to: string;
+  onChange: (from: string, to: string, next?: "to") => void;
+  onDone: () => void;
+}) {
+  const ref = usePlacement();
+  const [month, setMonth] = useState(() => toDate(side === "from" ? from : to));
+  const y = month.getFullYear();
+  const m = month.getMonth();
+  const blanks = (new Date(y, m, 1).getDay() + 6) % 7;
+
+  /* always 6 rows, so the popup does not jump when the month changes */
+  const cells = Array.from({ length: 42 }, (_, i) => new Date(y, m, i - blanks + 1));
+
+  const pick = (day: string) => {
+    if (side === "from") onChange(day, day > to ? day : to, "to");
+    else onChange(day < from ? day : from, day);
+  };
+
+  return (
+    <div className="rp-pop rp-calendar" role="dialog" aria-label="Choose date" ref={ref}>
+      <div className="rp-presets">
+        {PRESETS.map((p) => (
+          <button key={p} type="button" className="rp-preset" onClick={() => {
+            const [a, b] = presetRange(p);
+            onChange(a, b);
+            setMonth(toDate(a));
+          }}>{p}</button>
+        ))}
+      </div>
+
+      <div className="rp-month">
+        <div className="rp-month-head">
+          <button type="button" className="rp-nav" aria-label="Previous month" onClick={() => setMonth(new Date(y, m - 1, 1))}>
+            <ChevronLeft size={16} />
+          </button>
+          <strong>{MONTHS[m]} {y}</strong>
+          <button type="button" className="rp-nav" aria-label="Next month" onClick={() => setMonth(new Date(y, m + 1, 1))}>
+            <ChevronRight size={16} />
+          </button>
+        </div>
+
+        <div className="rp-week">{WEEK.map((d) => <span key={d}>{d}</span>)}</div>
+
+        <div className="rp-days">
+          {cells.map((date) => {
+            const day = iso(date);
+            const other = date.getMonth() !== m;
+            const mark = other ? " other"
+              : `${day === from ? " start" : ""}${day === to ? " end" : ""}${day > from && day < to ? " between" : ""}`;
+            return (
+              <button key={day} type="button" className={`rp-day${mark}`} tabIndex={other ? -1 : 0}
+                aria-label={shortDate(day)} aria-pressed={!other && (day === from || day === to)}
+                onClick={() => pick(day)}>
+                {date.getDate()}
+              </button>
+            );
+          })}
+        </div>
+
+        <div className="rp-month-foot">
+          <small>{side === "from" ? "Pick the start date" : "Pick the end date"}</small>
+          <button type="button" className="rp-done" onClick={onDone}>Done</button>
+        </div>
+      </div>
+    </div>
+  );
+}
 
 function Card({ title, side, className = "", children }: { title?: string; side?: ReactNode; className?: string; children: ReactNode }) {
   return (
@@ -131,47 +292,83 @@ export default function ReportPage() {
   const [tab, setTab] = useState("Overview");
   const [q, setQ] = useState("");
   const [popup, setPopup] = useState(false);
+  const [open, setOpen] = useState<string | null>(null); // which dropdown or calendar is open
+
+  /* clicking anywhere else closes the open popup */
+  useEffect(() => {
+    if (!open) return;
+    const away = (e: PointerEvent) => {
+      if (!(e.target as Element).closest("[data-field]")) setOpen(null);
+    };
+    document.addEventListener("pointerdown", away);
+    return () => document.removeEventListener("pointerdown", away);
+  }, [open]);
+
+  const escape = (e: KeyboardEvent<HTMLDivElement>) => {
+    if (e.key !== "Escape") return;
+    setOpen(null);
+    e.currentTarget.querySelector("button")?.focus();
+  };
 
   const match = (s: string) => s.toLowerCase().includes(q.trim().toLowerCase());
   const tickets = tab !== "Tables";
   const tables = tab !== "Tickets";
   const applied = filters.filter((v, i) => v !== DEFAULTS[i]).length;
-  const preset = (key: string) => {
-    const n = new Date();
-    const y = n.getFullYear(), m = n.getMonth(), d = n.getDate();
-    const range = key === "Today" ? [n, n] : key === "Last 7 days" ? [new Date(y, m, d - 6), n]
-      : key === "This month" ? [new Date(y, m, 1), new Date(y, m + 1, 0)]
-      : [new Date(y, m - 1, 1), new Date(y, m, 0)];
-    setFrom(iso(range[0]));
-    setTo(iso(range[1]));
-  };
-
   return (
     <div className="rp">
       <header>
         <h1>Sales Report</h1>
-        <p>{filters[2]} · {from} to {to} · {filters[0]}</p>
+        <p>{filters[2]} · {shortDate(from)} to {shortDate(to)} · {filters[0]}</p>
       </header>
 
-      <Card title="Filters" side={<small>{applied ? `${applied} applied` : "No filters applied"}</small>}>
+      <Card title="Filters" className="rp-filter-card" side={<small>{applied ? `${applied} applied` : "No filters applied"}</small>}>
         <div className="rp-filters">
           {FILTERS.map(([label, options], i) => (
-            <label key={label}>{label}
-              <select value={filters[i]} onChange={(e) => setFilters(filters.map((v, j) => (j === i ? e.target.value : v)))}>
-                {options.map((o) => <option key={o}>{o}</option>)}
-              </select>
-            </label>
+            <div className="rp-field" data-field key={label} onKeyDown={escape}>
+              <span>{label}</span>
+              <button type="button" className={`rp-control${open === label ? " open" : ""}`}
+                aria-haspopup="listbox" aria-expanded={open === label} aria-label={`${label}: ${filters[i]}`}
+                onClick={() => setOpen(open === label ? null : label)}>
+                <span>{filters[i]}</span>
+                <em className="rp-chevron"><ChevronDown size={15} strokeWidth={2.5} /></em>
+              </button>
+              {open === label && (
+                <Menu label={label} options={options} value={filters[i]} onPick={(picked) => {
+                  setFilters(filters.map((v, j) => (j === i ? picked : v)));
+                  setOpen(null);
+                }} />
+              )}
+            </div>
           ))}
-          <label>From<input type="date" value={from} max={to} onChange={(e) => setFrom(e.target.value)} /></label>
-          <label>To<input type="date" value={to} min={from} onChange={(e) => setTo(e.target.value)} /></label>
+
+          {(["from", "to"] as const).map((side) => {
+            const name = side === "from" ? "From" : "To";
+            const value = side === "from" ? from : to;
+            return (
+              <div className="rp-field" data-field key={side} onKeyDown={escape}>
+                <span>{name}</span>
+                <button type="button" className={`rp-control${open === side ? " open" : ""}`}
+                  aria-haspopup="dialog" aria-expanded={open === side} aria-label={`${name}: ${shortDate(value)}`}
+                  onClick={() => setOpen(open === side ? null : side)}>
+                  <span>{shortDate(value)}</span>
+                  <em className="rp-cal-icon"><CalendarDays size={16} /></em>
+                </button>
+                {open === side && (
+                  <Calendar key={side} side={side} from={from} to={to} onDone={() => setOpen(null)}
+                    onChange={(a, b, next) => {
+                      setFrom(a);
+                      setTo(b);
+                      if (next) setOpen(next);
+                    }} />
+                )}
+              </div>
+            );
+          })}
         </div>
         <div className="rp-foot">
           <div className="rp-pills">
-            {["Today", "Last 7 days", "This month", "Last month"].map((p) => <button key={p} onClick={() => preset(p)}>{p}</button>)}
-          </div>
-          <div className="rp-pills">
-            <button onClick={() => { setFilters(DEFAULTS); setFrom("2026-11-15"); setTo("2026-11-19"); }}>Reset filters</button>
-            <button className="on" onClick={() => setLoaded(true)}>Load report →</button>
+            <button onClick={() => { setFilters(DEFAULTS); setFrom("2026-11-15"); setTo("2026-11-19"); setOpen(null); }}>Reset filters</button>
+            <button className="on" onClick={() => { setLoaded(true); setOpen(null); }}>Load report →</button>
           </div>
         </div>
       </Card>

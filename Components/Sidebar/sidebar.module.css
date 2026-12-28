@@ -11,14 +11,14 @@
 
 /* Space the sidebar takes in the page layout */
 .mini-sidebar {
-  --sb-bg: #ecebff;
-  --sb-text: #34344a;
-  --sb-muted: #77758d;
-  --sb-accent: #5035df;
-  --sb-active: #dcd7ff;
-  --sb-hover: #e3e0fc;
+  --sb-bg: #eef6ff;
+  --sb-text: #2f3a4a;
+  --sb-muted: #64748b;
+  --sb-accent: #1a73e8;
+  --sb-active: #d6eaff;
+  --sb-hover: #e3f0ff;
   --sb-card: #ffffff;
-  --sb-border: #dddaef;
+  --sb-border: #d5e5f7;
   --sb-rail: 74px;
   --sb-full: 272px;
   --sb-header: 140px;
@@ -46,14 +46,14 @@
 
 /* DARK THEME */
 .mini-sidebar[data-sb-theme="dark"] {
-  --sb-bg: #17152b;
-  --sb-text: #e8e7f5;
-  --sb-muted: #a5a1c0;
-  --sb-accent: #b9aaff;
-  --sb-active: #302957;
-  --sb-hover: #252141;
-  --sb-card: #211e3b;
-  --sb-border: #363052;
+  --sb-bg: #111c2b;
+  --sb-text: #e6eef8;
+  --sb-muted: #9fb2c8;
+  --sb-accent: #8ec5ff;
+  --sb-active: #1e3a5c;
+  --sb-hover: #18304b;
+  --sb-card: #16263a;
+  --sb-border: #2b4461;
 }
 
 /* Visible panel: stays inside layout flow so the page resizes with it */
@@ -70,7 +70,6 @@
   color: var(--sb-text);
   border-right: 1px solid var(--sb-border);
 
-  transition: box-shadow 0.25s ease;
 }
 
 .expanded .sidebar-panel {
@@ -121,12 +120,6 @@
   color: var(--sb-text);
 
   cursor: pointer;
-  transition: background 0.2s ease, border-color 0.2s ease, color 0.2s ease;
-}
-
-.desktop-toggle-btn:hover {
-  border-color: var(--sb-accent);
-  color: var(--sb-accent);
 }
 
 .expanded .desktop-toggle-btn {
@@ -194,7 +187,6 @@
   display: flex;
   color: var(--sb-accent);
 
-  transition: opacity 0.15s ease;
 }
 
 .expanded .mini-sidebar-logo {
@@ -230,7 +222,6 @@
   white-space: nowrap;
 
   opacity: 0;
-  transition: opacity 0.2s ease;
 }
 
 .expanded .club-selector-label {
@@ -328,7 +319,7 @@
   border-radius: 11px;
 
   background: var(--sb-card);
-  box-shadow: 0 12px 30px rgba(40, 30, 90, 0.18);
+  box-shadow: 0 12px 30px rgba(20, 60, 110, 0.18);
 }
 
 .club-menu button {
@@ -399,7 +390,6 @@
 
 .mini-sidebar-section-title span {
   opacity: 0;
-  transition: opacity 0.2s ease;
 }
 
 .mini-sidebar-section-title::after {
@@ -458,8 +448,6 @@
 
   overflow: hidden;
   cursor: pointer;
-
-  transition: background 0.2s ease, color 0.2s ease;
 }
 
 .nav-icon {
@@ -486,7 +474,7 @@
 .mini-nav-link.active {
   background: var(--sb-active);
   color: var(--sb-accent);
-  border-color: rgba(99, 72, 237, 0.09);
+  border-color: rgba(26, 115, 232, 0.14);
   font-weight: 700;
 }
 
@@ -503,7 +491,6 @@
   text-overflow: ellipsis;
 
   opacity: 0;
-  transition: opacity 0.2s ease;
 }
 
 .expanded .nav-label {
@@ -555,10 +542,6 @@
   background: var(--sb-card);
 }
 
-.expanded .profile-btn:hover {
-  border-color: var(--sb-accent);
-}
-
 .profile-arrow {
   flex: none;
   margin-left: auto;
@@ -585,7 +568,7 @@
   border-radius: 12px;
 
   background: var(--sb-card);
-  box-shadow: 0 -8px 28px rgba(40, 30, 90, 0.16);
+  box-shadow: 0 -8px 28px rgba(20, 60, 110, 0.16);
 }
 
 .profile-menu-header {
@@ -659,7 +642,6 @@
   white-space: nowrap;
 
   opacity: 0;
-  transition: opacity 0.2s ease;
 }
 
 .expanded .user-details {
@@ -685,6 +667,105 @@
   font-size: 11.5px;
 }
 
+/* Dark theme: dark icon on the light blue fill */
+.mini-sidebar[data-sb-theme="dark"] .mini-nav-link.active .nav-icon,
+.mini-sidebar[data-sb-theme="dark"] .user-avatar {
+  color: #0b1a2c;
+}
+
+/* =========================================
+   LOGOUT DIALOG
+========================================= */
+
+.logout-dialog {
+  width: min(360px, calc(100vw - 32px));
+  margin: auto;
+  padding: 0;
+
+  border: 1px solid #d5e5f7;
+  border-radius: 16px;
+
+  background: #ffffff;
+  color: #2f3a4a;
+
+  font-family: var(--font-geist-sans), system-ui, sans-serif;
+  box-shadow: 0 20px 50px rgba(12, 30, 55, 0.25);
+}
+
+.logout-dialog::backdrop {
+  background: rgba(12, 30, 55, 0.5);
+}
+
+.logout-dialog-body {
+  padding: 22px;
+}
+
+.logout-dialog h2 {
+  margin: 0;
+  font-size: 18px;
+  font-weight: 700;
+}
+
+.logout-dialog p {
+  margin: 8px 0 20px;
+  color: #64748b;
+  font-size: 14px;
+}
+
+.logout-dialog-actions {
+  display: flex;
+  justify-content: flex-end;
+  gap: 10px;
+}
+
+.dialog-cancel,
+.dialog-confirm {
+  height: 42px;
+  padding: 0 20px;
+
+  border: 1px solid #d5e5f7;
+  border-radius: 10px;
+
+  font-family: inherit;
+  font-size: 14px;
+  font-weight: 650;
+
+  cursor: pointer;
+}
+
+.dialog-cancel {
+  background: #ffffff;
+  color: #2f3a4a;
+}
+
+.dialog-confirm {
+  border-color: #1a73e8;
+  background: #1a73e8;
+  color: #ffffff;
+}
+
+.dialog-cancel:focus-visible,
+.dialog-confirm:focus-visible {
+  outline: 2px solid #1a73e8;
+  outline-offset: 2px;
+}
+
+.mini-sidebar[data-sb-theme="dark"] ~ .logout-dialog {
+  border-color: #2b4461;
+  background: #16263a;
+  color: #e6eef8;
+}
+
+.mini-sidebar[data-sb-theme="dark"] ~ .logout-dialog p {
+  color: #9fb2c8;
+}
+
+.mini-sidebar[data-sb-theme="dark"] ~ .logout-dialog .dialog-cancel {
+  border-color: #2b4461;
+  background: transparent;
+  color: #e6eef8;
+}
+
 /* =========================================
    ACCESSIBILITY
 ========================================= */
@@ -697,7 +778,7 @@
 .desktop-toggle-btn:focus-visible,
 .mobile-close-btn:focus-visible,
 .mobile-menu-btn:focus-visible {
-  outline: 2px solid var(--sb-accent, #5035df);
+  outline: 2px solid var(--sb-accent, #1a73e8);
   outline-offset: -2px;
 }
 
@@ -743,8 +824,8 @@
     justify-content: space-between;
     gap: 10px;
 
-    background: #ecebff;
-    border-bottom: 1px solid #dddaef;
+    background: #eef6ff;
+    border-bottom: 1px solid #d5e5f7;
   }
 
   .mobile-menu-btn {
@@ -758,11 +839,11 @@
     align-items: center;
     justify-content: center;
 
-    border: 1px solid #dddaef;
+    border: 1px solid #d5e5f7;
     border-radius: 10px;
 
     background: #ffffff;
-    color: #5035df;
+    color: #1a73e8;
 
     cursor: pointer;
   }
@@ -805,7 +886,7 @@
     border: 0;
     border-radius: 50%;
 
-    background: #5035df;
+    background: #1a73e8;
     color: #ffffff;
 
     font-size: 14px;
@@ -921,7 +1002,7 @@
     inset: 0;
     z-index: 10000;
 
-    background: rgba(20, 16, 45, 0.5);
+    background: rgba(12, 30, 55, 0.5);
 
     opacity: 0;
     visibility: hidden;

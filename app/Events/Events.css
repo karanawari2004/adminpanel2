@@ -343,9 +343,9 @@
 ========================================================= */
 .ev-toolbar { display: flex; align-items: center; flex-wrap: wrap; gap: 12px; }
 .ev-toolbar > .ev-search { flex: 2 1 260px; }
-.ev-artist-search { flex: 1 1 220px; }
+.ev-toolbar .ev-filter-type { flex: 1 1 200px; min-width: 0; }
 .ev-toolbar .ev-filter-date { flex: 1 1 220px; width: auto; }
-.ev-no-match { padding: 10px 12px; color: var(--muted); }
+.ev-filter-type .ux-trigger { width: 100%; height: 48px; }
 
 :is(.admin-events-page, .add-event-page) .admin-search-bar {
   display: flex;
@@ -409,7 +409,50 @@
 :is(.admin-events-page, .add-event-page) .ev-reset:hover { color: var(--rz-accent); }
 
 /* =========================================================
-   HIGHLIGHTS (live / next event + needs attention)
+   LIVE EVENTS (all clubs, sideways scroll)
+========================================================= */
+.ev-live { display: flex; flex-direction: column; gap: 14px; min-width: 0; }
+.ev-live-head { display: flex; align-items: center; justify-content: space-between; gap: 12px; }
+.ev-live-head h3 { display: flex; align-items: center; gap: 10px; margin: 0; color: var(--text); font-size: 1.15rem; }
+.ev-live-head p { margin: 3px 0 0; color: var(--muted); font-size: 0.8rem; }
+.ev-live-dot { width: 9px; height: 9px; border-radius: 50%; background: currentColor; color: var(--rz-pos); animation: ev-pulse 1.6s ease-out infinite; }
+.ev-live-filter { flex: 0 1 220px; min-width: 0; }
+.ev-live-filter .ux-trigger { width: 100%; }
+
+.ev-live-list { display: flex; flex-direction: column; gap: 8px; max-height: 320px; overflow-y: auto; scrollbar-width: thin; }
+.ev-live-group { flex: none; overflow: hidden; border: 1px solid #E4E1FA; border-radius: 8px; }
+
+:is(.admin-events-page, .add-event-page) :is(.ev-live-club, .ev-live-row) {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  width: 100%;
+  margin: 0;
+  padding: 11px 14px;
+  border: 0;
+  border-radius: 0;
+  color: var(--text);
+  font: inherit;
+  text-align: left;
+  cursor: pointer;
+}
+:is(.admin-events-page, .add-event-page) .ev-live-club { background: #F6F5FE; }
+:is(.admin-events-page, .add-event-page) .ev-live-club:disabled { cursor: default; }
+.ev-live-club b { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.ev-live-club span { color: var(--rz-pos); font-size: 0.78rem; font-weight: 600; white-space: nowrap; }
+
+:is(.admin-events-page, .add-event-page) .ev-live-row { padding-left: 42px; border-top: 1px solid #E4E1FA; background: #FFFFFF; }
+:is(.admin-events-page, .add-event-page) .ev-live-row:hover { background: var(--rz-hl); }
+:is(.admin-events-page, .add-event-page) :is(.ev-live-club, .ev-live-row):focus-visible { outline: 2px solid var(--rz-accent); outline-offset: -2px; }
+
+.ev-live-text { display: flex; flex: 1; flex-direction: column; gap: 2px; min-width: 0; }
+.ev-live-text :is(strong, small) { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.ev-live-text small { color: var(--muted); font-size: 0.76rem; }
+.ev-live-row .ev-progress { flex: 0 0 140px; min-width: 0; }
+.ev-live-row .ev-sold { flex: 0 0 110px; text-align: right; }
+
+/* =========================================================
+   HIGHLIGHTS (next event + needs attention)
 ========================================================= */
 .ev-highlights { display: grid; grid-template-columns: minmax(0, 2fr) minmax(0, 1fr); gap: 16px; }
 
@@ -1509,6 +1552,11 @@
   .ev-tabs { width: 100%; }
   :is(.admin-events-page, .add-event-page) .ev-tab { flex: 1; justify-content: center; padding: 9px 12px; }
   .ev-toolbar > * { flex-basis: 100% !important; }
+  .ev-live-head { flex-wrap: wrap; }
+  .ev-live-filter { flex-basis: 100%; }
+  .ev-live-row .ev-progress { display: none; }
+  .ev-live-row .ev-sold { flex-basis: auto; }
+  :is(.admin-events-page, .add-event-page) .ev-live-row { padding-left: 14px; }
 
   .ev-spot { grid-template-columns: minmax(0, 1fr); }
 

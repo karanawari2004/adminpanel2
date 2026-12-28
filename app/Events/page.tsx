@@ -50,13 +50,17 @@ const common = {
   ],
 };
 
-const make = (id, name, artist, status, eventStart, eventEnd, sold, colors) => ({
+const make = (id, name, artist, status, eventStart, eventEnd, sold, colors, club = "Thalaasa", type = "Music") => ({
   ...common,
   id,
   number: 260 + id,
   name,
   artist,
   artists: [{ name: artist, image: "" }],
+  club,
+  venue: VENUES[club] || common.venue,
+  type,
+  categories: [type],
   status,
   eventStart,
   eventEnd,
@@ -65,13 +69,23 @@ const make = (id, name, artist, status, eventStart, eventEnd, sold, colors) => (
   image: poster(name, ...colors),
 });
 
+const VENUES = {
+  Thalaasa: "Thalassa, Siolim, Goa",
+  "Goa Club": "Goa Club, Baga, Goa",
+  Rizztixx: "Rizztixx Arena, Anjuna, Goa",
+};
+
 const SAMPLE_EVENTS = [
-  make(1, "Test Event", "AP Dhillon", "Ongoing", "2026-12-22T20:00", "2026-12-23T02:00", 10, ["#2c1a3a", "#d9788f"]),
-  make(2, "New Year Bash", "DJ Snake", "Upcoming", "2026-12-31T20:00", "2027-01-01T03:00", 120, ["#14304a", "#3fa7a0"]),
-  make(3, "Sunset Sessions", "ARGY", "Upcoming", "2027-01-10T17:00", "2027-01-10T23:00", 45, ["#5a2a14", "#e8a14a"]),
-  make(4, "Beach Techno", "&Me", "Draft", "2027-01-24T21:00", "2027-01-25T03:00", 0, ["#1f2a1c", "#7ca864"]),
-  make(5, "Bollywood Night", "Nucleya", "Completed", "2026-12-05T20:00", "2026-12-06T02:00", 186, ["#3a1430", "#b04a8a"]),
-  make(6, "Monsoon Party", "Ritviz", "Cancelled", "2026-11-14T19:00", "2026-11-15T01:00", 30, ["#20262e", "#6b7a90"]),
+  make(1, "Test Event", "AP Dhillon", "Ongoing", "2026-12-28T12:00", "2026-12-28T23:00", 10, ["#2c1a3a", "#d9788f"]),
+  make(7, "Pool Splash", "DJ Chetas", "Ongoing", "2026-12-28T13:00", "2026-12-28T19:00", 142, ["#14304a", "#3fa7a0"], "Goa Club", "Pool Party"),
+  make(8, "Indie Live", "Prateek Kuhad", "Ongoing", "2026-12-28T14:00", "2026-12-28T22:00", 96, ["#5a2a14", "#e8a14a"], "Rizztixx", "Concert"),
+  make(9, "Day Groove", "Lost Stories", "Ongoing", "2026-12-28T11:00", "2026-12-28T18:00", 64, ["#1f2a1c", "#7ca864"], "Thalaasa", "Day Party"),
+  make(10, "Winter Carnival", "Nikhil Chinapa", "Ongoing", "2026-12-27T16:00", "2026-12-29T02:00", 171, ["#3a1430", "#b04a8a"], "Goa Club", "Festival"),
+  make(2, "New Year Bash", "DJ Snake", "Upcoming", "2026-12-31T20:00", "2027-01-01T03:00", 120, ["#14304a", "#3fa7a0"], "Rizztixx", "Nightlife"),
+  make(3, "Sunset Sessions", "ARGY", "Upcoming", "2027-01-10T17:00", "2027-01-10T23:00", 45, ["#5a2a14", "#e8a14a"], "Thalaasa", "Music"),
+  make(4, "Beach Techno", "&Me", "Draft", "2027-01-24T21:00", "2027-01-25T03:00", 0, ["#1f2a1c", "#7ca864"], "Goa Club", "Nightlife"),
+  make(5, "Bollywood Night", "Nucleya", "Completed", "2026-12-05T20:00", "2026-12-06T02:00", 186, ["#3a1430", "#b04a8a"], "Rizztixx", "Nightlife"),
+  make(6, "Monsoon Party", "Ritviz", "Cancelled", "2026-11-14T19:00", "2026-11-15T01:00", 30, ["#20262e", "#6b7a90"], "Thalaasa", "Festival"),
 ];
 
 /* =====================================================
@@ -1803,7 +1817,7 @@ function EventCard({ item, index, onView, onDuplicate, onDelete }) {
         <div className="ev-card-head">
           <div className="ev-card-title">
             <strong title={item.name}>{item.name}</strong>
-            <small>{item.venue}</small>
+            <small>{[item.club, item.venue].filter(Boolean).join(" · ")}</small>
           </div>
 
           <RowMenu
@@ -1816,7 +1830,7 @@ function EventCard({ item, index, onView, onDuplicate, onDelete }) {
 
         <p className="ev-card-meta">
           <User size={14} />
-          <span>{artistText}</span>
+          <span>{[artistText, typesOf(item)[0]].filter(Boolean).join(" · ")}</span>
         </p>
 
         <p className="ev-card-meta">
@@ -1848,124 +1862,130 @@ function EventCard({ item, index, onView, onDuplicate, onDelete }) {
   );
 }
 
-/* Type to search artists. The list filters while you type. */
-function ArtistSearch({ value, onChange, names }) {
-  const [open, setOpen] = useState(false);
-  const [active, setActive] = useState(-1);
-
-  const anchorRef = useRef(null);
-  const popRef = useRef(null);
-  const listId = useId();
-
-  const close = useCallback(() => setOpen(false), []);
-
-  const needle = value.trim().toLowerCase();
-  const exact = names.some((n) => n.toLowerCase() === needle);
-  const matches =
-    !needle || exact
-      ? names
-      : names.filter((n) => n.toLowerCase().includes(needle));
-
-  const pos = usePopover(open, close, anchorRef, popRef, { minWidth: 220 });
-
-  const choose = (name) => {
-    onChange(name);
-    setOpen(false);
-    setActive(-1);
-  };
-
-  const onKeyDown = (e) => {
-    if (e.key === "ArrowDown" || e.key === "ArrowUp") {
-      e.preventDefault();
-      if (!open) return setOpen(true);
-      if (!matches.length) return;
-
-      const step = e.key === "ArrowDown" ? 1 : -1;
-      setActive((i) =>
-        i < 0
-          ? step > 0 ? 0 : matches.length - 1
-          : (i + step + matches.length) % matches.length
-      );
-    } else if (e.key === "Enter" && open && matches[active]) {
-      e.preventDefault();
-      choose(matches[active]);
-    } else if (e.key === "Tab") {
-      setOpen(false);
-    }
-  };
-
-  return (
-    <div className="admin-search-bar ev-artist-search" ref={anchorRef}>
-      <User size={16} />
-
-      <input
-        role="combobox"
-        aria-label="Search artist"
-        aria-expanded={open}
-        aria-controls={open ? listId : undefined}
-        aria-autocomplete="list"
-        placeholder="Search artist"
-        value={value}
-        onFocus={() => setOpen(true)}
-        onClick={() => setOpen(true)}
-        onChange={(e) => {
-          onChange(e.target.value);
-          setActive(-1);
-          setOpen(true);
-        }}
-        onKeyDown={onKeyDown}
-      />
-
-      {value && (
-        <button type="button" aria-label="Clear artist" onClick={() => choose("")}>
-          <X size={15} />
-        </button>
-      )}
-
-      {open &&
-        createPortal(
-          <ul
-            id={listId}
-            ref={popRef}
-            role="listbox"
-            className="ux-pop ux-menu"
-            style={popStyle(pos)}
-          >
-            {matches.map((name, index) => (
-              <li
-                key={name}
-                role="option"
-                aria-selected={name === value}
-                className={`ux-option${index === active ? " is-active" : ""}`}
-                /* keep focus in the input */
-                onMouseDown={(e) => e.preventDefault()}
-                onMouseEnter={() => setActive(index)}
-                onClick={() => choose(name)}
-              >
-                <span className={`ux-avatar tone-${TONES[hashOf(name) % TONES.length]}`}>
-                  {initialsOf(name)}
-                </span>
-                <span className="ux-option-text">
-                  <strong>{name}</strong>
-                </span>
-                {name === value && <Check size={16} className="ux-check" />}
-              </li>
-            ))}
-
-            {!matches.length && <li className="ev-no-match">No artist found</li>}
-          </ul>,
-          portalHost(anchorRef.current)
-        )}
-    </div>
-  );
-}
-
 const startOf = (item) => parseLoose(rawStartOf(item));
 
 const daysUntil = (d) =>
   Math.round((startOfDay(d) - startOfDay(new Date())) / 864e5);
 
-/* The event running now (or the next one) + events that are selling slowly */
+/* Event types of one event (form and API data may use either field) */
+const typesOf = (item) =>
+  Array.from(new Set([item.type, ...[].concat(item.categories || [])].filter(Boolean)));
+
+/* Everything the single search box looks at */
+const searchText = (item) =>
+  [item.name, item.artist, item.club, item.venue, item.number, ...typesOf(item)]
+    .filter(Boolean)
+    .join(" ")
+    .toLowerCase();
+
+/* Live events of all clubs, one line per club */
+function LiveEvents({ events, onOpen }) {
+  const [club, setClub] = useState("");
+  const [opened, setOpened] = useState(null); // null = the first club is open
+
+  const groups = {};
+  events
+    .filter((e) => statusKey(e.status) === "ongoing")
+    .forEach((e) => {
+      const name = e.club || "Platform-wide";
+      (groups[name] = groups[name] || []).push(e);
+    });
+
+  // busiest club first
+  const clubs = Object.keys(groups).sort(
+    (a, b) => groups[b].length - groups[a].length || a.localeCompare(b)
+  );
+  const total = clubs.reduce((sum, name) => sum + groups[name].length, 0);
+
+  // if the chosen club has nothing live any more, show all clubs
+  const picked = groups[club] ? club : "";
+  const shown = picked ? [picked] : clubs;
+  const openName = picked || (opened === null ? clubs[0] : opened);
+
+  return (
+    <section className="ev-panel ev-live" aria-label="Live events">
+      <div className="ev-live-head">
+        <div>
+          <h3>
+            <span className="ev-live-dot" aria-hidden="true" />
+            Live events
+          </h3>
+          <p>
+            {total
+              ? `${formatNumber(total)} live now across ${formatNumber(clubs.length)} ${clubs.length === 1 ? "club" : "clubs"}`
+              : "No events are live right now"}
+          </p>
+        </div>
+
+        {clubs.length > 1 && (
+          <div className="ev-live-filter">
+            <Select
+              ariaLabel="Club"
+              avatar={false}
+              icon={<UsersRound size={15} />}
+              onChange={setClub}
+              options={[{ value: "", title: "All clubs" }, ...clubs.map((name) => ({ value: name, title: name }))]}
+              value={picked}
+            />
+          </div>
+        )}
+      </div>
+
+      {total > 0 && (
+        <div className="ev-live-list">
+          {shown.map((name) => {
+            const isOpen = openName === name;
+
+            return (
+              <div className="ev-live-group" key={name}>
+                <button
+                  type="button"
+                  className="ev-live-club"
+                  aria-expanded={isOpen}
+                  onClick={() => setOpened(isOpen ? "" : name)}
+                  disabled={Boolean(picked)}
+                >
+                  {isOpen ? <ChevronDown size={16} /> : <ChevronRight size={16} />}
+                  <b>{name}</b>
+                  <span>
+                    {formatNumber(groups[name].length)} live ·{" "}
+                    {formatNumber(groups[name].reduce((sum, e) => sum + num(e.sold), 0))} sold
+                  </span>
+                </button>
+
+                {isOpen &&
+                  groups[name].map((item) => {
+                    const tix = ticketStats(item);
+                    const when = whenOf(item);
+
+                    return (
+                      <button key={keyOf(item)} type="button" className="ev-live-row" onClick={() => onOpen(item)}>
+                        <span className="ev-live-text">
+                          <strong>{item.name}</strong>
+                          <small>{[item.artist, when.time].filter(Boolean).join(" · ")}</small>
+                        </span>
+
+                        <span className="ev-progress">
+                          <i style={{ width: `${tix.pct}%` }} />
+                        </span>
+
+                        <span className="ev-sold">
+                          <b>{formatNumber(tix.sold)}</b>
+                          {tix.capacity > 0 && ` / ${formatNumber(tix.capacity)}`} sold
+                        </span>
+                      </button>
+                    );
+                  })}
+              </div>
+            );
+          })}
+        </div>
+      )}
+    </section>
+  );
+}
+
+/* The next event + events that are selling slowly */
 function Highlights({ events, onOpen }) {
   const statusIs = (e, s) => String(e.status || "").toLowerCase() === s;
 
@@ -1973,8 +1993,7 @@ function Highlights({ events, onOpen }) {
     .filter((e) => statusIs(e, "upcoming") && startOf(e) && daysUntil(startOf(e)) >= 0)
     .sort((a, b) => startOf(a) - startOf(b));
 
-  const live = events.find((e) => statusIs(e, "ongoing"));
-  const main = live || upcoming[0];
+  const main = upcoming[0];
 
   /* slow = less than 30% sold with 7 days or less to go */
   const slow = upcoming
@@ -1991,7 +2010,7 @@ function Highlights({ events, onOpen }) {
   const artists = artistsOf(main);
   const start = startOf(main);
 
-  const away = !live && start ? daysUntil(start) : null;
+  const away = start ? daysUntil(start) : null;
   const awayText =
     away === null
       ? ""
@@ -2008,12 +2027,12 @@ function Highlights({ events, onOpen }) {
 
   return (
     <div className="ev-highlights">
-      <section className="ev-panel ev-spot" aria-label={live ? "Live now" : "Next event"}>
+      <section className="ev-panel ev-spot" aria-label="Next event">
         <div className="ev-spot-info">
           <div className="ev-spot-top">
-            <span className={`admin-status-pill ${live ? "ongoing" : "upcoming"}`}>
+            <span className="admin-status-pill upcoming">
               <span className="admin-status-dot" />
-              {live ? "Live now" : "Next up"}
+              Next up
             </span>
 
             {awayText && <span className="ev-spot-chip">{awayText}</span>}
@@ -2315,7 +2334,7 @@ function EventsList({ theme = "auto" }) {
   const setEventList = setEvents;
   const openEvent = (key) => router.push(detailsUrl(key));
 
-  const [artistFilter, setArtistFilter] = useState("");
+  const [typeFilter, setTypeFilter] = useState("");
   const [statusFilter, setStatusFilter] = useState("");
   const [dateRange, setDateRange] = useState({ start: null, end: null });
 
@@ -2378,14 +2397,13 @@ function EventsList({ theme = "auto" }) {
     return () => window.removeEventListener("keydown", onKey);
   }, []);
 
-  const artistNames = useMemo(() => {
-    const fromData = eventList.flatMap((item) =>
-      artistsOf(item).filter((name) => name !== "Not Assigned")
-    );
+  const typeOptions = useMemo(() => {
+    const all = new Set([...CATEGORIES, ...eventList.flatMap(typesOf)]);
 
-    return Array.from(new Set([...ARTIST_SUGGESTIONS, ...fromData])).sort((a, b) =>
-      a.localeCompare(b)
-    );
+    return [
+      { value: "", title: "All event types" },
+      ...Array.from(all).map((type) => ({ value: type, title: type })),
+    ];
   }, [eventList]);
 
   const counts = useMemo(
@@ -2404,15 +2422,9 @@ function EventsList({ theme = "auto" }) {
 
       const matchesTab = tab === "past" ? isPast : !isPast;
 
-      const matchesSearch = `${item.name} ${item.artist} ${item.venue} ${item.number}`
-        .toLowerCase()
-        .includes(needle);
+      const matchesSearch = searchText(item).includes(needle);
 
-      const matchesArtist =
-        !artistFilter ||
-        String(item.artist || "")
-          .toLowerCase()
-          .includes(artistFilter.trim().toLowerCase());
+      const matchesType = !typeFilter || typesOf(item).includes(typeFilter);
 
       const matchesStatus =
         !statusFilter ||
@@ -2432,31 +2444,28 @@ function EventsList({ theme = "auto" }) {
       return (
         matchesTab &&
         matchesSearch &&
-        matchesArtist &&
+        matchesType &&
         matchesStatus &&
         matchesDate
       );
     });
-  }, [eventList, tab, query, artistFilter, statusFilter, dateRange]);
+  }, [eventList, tab, query, typeFilter, statusFilter, dateRange]);
 
   /* The calendar shows current AND past events, so a date never looks empty
-     just because of the selected tab. Search, artist and status still apply.
+     just because of the selected tab. Search, event type and status still apply.
      The date range only moves the calendar to that month. */
   const calendarEvents = useMemo(() => {
     const needle = query.trim().toLowerCase();
-    const artist = artistFilter.trim().toLowerCase();
 
     return eventList.filter(
       (item) =>
-        `${item.name} ${item.artist} ${item.venue} ${item.number}`
-          .toLowerCase()
-          .includes(needle) &&
-        (!artist || String(item.artist || "").toLowerCase().includes(artist)) &&
+        searchText(item).includes(needle) &&
+        (!typeFilter || typesOf(item).includes(typeFilter)) &&
         (statusFilter
           ? String(item.status || "").toLowerCase() === statusFilter
           : tab !== "past" || isPastStatus(item.status))
     );
-  }, [eventList, tab, query, artistFilter, statusFilter]);
+  }, [eventList, tab, query, typeFilter, statusFilter]);
 
   /* show the month of the picked date range in the calendar */
   useEffect(() => {
@@ -2509,14 +2518,14 @@ function EventsList({ theme = "auto" }) {
 
   const activeFilters = [
     query.trim(),
-    artistFilter.trim(),
+    typeFilter,
     dateRange.start,
   ].filter(Boolean).length;
 
   const resetFilters = () => {
     setQuery("");
     setStatusFilter("");
-    setArtistFilter("");
+    setTypeFilter("");
     setDateRange({ start: null, end: null });
   };
 
@@ -2535,7 +2544,11 @@ function EventsList({ theme = "auto" }) {
         />
 
         <div className="ev-content">
-          {/* LIVE / NEXT EVENT + ATTENTION */}
+          {/* LIVE EVENTS: ALL CLUBS */}
+
+          <LiveEvents events={eventList} onOpen={(e) => openEvent(keyOf(e))} />
+
+          {/* NEXT EVENT + ATTENTION */}
 
           <Highlights events={eventList} onOpen={(e) => openEvent(keyOf(e))} />
 
@@ -2616,7 +2629,7 @@ function EventsList({ theme = "auto" }) {
             </div>
           </div>
 
-          {/* SEARCH + ARTIST SEARCH + DATES */}
+          {/* SEARCH + EVENT TYPE + DATES */}
 
           <section className="ev-toolbar" aria-label="Filters">
             <div className="admin-search-bar ev-search">
@@ -2625,7 +2638,7 @@ function EventsList({ theme = "auto" }) {
               <input
                 ref={searchRef}
                 aria-label="Search events"
-                placeholder="Event, artist, venue or ID"
+                placeholder="Search event, artist, club, venue or ID"
                 value={query}
                 onChange={(e) => setQuery(e.target.value)}
               />
@@ -2641,7 +2654,16 @@ function EventsList({ theme = "auto" }) {
               )}
             </div>
 
-            <ArtistSearch value={artistFilter} onChange={setArtistFilter} names={artistNames} />
+            <div className="ev-filter-type">
+              <Select
+                ariaLabel="Event type"
+                avatar={false}
+                icon={<LayoutGrid size={15} />}
+                onChange={setTypeFilter}
+                options={typeOptions}
+                value={typeFilter}
+              />
+            </div>
 
             <div className="ev-filter-date">
               <DateRangePicker
@@ -2742,6 +2764,7 @@ function EventsList({ theme = "auto" }) {
 
                     const sub = [
                       item.number != null && `Event ${idText}`,
+                      item.club,
                       item.venue,
                     ]
                       .filter(Boolean)
@@ -2823,7 +2846,7 @@ function EventsList({ theme = "auto" }) {
                                   <em>+{artists.length - 1}</em>
                                 )}
                               </strong>
-                              <small>{item.type}</small>
+                              <small>{typesOf(item).join(", ")}</small>
                             </div>
                           </div>
                         </td>

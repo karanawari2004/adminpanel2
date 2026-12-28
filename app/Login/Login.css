@@ -221,7 +221,12 @@
 }
 
 .lg-password input {
-  padding-right: 72px;
+  padding-right: 54px;
+}
+
+/* hides Edge's built-in eye, so only one icon shows */
+.lg-password input::-ms-reveal {
+  display: none;
 }
 
 .lg-toggle {
@@ -230,17 +235,19 @@
   right: 6px;
   transform: translateY(-50%);
 
-  min-width: 58px;
+  width: 40px;
   height: 38px;
+  padding: 0;
+
+  display: flex;
+  align-items: center;
+  justify-content: center;
 
   border: none;
   border-radius: 8px;
   background: transparent;
   color: #4a22d4;
 
-  font-family: inherit;
-  font-size: 13px;
-  font-weight: 700;
   cursor: pointer;
 }
 

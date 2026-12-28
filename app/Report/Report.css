@@ -8,7 +8,7 @@
   --muted: #6b6a80;
   --line: #e4e3f1;
   --white: #ffffff;
-  display: flex; flex-direction: column; gap: 14px; width: 100%; min-width: 0; min-height: 100dvh; padding: 22px; background: #f9f9fd; color: var(--ink); font: 14px/1.5 Inter, sans-serif; color-scheme: light;
+  box-sizing: border-box; display: flex; flex-direction: column; gap: 14px; width: 100%; min-width: 0; min-height: 100dvh; padding: 22px; background: #f9f9fd; color: var(--ink); font: 14px/1.5 Inter, sans-serif; color-scheme: light;
 }
 .rp * { box-sizing: border-box; min-width: 0; }
 .rp h1, .rp h3, .rp p { margin: 0; font-family: Inter, sans-serif; font-weight: 400; }
@@ -21,12 +21,11 @@
 .rp-title { display: flex; flex-wrap: wrap; justify-content: space-between; align-items: center; gap: 10px; margin-bottom: 14px; }
 
 .rp-filters { display: grid; grid-template-columns: repeat(auto-fill, minmax(200px, 1fr)); gap: 12px; }
-.rp-filters label { color: var(--muted); font-size: 11px; font-weight: 500; letter-spacing: .08em; text-transform: uppercase; }
-.rp select, .rp input { width: 100%; height: 46px; margin-top: 6px; padding: 0 16px; border: 1px solid var(--line); border-radius: 10px; background: var(--white); color: var(--ink); font: 14px Inter, sans-serif; }
-.rp select:focus, .rp input:focus { border-color: var(--blue); outline: 3px solid #5036ee26; }
+.rp input { width: 100%; height: 46px; margin-top: 6px; padding: 0 16px; border: 1px solid var(--line); border-radius: 10px; background: var(--white); color: var(--ink); font: 14px Inter, sans-serif; }
+.rp input:focus { border-color: var(--blue); outline: 3px solid #5036ee26; }
 .rp input::placeholder { color: var(--muted); }
 .rp-foot, .rp-bar { display: flex; flex-wrap: wrap; justify-content: space-between; align-items: center; gap: 12px; }
-.rp-foot { margin-top: 16px; padding-top: 14px; border-top: 1px solid var(--line); }
+.rp-foot { justify-content: flex-end; margin-top: 16px; padding-top: 14px; border-top: 1px solid var(--line); }
 .rp-bar input { max-width: 320px; margin: 0; }
 
 .rp-pills { display: flex; flex-wrap: wrap; gap: 8px; }
@@ -81,5 +80,54 @@
 .rp-back { position: fixed; inset: 0; z-index: 1000; display: grid; place-items: center; padding: 16px; background: #17152b73; }
 .rp-back > div { width: min(1100px, 100%); max-height: 90dvh; overflow: auto; }
 .rp-back .rp-card:hover { transform: none; }
+
+/* ---------- filter fields ---------- */
+/* sits above the cards below, so popups are never hidden behind them */
+.rp .rp-filter-card { position: relative; z-index: 30; }
+.rp .rp-filter-card:hover { transform: none; }
+.rp-field { position: relative; display: flex; flex-direction: column; gap: 6px; }
+.rp-field > span { color: var(--muted); font-size: 11px; font-weight: 600; letter-spacing: .08em; text-transform: uppercase; }
+.rp button.rp-control { display: flex; align-items: center; justify-content: space-between; gap: 10px; width: 100%; height: 48px; padding: 0 12px 0 14px; border-radius: 12px; background: var(--white); color: var(--ink); text-align: left; }
+.rp button.rp-control > span { overflow: hidden; white-space: nowrap; text-overflow: ellipsis; }
+.rp button.rp-control:hover { border-color: var(--blue); background: var(--white); }
+.rp button.rp-control.open { border-color: var(--blue); box-shadow: 0 0 0 4px #5036ee24; }
+.rp-control em { display: flex; flex: none; align-items: center; justify-content: center; width: 28px; height: 28px; border-radius: 8px; background: var(--blue-soft); color: var(--blue); }
+.rp-chevron svg { transition: transform .2s; }
+.rp-control.open .rp-chevron svg { transform: rotate(180deg); }
+
+.rp-pop { position: absolute; top: calc(100% + 6px); left: 0; z-index: 40; border: 1px solid var(--line); background: var(--white); box-shadow: 0 22px 46px -14px #1c164852; }
+.rp-pop.up { top: auto; bottom: calc(100% - 14px); }
+
+.rp-menu { display: flex; flex-direction: column; gap: 2px; width: 100%; max-height: 300px; overflow-y: auto; padding: 6px; border-radius: 14px; }
+.rp button.rp-option { display: flex; flex: none; align-items: center; justify-content: space-between; gap: 10px; min-height: 42px; padding: 8px 12px; border: 0; background: transparent; color: var(--ink); font-weight: 400; text-align: left; }
+.rp button.rp-option:hover, .rp button.rp-option:focus-visible { background: #f1effd; outline: none; }
+.rp button.rp-option.picked { background: var(--blue-soft); color: #3b25c4; font-weight: 600; }
+
+.rp-calendar { display: flex; width: 460px; overflow: hidden; border-radius: 16px; }
+.rp-presets { display: flex; flex: 1; flex-direction: column; gap: 4px; padding: 12px; border-right: 1px solid var(--line); background: var(--blue-tint); }
+.rp button.rp-preset { padding: 10px; border: 0; background: transparent; color: #3b25c4; font-size: 13px; text-align: left; }
+.rp button.rp-preset:hover { background: var(--blue-soft); }
+.rp-month { display: flex; flex: none; flex-direction: column; gap: 10px; width: 312px; padding: 14px; }
+.rp-month-head, .rp-month-foot { display: flex; align-items: center; justify-content: space-between; gap: 10px; }
+.rp-month-foot { padding-top: 10px; border-top: 1px solid var(--line); }
+.rp button.rp-nav { display: flex; align-items: center; justify-content: center; width: 38px; height: 38px; padding: 0; }
+.rp-week, .rp-days { display: grid; grid-template-columns: repeat(7, 1fr); text-align: center; }
+.rp-week { color: var(--muted); font-size: 11px; font-weight: 600; }
+.rp-days { row-gap: 3px; }
+.rp button.rp-day { height: 36px; padding: 0; border: 0; border-radius: 10px; background: transparent; box-shadow: none; color: var(--ink); font-size: 13px; font-weight: 400; transition: none; }
+.rp button.rp-day:hover { background: var(--blue-soft); }
+.rp button.rp-day.other { color: #b3b1c4; }
+.rp button.rp-day.between { border-radius: 0; background: var(--blue-soft); color: #3b25c4; }
+.rp button.rp-day.start { border-radius: 10px 0 0 10px; }
+.rp button.rp-day.end { border-radius: 0 10px 10px 0; }
+.rp button.rp-day.start.end { border-radius: 10px; }
+.rp button.rp-day.start, .rp button.rp-day.end { background: var(--blue); color: var(--white); font-weight: 700; }
+.rp button.rp-done { border-color: var(--blue); background: var(--blue); color: var(--white); }
+
+@media (max-width: 600px) {
+  .rp-calendar { flex-direction: column; width: min(312px, calc(100vw - 56px)); }
+  .rp-presets { flex-direction: row; flex-wrap: wrap; border-right: 0; border-bottom: 1px solid var(--line); }
+  .rp-month { width: 100%; }
+}
 
 @media (max-width: 600px) { .rp { padding: 10px; } .rp-bar input { max-width: none; } }

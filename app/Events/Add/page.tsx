@@ -6,7 +6,7 @@ import {
 } from "react";
 import { createPortal } from "react-dom";
 import {
-  Bold, CalendarDays, Check, ChevronDown, ChevronLeft, ChevronRight, Clock, ImagePlus, Italic, List, Trash2, Underline, ArrowRight, Copy, Eye, LayoutGrid, MapPin, MoreVertical, Plus, Search, User, UsersRound, X, ArrowLeft, Building2, Percent, RotateCcw, Save, Ticket,
+  Bold, CalendarDays, Check, ChevronDown, ChevronLeft, ChevronRight, Clock, ImagePlus, Italic, List, Trash2, Underline, ArrowRight, Copy, Eye, LayoutGrid, MapPin, MoreVertical, Plus, Search, User, UsersRound, X, ArrowLeft, Building2, Percent, RotateCcw, Save, Ticket, Pencil,
 } from "lucide-react";
 import { useRouter, useSearchParams } from "next/navigation";
 import "../Events.css";
@@ -51,13 +51,17 @@ const common = {
   ],
 };
 
-const make = (id, name, artist, status, eventStart, eventEnd, sold, colors) => ({
+const make = (id, name, artist, status, eventStart, eventEnd, sold, colors, club = "Thalaasa", type = "Music") => ({
   ...common,
   id,
   number: 260 + id,
   name,
   artist,
   artists: [{ name: artist, image: "" }],
+  club,
+  venue: VENUES[club] || common.venue,
+  type,
+  categories: [type],
   status,
   eventStart,
   eventEnd,
@@ -66,13 +70,23 @@ const make = (id, name, artist, status, eventStart, eventEnd, sold, colors) => (
   image: poster(name, ...colors),
 });
 
+const VENUES = {
+  Thalaasa: "Thalassa, Siolim, Goa",
+  "Goa Club": "Goa Club, Baga, Goa",
+  Rizztixx: "Rizztixx Arena, Anjuna, Goa",
+};
+
 const SAMPLE_EVENTS = [
-  make(1, "Test Event", "AP Dhillon", "Ongoing", "2026-12-22T20:00", "2026-12-23T02:00", 10, ["#2c1a3a", "#d9788f"]),
-  make(2, "New Year Bash", "DJ Snake", "Upcoming", "2026-12-31T20:00", "2027-01-01T03:00", 120, ["#14304a", "#3fa7a0"]),
-  make(3, "Sunset Sessions", "ARGY", "Upcoming", "2027-01-10T17:00", "2027-01-10T23:00", 45, ["#5a2a14", "#e8a14a"]),
-  make(4, "Beach Techno", "&Me", "Draft", "2027-01-24T21:00", "2027-01-25T03:00", 0, ["#1f2a1c", "#7ca864"]),
-  make(5, "Bollywood Night", "Nucleya", "Completed", "2026-12-05T20:00", "2026-12-06T02:00", 186, ["#3a1430", "#b04a8a"]),
-  make(6, "Monsoon Party", "Ritviz", "Cancelled", "2026-11-14T19:00", "2026-11-15T01:00", 30, ["#20262e", "#6b7a90"]),
+  make(1, "Test Event", "AP Dhillon", "Ongoing", "2026-12-28T12:00", "2026-12-28T23:00", 10, ["#2c1a3a", "#d9788f"]),
+  make(7, "Pool Splash", "DJ Chetas", "Ongoing", "2026-12-28T13:00", "2026-12-28T19:00", 142, ["#14304a", "#3fa7a0"], "Goa Club", "Pool Party"),
+  make(8, "Indie Live", "Prateek Kuhad", "Ongoing", "2026-12-28T14:00", "2026-12-28T22:00", 96, ["#5a2a14", "#e8a14a"], "Rizztixx", "Concert"),
+  make(9, "Day Groove", "Lost Stories", "Ongoing", "2026-12-28T11:00", "2026-12-28T18:00", 64, ["#1f2a1c", "#7ca864"], "Thalaasa", "Day Party"),
+  make(10, "Winter Carnival", "Nikhil Chinapa", "Ongoing", "2026-12-27T16:00", "2026-12-29T02:00", 171, ["#3a1430", "#b04a8a"], "Goa Club", "Festival"),
+  make(2, "New Year Bash", "DJ Snake", "Upcoming", "2026-12-31T20:00", "2027-01-01T03:00", 120, ["#14304a", "#3fa7a0"], "Rizztixx", "Nightlife"),
+  make(3, "Sunset Sessions", "ARGY", "Upcoming", "2027-01-10T17:00", "2027-01-10T23:00", 45, ["#5a2a14", "#e8a14a"], "Thalaasa", "Music"),
+  make(4, "Beach Techno", "&Me", "Draft", "2027-01-24T21:00", "2027-01-25T03:00", 0, ["#1f2a1c", "#7ca864"], "Goa Club", "Nightlife"),
+  make(5, "Bollywood Night", "Nucleya", "Completed", "2026-12-05T20:00", "2026-12-06T02:00", 186, ["#3a1430", "#b04a8a"], "Rizztixx", "Nightlife"),
+  make(6, "Monsoon Party", "Ritviz", "Cancelled", "2026-11-14T19:00", "2026-11-15T01:00", 30, ["#20262e", "#6b7a90"], "Thalaasa", "Festival"),
 ];
 
 /* =====================================================
@@ -247,11 +261,6 @@ const time12 = (t) => {
   const [h, m] = t.split(":").map(Number);
   return `${h % 12 || 12}:${pad2(m)} ${h >= 12 ? "PM" : "AM"}`;
 };
-
-const TIME_OPTIONS = Array.from({ length: 48 }, (_, i) => {
-  const value = `${pad2(Math.floor(i / 2))}:${i % 2 ? "30" : "00"}`;
-  return { value, title: time12(value) };
-});
 
 // Always 6 weeks (42 cells), weeks start on Monday
 const buildGrid = (view) => {
@@ -914,26 +923,129 @@ function Select({
   );
 }
 
-/* Time of day, every 30 minutes, in the same select style */
+/* Time of day picked on a clock face: hour first, then minutes */
 function TimeSelect({ value, onChange, disabled, ariaLabel }) {
-  const options =
-    value && !TIME_OPTIONS.some((o) => o.value === value)
-      ? [...TIME_OPTIONS, { value, title: time12(value) }].sort((a, b) =>
-          a.value.localeCompare(b.value)
-        )
-      : TIME_OPTIONS;
+  const [open, setOpen] = useState(false);
+  const [mode, setMode] = useState("hour");
+
+  const anchorRef = useRef(null);
+  const popRef = useRef(null);
+  const close = useCallback(() => setOpen(false), []);
+  const pos = usePopover(open, close, anchorRef, popRef, { width: 264, preferBelow: true });
+
+  const [h24, minute] = (value || "20:00").split(":").map(Number);
+  const hour = h24 % 12 || 12;
+  const pm = h24 >= 12;
+
+  const set = (h, m, isPm) =>
+    onChange(`${pad2((h % 12) + (isPm ? 12 : 0))}:${pad2(m)}`);
+
+  const pickHour = (h) => {
+    set(h, minute, pm);
+    setMode("minute");
+  };
+
+  /* a click anywhere on the dial picks the nearest hour / exact minute */
+  const onDial = (e) => {
+    const r = e.currentTarget.getBoundingClientRect();
+    const x = e.clientX - r.left - r.width / 2;
+    const y = e.clientY - r.top - r.height / 2;
+    const turn = (Math.atan2(x, -y) / (2 * Math.PI) + 1) % 1;
+
+    if (mode === "hour") pickHour(Math.round(turn * 12) || 12);
+    else set(hour, Math.round(turn * 60) % 60, pm);
+  };
+
+  const numbers = Array.from({ length: 12 }, (_, i) =>
+    mode === "hour" ? i || 12 : i * 5
+  );
+  const angle = mode === "hour" ? (hour % 12) * 30 : minute * 6;
 
   return (
-    <Select
-      ariaLabel={ariaLabel}
-      avatar={false}
-      disabled={disabled}
-      icon={<Clock size={15} />}
-      onChange={onChange}
-      options={options}
-      placeholder="Time"
-      value={value}
-    />
+    <div className="ux-select" ref={anchorRef}>
+      <button
+        type="button"
+        className={`ux-trigger${open ? " is-open" : ""}`}
+        aria-label={ariaLabel}
+        aria-haspopup="dialog"
+        aria-expanded={open}
+        disabled={disabled}
+        onClick={() => {
+          setMode("hour");
+          setOpen((o) => !o);
+        }}
+      >
+        <span className="ux-icon">
+          <Clock size={15} />
+        </span>
+        <span className={`ux-value${value ? "" : " is-placeholder"}`}>
+          {value ? time12(value) : "Time"}
+        </span>
+      </button>
+
+      {open &&
+        createPortal(
+          <div ref={popRef} role="dialog" aria-label="Choose time" className="ux-pop ae-clock" style={popStyle(pos)}>
+            <div className="ae-clock-head">
+              <button type="button" className={mode === "hour" ? "is-on" : ""} onClick={() => setMode("hour")}>
+                {pad2(hour)}
+              </button>
+              <b>:</b>
+              <button type="button" className={mode === "minute" ? "is-on" : ""} onClick={() => setMode("minute")}>
+                {pad2(minute)}
+              </button>
+
+              <span className="ae-clock-ampm">
+                {["AM", "PM"].map((x) => (
+                  <button
+                    key={x}
+                    type="button"
+                    className={pm === (x === "PM") ? "is-on" : ""}
+                    onClick={() => set(hour, minute, x === "PM")}
+                  >
+                    {x}
+                  </button>
+                ))}
+              </span>
+            </div>
+
+            <div className="ae-clock-face" onClick={onDial}>
+              <i className="ae-clock-hand" style={{ transform: `rotate(${angle}deg)` }} />
+
+              {numbers.map((n, i) => (
+                <button
+                  key={n}
+                  type="button"
+                  className={n === (mode === "hour" ? hour : minute) ? "is-on" : ""}
+                  style={{
+                    left: `${50 + 39 * Math.sin((i * Math.PI) / 6)}%`,
+                    top: `${50 - 39 * Math.cos((i * Math.PI) / 6)}%`,
+                  }}
+                  onClick={(e) => {
+                    e.stopPropagation();
+                    if (mode === "hour") pickHour(n);
+                    else set(hour, n, pm);
+                  }}
+                >
+                  {mode === "hour" ? n : pad2(n)}
+                </button>
+              ))}
+            </div>
+
+            <button
+              type="button"
+              className="ae-clock-done"
+              onClick={() => {
+                if (!value) set(hour, minute, pm);
+                setOpen(false);
+              }}
+            >
+              Done
+            </button>
+          </div>,
+          portalHost(anchorRef.current)
+        )}
+    </div>
   );
 }
 
@@ -1314,15 +1426,28 @@ function SectionCard({ id, number, title, subtitle, action, children }) {
   );
 }
 
-function ImageUpload({ image, onPick, onClear, label, hint, ratio }) {
+function ImageUpload({ image, onPick, onClear, label, hint, ratio, iconsOnImage }) {
   return (
     <div className="ae-upload">
       {image ? (
         <>
           <div className="ae-upload-preview" style={{ aspectRatio: ratio }}>
             <img src={image.preview} alt={`${label} preview`} />
+
+            {iconsOnImage && (
+              <div className="ae-cover-icons">
+                <label title="Edit image">
+                  <Pencil size={15} />
+                  <input type="file" accept="image/*" hidden aria-label="Edit image" onChange={onPick} />
+                </label>
+                <button type="button" title="Delete image" aria-label="Delete image" onClick={onClear}>
+                  <Trash2 size={15} />
+                </button>
+              </div>
+            )}
           </div>
 
+          {!iconsOnImage && (
           <div className="ae-upload-actions">
             <label className="ae-btn ae-btn-sm">
               <ImagePlus size={14} />
@@ -1339,6 +1464,7 @@ function ImageUpload({ image, onPick, onClear, label, hint, ratio }) {
               Delete
             </button>
           </div>
+          )}
         </>
       ) : (
         <label className="ae-dropzone" style={{ aspectRatio: ratio }}>
@@ -1349,6 +1475,97 @@ function ImageUpload({ image, onPick, onClear, label, hint, ratio }) {
         </label>
       )}
     </div>
+  );
+}
+
+/* Dropdown with the chosen values as chips. Type to filter.
+   allowCustom lets you add a value that is not in the list (artists). */
+function PickList({ id, options, value, onChange, placeholder, allowCustom, invalid }) {
+  const [open, setOpen] = useState(false);
+  const [text, setText] = useState("");
+
+  const anchorRef = useRef(null);
+  const popRef = useRef(null);
+  const close = useCallback(() => setOpen(false), []);
+  const pos = usePopover(open, close, anchorRef, popRef, { minWidth: 200 });
+
+  const typed = text.trim();
+  const needle = typed.toLowerCase();
+  const left = options.filter(
+    (o) => !value.includes(o) && o.toLowerCase().includes(needle)
+  );
+  const isNew =
+    allowCustom && typed &&
+    ![...options, ...value].some((o) => o.toLowerCase() === needle);
+
+  const add = (item) => {
+    if (!value.includes(item)) onChange([...value, item]);
+    setText("");
+  };
+
+  return (
+    <>
+      <div className="ae-pick" ref={anchorRef}>
+        <input
+          id={id}
+          className={`ae-input${invalid ? " has-error" : ""}`}
+          autoComplete="off"
+          placeholder={placeholder}
+          value={text}
+          onFocus={() => setOpen(true)}
+          onClick={() => setOpen(true)}
+          onChange={(e) => {
+            setText(e.target.value);
+            setOpen(true);
+          }}
+          onKeyDown={(e) => {
+            if (e.key === "Enter") {
+              e.preventDefault();
+              if (isNew) add(typed);
+              else if (left[0]) add(left[0]);
+            } else if (e.key === "Tab") setOpen(false);
+          }}
+        />
+        <ChevronDown size={16} aria-hidden="true" />
+      </div>
+
+      {open &&
+        createPortal(
+          <ul ref={popRef} role="listbox" className="ux-pop ux-menu ae-pick-menu" style={popStyle(pos)}>
+            {[...left, ...(isNew ? [typed] : [])].map((item) => (
+              <li
+                key={item}
+                role="option"
+                aria-selected="false"
+                className="ux-option"
+                onMouseDown={(e) => e.preventDefault()}
+                onClick={() => add(item)}
+              >
+                {isNew && item === typed ? `Add "${item}"` : item}
+              </li>
+            ))}
+            {!left.length && !isNew && <li className="ae-pick-empty">Nothing more to add</li>}
+          </ul>,
+          portalHost(anchorRef.current)
+        )}
+
+      {value.length > 0 && (
+        <div className="ae-chips ae-chips-gap">
+          {value.map((item) => (
+            <button
+              key={item}
+              type="button"
+              className="ae-chip is-removable"
+              aria-label={`Remove ${item}`}
+              onClick={() => onChange(value.filter((x) => x !== item))}
+            >
+              {item}
+              <X size={13} />
+            </button>
+          ))}
+        </div>
+      )}
+    </>
   );
 }
 
@@ -1982,7 +2199,6 @@ function AddEventForm({
   if (!seed.current) seed.current = buildSeed(event, makeTicket, data);
 
   const [form, setForm] = useState(seed.current.form);
-  const [artistDraft, setArtistDraft] = useState("");
   const [eventImage, setEventImage] = useState(seed.current.eventImage);
   const [layoutImage, setLayoutImage] = useState(seed.current.layoutImage);
   const [tickets, setTickets] = useState(seed.current.tickets);
@@ -2043,7 +2259,6 @@ function AddEventForm({
     setTickets(next.tickets);
     setEventImage(next.eventImage);
     setLayoutImage(next.layoutImage);
-    setArtistDraft("");
     setTried(false);
 
     baseline.current = signatureOf(
@@ -2087,16 +2302,6 @@ function AddEventForm({
     }));
   };
 
-  const addArtist = () => {
-    const value = artistDraft.trim();
-
-    if (value && !form.artists.includes(value)) {
-      updateField("artists", [...form.artists, value]);
-    }
-
-    setArtistDraft("");
-  };
-
   const handleTicketChange = (id, field, value) => {
     setTickets((prev) =>
       prev.map((ticket) =>
@@ -2105,7 +2310,21 @@ function AddEventForm({
     );
   };
 
-  const addTicket = () => setTickets((prev) => [...prev, makeTicket()]);
+  /* what is still empty in a ticket card */
+  const missingIn = (t) =>
+    [
+      !t.type && "Ticket Type",
+      t.price === "" && "Ticket Price",
+      !(num(t.total) > 0) && "Total Tickets",
+      !(num(t.passes) > 0) && "Passes Per Ticket",
+    ].filter(Boolean);
+
+  const unfinished = tickets.findIndex((t) => missingIn(t).length > 0);
+
+  const addTicket = () => {
+    if (unfinished >= 0) return;
+    setTickets((prev) => [...prev, makeTicket()]);
+  };
 
   const removeTicket = (id) =>
     setTickets((prev) => prev.filter((ticket) => ticket.id !== id));
@@ -2128,7 +2347,6 @@ function AddEventForm({
     setTickets(first.tickets);
     setEventImage(first.eventImage);
     setLayoutImage(first.layoutImage);
-    setArtistDraft("");
     setTried(false);
   };
 
@@ -2541,54 +2759,37 @@ function AddEventForm({
         </div>
 
         <form onSubmit={handleSubmit} noValidate>
-          <div className="ae-layout">
-            {/* PROGRESS RAIL */}
+          {/* PROGRESS BAR (stays at the top) */}
 
-            <nav className="ae-card ae-rail ae-sticky" aria-label="Form sections">
-              <div className="ae-rail-head">
-                <div>
-                  <b>Progress</b>
-                  <span>
-                    {doneCount} of {requiredIds.length}
-                  </span>
-                </div>
+          <nav className="ae-topbar" aria-label="Form sections">
+            <div className="ae-topbar-head">
+              <b>Progress</b>
+              <span>{doneCount} of {requiredIds.length} done</span>
+            </div>
 
-                <div className="ae-progress">
-                  <i style={{ width: `${progress}%` }} />
-                </div>
-              </div>
+            <div className="ae-progress">
+              <i style={{ width: `${progress}%` }} />
+            </div>
 
+            <div className="ae-topbar-steps">
               {SECTIONS.map((section, index) => {
                 const isDone = !!done[section.id];
                 const edited = isEdit && changed[section.id];
 
                 return (
-                  <button
-                    key={section.id}
-                    type="button"
-                    className={`ae-step${edited ? " is-changed" : ""}`}
-                    onClick={() => scrollToId(section.id)}
-                  >
+                  <button key={section.id} type="button" className="ae-step" onClick={() => scrollToId(section.id)}>
                     <span className={`ae-dot${isDone ? " is-done" : ""}`}>
                       {isDone ? <Check size={12} strokeWidth={3} /> : index + 1}
                     </span>
-
-                    <span className="ae-step-label">{section.label}</span>
-
-                    {edited && (
-                      <span className="ae-step-edited" title="Edited">
-                        Edited
-                      </span>
-                    )}
-
-                    {!edited && section.optional && (
-                      <span className="ae-step-optional">Optional</span>
-                    )}
+                    <span>{section.label}</span>
+                    {edited && <span className="ae-step-edited">Edited</span>}
                   </button>
                 );
               })}
-            </nav>
+            </div>
+          </nav>
 
+          <div className="ae-layout">
             {/* MAIN FORM */}
 
             <div className="ae-main">
@@ -2685,6 +2886,7 @@ function AddEventForm({
                       label="Upload Image"
                       hint="JPG or PNG, 4:5"
                       ratio="4 / 5"
+                      iconsOnImage
                       onPick={(e) => handleImage(e, setEventImage)}
                       onClear={() => setEventImage(null)}
                     />
@@ -2706,91 +2908,52 @@ function AddEventForm({
                       />
                     </Field>
 
-                    <Field label="Language" required error={err.language}>
-                      <ChipGroup
-                        label="Languages"
+                    <Field label="Language" required htmlFor="ae-language" error={err.language}>
+                      <PickList
+                        id="ae-language"
+                        placeholder="Select language"
+                        invalid={!!err.language}
                         options={languageOptions}
                         value={form.language}
-                        onToggle={(v) => toggleIn("language", v)}
+                        onChange={(v) => updateField("language", v)}
                       />
                     </Field>
 
-                    <Field label="Genres" required error={err.genres}>
-                      <ChipGroup
-                        label="Genres"
+                    <Field label="Genres" required htmlFor="ae-genres" error={err.genres}>
+                      <PickList
+                        id="ae-genres"
+                        placeholder="Select genre"
+                        invalid={!!err.genres}
                         options={genreOptions}
                         value={form.genres}
-                        onToggle={(v) => toggleIn("genres", v)}
+                        onChange={(v) => updateField("genres", v)}
                       />
                     </Field>
                   </div>
                 </div>
 
                 <div className="ae-stack ae-gap-top">
-                  <Field label="Categories" required error={err.categories}>
-                    <ChipGroup
-                      label="Categories"
+                  <Field label="Categories" required htmlFor="ae-categories" error={err.categories}>
+                    <PickList
+                      id="ae-categories"
+                      placeholder="Select category"
+                      invalid={!!err.categories}
                       options={categoryOptions}
                       value={form.categories}
-                      onToggle={(v) => toggleIn("categories", v)}
+                      onChange={(v) => updateField("categories", v)}
                     />
                   </Field>
 
-                  <Field
-                    label="Artist/s"
-                    required
-                    htmlFor="ae-artist"
-                    error={err.artists}
-                    hint="Type a name and press Enter."
-                  >
-                    <div className="ae-inline">
-                      <input
-                        id="ae-artist"
-                        list="ae-artist-list"
-                        className={`ae-input${err.artists ? " has-error" : ""}`}
-                        placeholder="Add artist"
-                        value={artistDraft}
-                        onChange={(e) => setArtistDraft(e.target.value)}
-                        onKeyDown={(e) => {
-                          if (e.key === "Enter") {
-                            e.preventDefault();
-                            addArtist();
-                          }
-                        }}
-                      />
-
-                      <datalist id="ae-artist-list">
-                        {ARTIST_SUGGESTIONS.map((item) => (
-                          <option key={item} value={item} />
-                        ))}
-                      </datalist>
-
-                      <button type="button" className="ae-btn" onClick={addArtist}>
-                        Add
-                      </button>
-                    </div>
-
-                    {form.artists.length > 0 && (
-                      <div className="ae-chips ae-chips-gap">
-                        {form.artists.map((artist) => (
-                          <button
-                            key={artist}
-                            type="button"
-                            className="ae-chip is-removable"
-                            aria-label={`Remove ${artist}`}
-                            onClick={() =>
-                              updateField(
-                                "artists",
-                                form.artists.filter((x) => x !== artist)
-                              )
-                            }
-                          >
-                            {artist}
-                            <X size={13} />
-                          </button>
-                        ))}
-                      </div>
-                    )}
+                  <Field label="Artist/s" required htmlFor="ae-artist" error={err.artists} hint="Pick from the list, or type a new name and press Enter.">
+                    <PickList
+                      id="ae-artist"
+                      placeholder="Select or add artist"
+                      allowCustom
+                      invalid={!!err.artists}
+                      options={ARTIST_SUGGESTIONS}
+                      value={form.artists}
+                      onChange={(v) => updateField("artists", v)}
+                    />
                   </Field>
                 </div>
               </SectionCard>
@@ -3075,12 +3238,19 @@ function AddEventForm({
                     type="button"
                     className="ae-btn ae-btn-primary"
                     onClick={addTicket}
+                    disabled={unfinished >= 0}
                   >
                     <Plus size={15} />
                     Add Ticket
                   </button>
                 }
               >
+                {unfinished >= 0 && (
+                  <p className="ae-callout ae-ticket-lock" role="status">
+                    To add another ticket, fill {missingIn(tickets[unfinished]).join(", ")} in ticket {unfinished + 1}.
+                  </p>
+                )}
+
                 <div className="ae-pills">
                   <div className="ae-pill">
                     <b>{tickets.length}</b>
@@ -3344,7 +3514,7 @@ function AddEventForm({
                   className="ae-preview-poster"
                   style={
                     eventImage
-                      ? { backgroundImage: `url(${eventImage.preview})` }
+                      ? { backgroundImage: `url("${eventImage.preview}")` }
                       : undefined
                   }
                 >

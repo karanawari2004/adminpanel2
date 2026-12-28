@@ -243,7 +243,6 @@ export default function LibraryPage() {
   const data = useSyncExternalStore(subscribeLibrary, getLibrarySnapshot, () => SAMPLE);
   const [active, setActive] = useState<TabKey>("artists");
   const [search, setSearch] = useState("");
-  const [filter, setFilter] = useState("");
   const [menuId, setMenuId] = useState<number | null>(null);
   const [editId, setEditId] = useState<number | null>(null); // null = new item
   const [form, setForm] = useState<Record<string, string>>({});
@@ -258,7 +257,8 @@ export default function LibraryPage() {
     }
   };
 
-  const needle = filter.trim().toLowerCase();
+  // the table filters as the user types
+  const needle = search.trim().toLowerCase();
   const rows = data[active].filter((row) =>
     view.fields.some((f) => plainText(String(row[f.key] ?? "")).toLowerCase().includes(needle))
   );
@@ -266,7 +266,6 @@ export default function LibraryPage() {
   const changeTab = (key: TabKey) => {
     setActive(key);
     setSearch("");
-    setFilter("");
     setMenuId(null);
   };
 
@@ -363,24 +362,15 @@ export default function LibraryPage() {
       </div>
 
       <section className="lb-card">
-        <form
-          className="lb-filters"
-          onSubmit={(e) => {
-            e.preventDefault();
-            setFilter(search);
-          }}
-        >
+        <div className="lb-filters" role="search">
           <input
-            aria-label="Search"
-            placeholder={`Search ${view.item.toLowerCase()}`}
+            type="search"
+            aria-label={`Search ${view.item.toLowerCase()}`}
+            placeholder={`Search ${view.item.toLowerCase()}...`}
             value={search}
-            onChange={(e) => {
-              setSearch(e.target.value);
-              if (!e.target.value) setFilter("");
-            }}
+            onChange={(e) => setSearch(e.target.value)}
           />
-          <button type="submit" className="lb-secondary">Apply filters</button>
-        </form>
+        </div>
 
         <div className="lb-scroll">
           <table className="lb-table">

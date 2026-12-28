@@ -71,7 +71,7 @@ const NAV_SECTIONS: NavSection[] = [
       { label: "Create Event", href: "/Events/Add", icon: PlusCircle, module: "events", action: "create" },
       { label: "Devices", href: "/devices", icon: Smartphone, module: "devices", action: "view" },
       { label: "Venue & Table Booking", href: "/VenueandTableBooking", icon: Armchair, module: "bookings", action: "view" },
-      { label: "Configurations", href: "/configurations", icon: Settings, module: "settings", action: "view" },
+      { label: "Configurations", href: "/Configurations", icon: Settings, module: "settings", action: "view" },
     ],
   },
   {
@@ -127,6 +127,9 @@ export default function Sidebar({
   const [clubOpen, setClubOpen] = useState(false);
 
   const [profileOpen, setProfileOpen] = useState(false);
+
+  const [confirmLogout, setConfirmLogout] = useState(false);
+  const logoutDialog = useRef<HTMLDialogElement>(null);
 
   const closeTimer = useRef<ReturnType<typeof setTimeout> | null>(null);
 
@@ -208,6 +211,12 @@ export default function Sidebar({
     return () => mq.removeEventListener("change", onChange);
   }, [onClose]);
 
+  // showModal keeps focus inside the dialog and draws it above the sidebar
+  useEffect(() => {
+    const dialog = logoutDialog.current;
+    if (confirmLogout && dialog && !dialog.open) dialog.showModal();
+  }, [confirmLogout]);
+
   // Full view: opened by button click on desktop, or mobile drawer
   const expanded = desktopExpanded || mobileOpen;
 
@@ -224,8 +233,13 @@ export default function Sidebar({
     onClose?.();
   };
 
-  const handleLogout = () => {
+  const askLogout = () => {
     setProfileOpen(false);
+    setConfirmLogout(true);
+  };
+
+  const handleLogout = () => {
+    setConfirmLogout(false);
     closeSidebar();
 
     if (onLogout) {
@@ -491,7 +505,7 @@ export default function Sidebar({
                 <button
                   type="button"
                   className={styles["logout-btn"]}
-                  onClick={handleLogout}
+                  onClick={askLogout}
                 >
                   <LogOut size={18} />
                   Logout
@@ -520,6 +534,43 @@ export default function Sidebar({
           </div>
         </div>
       </aside>
+
+      {/* LOGOUT CONFIRMATION */}
+      {confirmLogout && (
+        <dialog
+          ref={logoutDialog}
+          className={styles["logout-dialog"]}
+          aria-labelledby="logout-title"
+          aria-describedby="logout-text"
+          onClose={() => setConfirmLogout(false)}
+          onKeyDown={(e) => {
+            // Escape closes only this dialog, not the mobile drawer behind it
+            if (e.key === "Escape") e.stopPropagation();
+          }}
+          onClick={(e) => {
+            if (e.target === e.currentTarget) setConfirmLogout(false);
+          }}
+        >
+          <div className={styles["logout-dialog-body"]}>
+            <h2 id="logout-title">Log out?</h2>
+            <p id="logout-text">You will need to sign in again to continue.</p>
+
+            <div className={styles["logout-dialog-actions"]}>
+              <button
+                type="button"
+                autoFocus
+                className={styles["dialog-cancel"]}
+                onClick={() => setConfirmLogout(false)}
+              >
+                Cancel
+              </button>
+              <button type="button" className={styles["dialog-confirm"]} onClick={handleLogout}>
+                Logout
+              </button>
+            </div>
+          </div>
+        </dialog>
+      )}
     </>
   );
 }

@@ -78,7 +78,6 @@ export default function TransactionHistoryPage() {
   const [tab, setTab] = useState<Tab>("history");
   const [data, setData] = useState<Record<Tab, Row[]>>(START_DATA);
   const [search, setSearch] = useState("");
-  const [filter, setFilter] = useState("");
   const [menu, setMenu] = useState<string | null>(null);
   const [form, setForm] = useState<Record<string, string> | null>(null);
 
@@ -87,7 +86,7 @@ export default function TransactionHistoryPage() {
   const rows = data[tab];
   const mainKey = columns[0].key;
 
-  const needle = filter.trim().toLowerCase();
+  const needle = search.trim().toLowerCase();
   const visible = rows.filter((row) =>
     columns.some((c) => (row[c.key] || "").toLowerCase().includes(needle))
   );
@@ -104,24 +103,14 @@ export default function TransactionHistoryPage() {
     return () => window.removeEventListener("keydown", onKey);
   }, []);
 
-  const clearFilter = () => {
-    setSearch("");
-    setFilter("");
-  };
-
   const changeTab = (next: Tab) => {
     setTab(next);
     setMenu(null);
-    clearFilter();
+    setSearch("");
   };
 
   const openAdd = () =>
     setForm(columns.some((c) => c.key === "status") ? { status: "Pending" } : {});
-
-  const applyFilters = (e: FormEvent) => {
-    e.preventDefault();
-    setFilter(search);
-  };
 
   const save = (e: FormEvent) => {
     e.preventDefault();
@@ -137,7 +126,7 @@ export default function TransactionHistoryPage() {
         : [...all[tab], row],
     }));
 
-    clearFilter();
+    setSearch("");
     setForm(null);
   };
 
@@ -202,21 +191,16 @@ export default function TransactionHistoryPage() {
       </div>
 
       <section className="tx-card">
-        <form className="tx-filters" onSubmit={applyFilters}>
+        <div className="tx-filters">
           <input
+            type="search"
             className="tx-input"
-            placeholder="Search or filter by status"
-            aria-label="Search or filter by status"
+            placeholder="Search"
+            aria-label="Search"
             value={search}
-            onChange={(e) => {
-              setSearch(e.target.value);
-              if (!e.target.value) setFilter("");
-            }}
+            onChange={(e) => setSearch(e.target.value)}
           />
-          <button type="submit" className="tx-btn">
-            Apply filters
-          </button>
-        </form>
+        </div>
 
         <div className="tx-table-wrap">
           <table className="tx-table">

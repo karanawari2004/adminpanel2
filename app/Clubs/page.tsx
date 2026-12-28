@@ -172,13 +172,13 @@ function BackgroundField({
   return (
     <div className="cl-field">
       <label htmlFor={id}>{label}<Star /></label>
-      <div className="cl-bg-preview">
+      <label className="cl-bg-preview cl-pick" htmlFor={id} title={image ? "Change image" : "Choose image"}>
         {image ? (
           <img alt={`${label} preview`} src={image.url} style={{ opacity }} />
         ) : (
           <span>No Image</span>
         )}
-      </div>
+      </label>
       <input
         accept="image/*"
         aria-invalid={error ? true : undefined}
@@ -470,7 +470,7 @@ function ClubEditor({
   const displayNameLocked = Boolean(club?.billing?.displayName);
 
   return (
-    <form className="cl-editor" noValidate ref={formRef} onBlur={handleBlur} onSubmit={submit}>
+    <form className="cl-editor" noValidate autoComplete="off" ref={formRef} onBlur={handleBlur} onSubmit={submit}>
       <div className="cl-editor-head">
         <div>
           <button className="cl-back" onClick={onClose} type="button">
@@ -575,9 +575,10 @@ function ClubEditor({
               <div className="cl-field cl-full">
                 <label htmlFor="club-logo">Club Logo<Star /></label>
                 <div className="cl-logo-row">
-                  <div className="cl-logo-preview">
+                  <label className="cl-logo-preview cl-pick" htmlFor="club-logo"
+                    title={form.logo ? "Change image" : "Choose image"}>
                     {form.logo ? <img alt="Club logo preview" src={form.logo.url} /> : <span>No Image</span>}
-                  </div>
+                  </label>
                   <input {...a11y("club-logo")} accept="image/*" id="club-logo" type="file"
                     onChange={pickImage("logo", 600)} />
                   {form.logo && (
@@ -771,7 +772,9 @@ function ClubEditor({
                 ))}
               </div>
             ) : (
-              <div className="cl-gallery-empty">No Gallery Images Yet.</div>
+              <label className="cl-gallery-empty cl-pick" htmlFor="club-gallery" title="Choose images">
+                No Gallery Images Yet. Click to add.
+              </label>
             )}
 
             <label className={`cl-secondary cl-add-images${form.gallery.length >= 10 ? " is-disabled" : ""}`}>

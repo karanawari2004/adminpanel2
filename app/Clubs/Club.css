@@ -24,6 +24,10 @@
 .cl-page input[type=range]{width:100%;accent-color:#5333ed}
 .cl-page input[type=file]{max-width:100%;font-size:13px}
 
+/* hides Safari's contact and password AutoFill icons inside text boxes */
+.cl-page input::-webkit-contacts-auto-fill-button,
+.cl-page input::-webkit-credentials-auto-fill-button{display:none!important;visibility:hidden;pointer-events:none;position:absolute;right:0}
+
 /* bottom space keeps the row menu from being cut off */
 .cl-scroll{overflow-x:auto;padding-bottom:70px;margin-bottom:-60px}
 .cl-table{width:100%;min-width:560px;border-collapse:collapse;text-align:left;font-size:14px}
@@ -79,6 +83,9 @@
 .cl-logo-preview{width:80px;height:80px}
 .cl-logo-preview img{width:100%;height:100%;object-fit:contain}
 .cl-bg-preview{height:110px}
+.cl-field .cl-bg-preview,.cl-field .cl-logo-preview{font-weight:400}
+.cl-pick{cursor:pointer}
+.cl-pick:hover{border-color:#5333ed;background-color:#f0eefc}
 .cl-bg-preview img{width:100%;height:100%;object-fit:cover}
 .cl-bg-grid{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:16px}
 .cl-opacity-head{display:flex;justify-content:space-between;font-size:13px}
@@ -99,7 +106,7 @@
 .cl-gallery-item{position:relative;aspect-ratio:4/3;overflow:hidden;border-radius:10px;cursor:grab}
 .cl-gallery-item img{width:100%;height:100%;object-fit:cover}
 .cl-gallery-item button{position:absolute;top:6px;right:6px;display:flex;align-items:center;justify-content:center;width:28px;height:28px;border:0;border-radius:8px;background:rgba(21,19,47,.75);color:#fff;cursor:pointer}
-.cl-gallery-empty{margin-bottom:16px;padding:32px;border:1px dashed #c9c6e6;border-radius:12px;color:#6b6a80;text-align:center;font-size:14px}
+.cl-gallery-empty{display:block;margin-bottom:16px;padding:32px;border:1px dashed #c9c6e6;border-radius:12px;color:#6b6a80;text-align:center;font-size:14px}
 .cl-add-images{position:relative;margin-right:12px}
 .cl-add-images:focus-within{outline:2px solid #5333ed}
 .cl-add-images.is-disabled{opacity:.5;cursor:not-allowed}

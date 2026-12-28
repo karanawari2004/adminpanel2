@@ -85,8 +85,8 @@
 
 .add-event-page form { width: 100%; }
 
-.ae-layout { display: grid; grid-template-columns: 220px minmax(0, 1fr) 280px; align-items: start; gap: 16px; }
-.ae-sticky { position: sticky; top: 14px; }
+.ae-layout { display: grid; grid-template-columns: minmax(0, 1fr) 280px; align-items: start; gap: 16px; }
+.ae-sticky { position: sticky; top: calc(var(--ae-top, 0px) + 118px); }
 .ae-main { display: flex; flex-direction: column; gap: 16px; min-width: 0; }
 
 .ae-card {
@@ -97,7 +97,7 @@
   border-radius: var(--r-card);
   background: var(--glass);
   box-shadow: inset 0 1px 0 var(--rz-edge), var(--rz-shadow);
-  scroll-margin-top: 14px;
+  scroll-margin-top: calc(var(--ae-top, 0px) + 118px);
 }
 
 .ae-card-head { display: flex; align-items: center; flex-wrap: wrap; gap: 12px; margin-bottom: 18px; }
@@ -276,12 +276,11 @@
 
 /* the live preview goes first, then the rail */
 @media (max-width: 1400px) {
-  .ae-layout { grid-template-columns: 220px minmax(0, 1fr); }
+  .ae-layout { grid-template-columns: minmax(0, 1fr); }
   .ae-preview { display: none; }
 }
 @media (max-width: 960px) {
   .ae-layout { grid-template-columns: minmax(0, 1fr); }
-  .add-event-page .ae-rail { display: none; }
 }
 @media (max-width: 760px) {
   .ae-actionbar { bottom: 6px; }
@@ -312,3 +311,40 @@
 .add-event-page .ae-btn-danger { color: #c93b55; }
 .add-event-page.rz-dark :is(h1, h2, h3, h4, .ae-label, .ae-row b) { color: var(--text); }
 .add-event-page.rz-dark :is(.ae-card, .ae-rail, .ae-row, .ae-pill, .ae-ticket, .ae-dropzone, .ae-input, .ae-editor, .ae-chip, .ae-btn:not(.ae-btn-primary), .event-back-button, .event-cancel-button) { background: var(--rz-field); border-color: var(--rz-line); color: var(--text); }
+
+/* ---------- progress bar fixed at the top ----------
+   If your app has its own fixed top header, set --ae-top to its height. */
+.ae-topbar { position: sticky; top: var(--ae-top, 0px); z-index: 30; margin-bottom: 16px; padding: 12px 14px 8px; border: 1px solid #E7E7F1; border-radius: 10px; background: #FFFFFF; box-shadow: 0 8px 20px -16px rgba(23, 23, 46, 0.45); }
+.ae-topbar-head { display: flex; justify-content: space-between; margin-bottom: 8px; }
+.ae-topbar-head span { color: var(--muted); font-size: 0.8rem; }
+.ae-topbar-steps { display: flex; gap: 4px; margin-top: 8px; overflow-x: auto; scrollbar-width: thin; }
+.add-event-page .ae-topbar .ae-step { flex: 1 0 auto; width: auto; white-space: nowrap; }
+
+/* ---------- edit / delete on the cover image ---------- */
+.ae-upload-preview { position: relative; }
+.ae-cover-icons { position: absolute; top: 8px; right: 8px; display: flex; gap: 6px; }
+.add-event-page .ae-cover-icons :is(label, button) { display: grid; place-items: center; width: 34px; height: 34px; padding: 0; border: 0; border-radius: 8px; background: rgba(255, 255, 255, 0.94); color: #5236ED; box-shadow: 0 2px 8px rgba(0, 0, 0, 0.25); cursor: pointer; }
+.add-event-page .ae-cover-icons button { color: #c93b55; }
+
+/* ---------- dropdowns (light) ---------- */
+.ae-pick { position: relative; }
+.add-event-page .ae-pick .ae-input { padding-right: 40px; }
+.ae-pick > svg { position: absolute; top: 16px; right: 14px; color: var(--muted); pointer-events: none; }
+#ux-portal .ae-pick-menu { overflow-y: auto; border: 1px solid #E4E1FA; background: #FAFAFF; color: #17172E; }
+#ux-portal .ae-pick-menu .ux-option:hover { background: #EDEBFD; color: #5236ED; }
+.ae-pick-empty { padding: 10px 12px; color: #667085; }
+.ae-ticket-lock { margin: 0 0 4px; }
+
+/* ---------- clock time picker ---------- */
+#ux-portal .ae-clock { padding: 12px; border: 1px solid #E4E1FA; border-radius: 12px; background: #FFFFFF; color: #17172E; overflow-y: auto; }
+#ux-portal .ae-clock button { min-height: 0; padding: 0; border: 0; background: transparent; color: inherit; font: inherit; cursor: pointer; }
+.ae-clock-head { display: flex; align-items: center; gap: 4px; margin-bottom: 10px; }
+#ux-portal .ae-clock-head > button { width: 52px; height: 42px; border-radius: 8px; background: #F6F5FE; font-size: 1.4rem; }
+#ux-portal .ae-clock-head > button.is-on { background: #EDEBFD; color: #5236ED; }
+.ae-clock-ampm { display: flex; gap: 4px; margin-left: auto; }
+#ux-portal .ae-clock-ampm button { width: 40px; height: 32px; border-radius: 8px; background: #F6F5FE; font-size: 0.78rem; }
+.ae-clock-face { position: relative; width: 224px; height: 224px; margin: 0 auto; border-radius: 50%; background: #F6F5FE; cursor: pointer; }
+#ux-portal .ae-clock-face button { position: absolute; z-index: 1; width: 32px; height: 32px; margin: -16px 0 0 -16px; border-radius: 50%; font-size: 0.82rem; }
+#ux-portal .ae-clock button.is-on:is(.ae-clock-face button, .ae-clock-ampm button) { background: #5236ED; color: #FFFFFF; }
+.ae-clock-hand { position: absolute; bottom: 50%; left: calc(50% - 1px); width: 2px; height: 34%; background: #5236ED; transform-origin: bottom center; }
+#ux-portal .ae-clock .ae-clock-done { display: block; width: 100%; height: 36px; margin-top: 10px; border-radius: 8px; background: #5236ED; color: #FFFFFF; }

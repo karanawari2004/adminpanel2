@@ -69,7 +69,6 @@ export default function DevicesPage() {
   const [assignments, setAssignments] = useState<Row[]>(START_ASSIGNMENTS);
 
   const [search, setSearch] = useState("");
-  const [filter, setFilter] = useState("");
 
   const [menu, setMenu] = useState<string | null>(null);
   const [form, setForm] = useState<Record<string, string> | null>(null);
@@ -86,7 +85,7 @@ export default function DevicesPage() {
   const rows = isDevices ? devices : scopedAssignments;
   const setRows = isDevices ? setDevices : setAssignments;
 
-  const needle = filter.trim().toLowerCase();
+  const needle = search.trim().toLowerCase();
   const visible = rows.filter((row) =>
     columns.some((c) => (row[c.key] || "").toLowerCase().includes(needle))
   );
@@ -112,7 +111,6 @@ export default function DevicesPage() {
   const changeTab = (next: Tab) => {
     setTab(next);
     setSearch("");
-    setFilter("");
     setMenu(null);
   };
 
@@ -122,11 +120,6 @@ export default function DevicesPage() {
         ? { product: "RIZZSCAN", status: "Online", club: selectedClub || "" }
         : { club: selectedClub || "" }
     );
-
-  const applyFilters = (e: FormEvent) => {
-    e.preventDefault();
-    setFilter(search);
-  };
 
   const save = (e: FormEvent) => {
     e.preventDefault();
@@ -148,9 +141,8 @@ export default function DevicesPage() {
       ]);
     }
 
-    /* show the saved row even if a filter was on */
+    /* show the saved row even if a search was on */
     setSearch("");
-    setFilter("");
     setForm(null);
   };
 
@@ -217,21 +209,16 @@ export default function DevicesPage() {
       </div>
 
       <section className="dv-card">
-        <form className="dv-filters" onSubmit={applyFilters}>
+        <div className="dv-filters">
           <input
+            type="search"
             className="dv-input"
-            placeholder="Search or filter by status"
-            aria-label="Search or filter by status"
+            placeholder="Search"
+            aria-label="Search"
             value={search}
-            onChange={(e) => {
-              setSearch(e.target.value);
-              if (!e.target.value) setFilter("");
-            }}
+            onChange={(e) => setSearch(e.target.value)}
           />
-          <button type="submit" className="dv-btn">
-            Apply filters
-          </button>
-        </form>
+        </div>
 
         <div className="dv-table-wrap">
           <table className="dv-table">
