@@ -3,7 +3,8 @@
 // Event list shared by /Events, /Events/Add and /Events/Details.
 // Swap these functions for API calls when the backend is ready.
 import { useSyncExternalStore } from "react";
-import { keyOf } from "./shared";
+
+export const keyOf = (item) => item?.id ?? item?.number;
 
 const LIST_KEY = "rz-list"; // the list after you add, edit or delete
 const SEED_KEY = "rz-seed"; // the sample events from page.tsx

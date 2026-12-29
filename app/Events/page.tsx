@@ -104,10 +104,6 @@ const formatCurrency = (value, options = {}) =>
 const useLocaleChange = () => {};
 
 /* =====================================================
-   SHARED PARTS
-===================================================== */
-
-/* =====================================================
    OPTIONS
 ===================================================== */
 
@@ -193,8 +189,6 @@ const formatWhen = (value) => {
   });
 };
 
-// NOTE: the field name "CatagoryDescription" is kept as is, because
-// saved events (and EventDetails) may already read it by that name.
 const makeTicket = () => ({
   id: `${Date.now()}-${Math.random().toString(36).slice(2, 7)}`,
   type: "",
@@ -213,7 +207,6 @@ const scrollToId = (id) => {
   if (el) el.scrollIntoView({ behavior: "smooth", block: "start" });
 };
 
-// Same key is used for the table rows and for opening the details page
 const keyOf = (event) => event.id ?? event.number;
 
 /* ---------- date helpers ---------- */
@@ -242,7 +235,6 @@ const fmtShort = (d) =>
 const fmtMonth = (d) =>
   d.toLocaleDateString(getLocale(), { month: "long", year: "numeric" });
 
-// "2026-11-20T20:00"  <->  { date: Date, time: "20:00" }
 const splitDT = (value) => {
   if (!value) return { date: null, time: "" };
   const [d, t = ""] = value.split("T");
@@ -266,7 +258,6 @@ const TIME_OPTIONS = Array.from({ length: 48 }, (_, i) => {
   return { value, title: time12(value) };
 });
 
-// Always 6 weeks (42 cells), weeks start on Monday
 const buildGrid = (view) => {
   const y = view.getFullYear();
   const m = view.getMonth();
@@ -278,10 +269,6 @@ const buildGrid = (view) => {
   });
 };
 
-/* Reads the date formats events are saved in:
-   2026-12-20T20:00 · 2026-12-20 · 20-12-2026 · 20/12/2026 (day first)
-   20 Dec 2026 · Sun, 20 Dec, 8:00 PM · Dec 20, 2026
-   A date without a year is read as the current year. */
 const MONTHS = "jan feb mar apr may jun jul aug sep oct nov dec".split(" ");
 
 const buildDate = (y, m, d, text) => {
@@ -303,7 +290,6 @@ const parseLoose = (value) => {
 
   const text = String(value).trim();
 
-  // a time zone is given: let the browser convert it to local time
   if (/^\d{4}-\d{2}-\d{2}T.*(Z|[+-]\d{2}:?\d{2})$/i.test(text)) {
     const d = new Date(text);
     return Number.isNaN(d.getTime()) ? null : d;
@@ -339,13 +325,11 @@ const parseLoose = (value) => {
   );
 };
 
-/* events from the form, the sample data or an API may name these differently */
 const rawStartOf = (item) =>
   item.eventStart || item.startDate || item.start_date || item.eventDate || item.date;
 
 const rawEndOf = (item) => item.eventEnd || item.endDate || item.end_date;
 
-/* first and last calendar day of an event */
 const daysOf = (item) => {
   const start = parseLoose(rawStartOf(item));
   if (!start) return null;
@@ -354,14 +338,12 @@ const daysOf = (item) => {
   const end = parseLoose(rawEndOf(item));
   if (!end) return { from, to: from };
 
-  // a night that ends before 8 AM still belongs to the previous day
   const early = hasClock(rawEndOf(item)) && end.getHours() < 8;
   const to = early ? addDays(end, -1) : startOfDay(end);
 
   return { from, to: to < from ? from : to };
 };
 
-// Quick ranges shown at the top of the calendar (list filter only)
 const DATE_PRESETS = [
   {
     label: "Today",
@@ -425,13 +407,6 @@ const initialsOf = (title) => {
 
 /* =====================================================
    THEME DETECTION (light / dark)
-   Order of checks:
-   1. data-theme / data-bs-theme / data-mode / data-color-scheme
-   2. class names such as "dark", "dark-mode", "light"
-   3. the real background colour of the layout around this page
-   4. the page text colour
-   5. the system setting
-   Pass theme="light" or theme="dark" to force one.
 ===================================================== */
 
 const THEME_ATTRS = [
@@ -475,7 +450,6 @@ const detectDark = (startEl) => {
 
   const roots = ancestorsOf(startEl);
 
-  // 1 + 2. explicit attributes and class names (nearest element wins)
   for (const el of roots) {
     for (const attr of THEME_ATTRS) {
       const v = el.getAttribute(attr);
@@ -491,19 +465,16 @@ const detectDark = (startEl) => {
       return false;
   }
 
-  // 3. the first visible background around the page
   for (const el of roots) {
     const c = parseColor(getComputedStyle(el).backgroundColor);
 
     if (c && c.a > 0.6) return luminanceOf(c) < 0.45;
   }
 
-  // 4. the page text colour
   const text = parseColor(getComputedStyle(document.body).color);
 
   if (text) return luminanceOf(text) > 0.55;
 
-  // 5. the system setting
   return Boolean(
     window.matchMedia &&
       window.matchMedia("(prefers-color-scheme: dark)").matches
@@ -513,8 +484,6 @@ const detectDark = (startEl) => {
 function useDarkMode(theme, rootRef) {
   const [dark, setDark] = useState(false);
 
-  // Layout effect: the theme is known before the first paint, so there is
-  // no flash of the wrong colours when the page opens.
   useLayoutEffect(() => {
     if (theme === "light" || theme === "dark") return undefined;
 
@@ -522,7 +491,6 @@ function useDarkMode(theme, rootRef) {
 
     update();
 
-    // Theme toggles usually flip a class a moment after the click
     const onClick = () => {
       setTimeout(update, 60);
       setTimeout(update, 400);
@@ -560,10 +528,6 @@ function useDarkMode(theme, rootRef) {
 
 /* =====================================================
    HOST FLUSH
-   Adds .rz-host to every wrapper between this page and the shell,
-   and .rz-shell to the element that holds the sidebar + page, so the
-   page frame sits right next to the sidebar (no blue strip / gap).
-   The classes are removed again when the page unmounts.
 ===================================================== */
 
 const SIDEBAR_SELECTOR =
@@ -604,10 +568,7 @@ function useHostFlush(rootRef, watch) {
 }
 
 /* =====================================================
-   POPOVER (shared by the select, the calendar and the row menu)
-   Rendered directly under <body>, so no parent transform,
-   filter or overflow can shift or clip it. The wrapper copies
-   the page classes, so light/dark variables still apply.
+   POPOVER
 ===================================================== */
 
 const portalHost = (anchor) => {
@@ -628,19 +589,17 @@ const portalHost = (anchor) => {
   return host;
 };
 
-const POP_GAP = 8; // space between field and popup
-const POP_EDGE = 8; // minimum space from screen edge
-const LIST_MAX = 300; // tallest dropdown list
+const POP_GAP = 8;
+const POP_EDGE = 8;
+const LIST_MAX = 300;
 
-// Scroll just enough for the popup to fit under its field. Works for the
-// window and for a scrolling wrapper around the page.
 const makeRoomBelow = (anchor, pop, width) => {
   pop.style.width = `${width}px`;
 
   const r = anchor.getBoundingClientRect();
   let need = Math.min(
     Math.ceil(pop.offsetHeight + POP_GAP + POP_EDGE - (window.innerHeight - r.bottom)) + 4,
-    r.top - POP_EDGE // never push the field off the screen
+    r.top - POP_EDGE
   );
 
   for (let el = anchor.parentElement; el && need > 0; el = el.parentElement) {
@@ -667,11 +626,10 @@ function usePopover(open, close, anchorRef, popRef, options = {}) {
     const r = anchor.getBoundingClientRect();
     const vw = document.documentElement.clientWidth;
     const vh = window.innerHeight;
-    const isList = !width; // selects have no fixed width
+    const isList = !width;
 
     const w = Math.min(width || Math.max(r.width, minWidth), vw - POP_EDGE * 2);
 
-    // set the width first, so the measured height is correct
     pop.style.width = `${w}px`;
     const natural = pop.scrollHeight + pop.offsetHeight - pop.clientHeight;
 
@@ -681,19 +639,17 @@ function usePopover(open, close, anchorRef, popRef, options = {}) {
     const above = r.top - POP_GAP - POP_EDGE;
 
     let top;
-    let side = null; // left position when placed beside the field
+    let side = null;
 
     if (h <= below) {
       top = r.bottom + POP_GAP;
     } else if (h <= above) {
       top = r.top - POP_GAP - h;
     } else if (isList) {
-      // use the bigger side and let the list scroll
       const down = below >= above;
       h = Math.max(down ? below : above, Math.min(h, 160));
       top = down ? r.bottom + POP_GAP : r.top - POP_GAP - h;
     } else {
-      // no room above or below: sit beside the field, never on top of it
       top = r.top + r.height / 2 - h / 2;
       if (r.left - POP_GAP - POP_EDGE >= w) side = r.left - POP_GAP - w;
       else if (vw - r.right - POP_GAP - POP_EDGE >= w) side = r.right + POP_GAP;
@@ -719,7 +675,6 @@ function usePopover(open, close, anchorRef, popRef, options = {}) {
 
     place();
 
-    // measure once more after the browser has finished laying out
     const frame = requestAnimationFrame(place);
     return () => cancelAnimationFrame(frame);
   }, [open, place, preferBelow, width, anchorRef, popRef]);
@@ -741,7 +696,6 @@ function usePopover(open, close, anchorRef, popRef, options = {}) {
       if (e.key === "Escape") close();
     };
 
-    // ignore scrolling inside the popup itself
     const onScroll = (e) => {
       if (popRef.current?.contains(e.target)) return;
       place();
@@ -777,7 +731,6 @@ const popStyle = (pos) =>
 
 /* =====================================================
    CUSTOM SELECT
-   size: "md" (forms) · "compact" (toolbar) · "mini" (dense filters)
 ===================================================== */
 
 function Select({
@@ -810,7 +763,6 @@ function Select({
 
   const selected = items.find((i) => i.value === value);
 
-  // Keep the highlighted option in view
   useEffect(() => {
     if (!open || !popRef.current) return;
     popRef.current
@@ -927,7 +879,6 @@ function Select({
   );
 }
 
-/* Time of day, every 30 minutes, in the same select style */
 function TimeSelect({ value, onChange, disabled, ariaLabel }) {
   const options =
     value && !TIME_OPTIONS.some((o) => o.value === value)
@@ -1164,8 +1115,6 @@ function DateRangePicker({
   );
 }
 
-/* A date range plus a start time and an end time.
-   Keeps the "YYYY-MM-DDTHH:mm" strings the form already uses. */
 function ScheduleRange({
   label,
   required,
@@ -1365,7 +1314,6 @@ function ImageUpload({ image, onPick, onClear, label, hint, ratio }) {
   );
 }
 
-/* Text area with a working B / I / U / list toolbar */
 function RichField({
   id,
   label,
@@ -1420,25 +1368,13 @@ function RichField({
           <button type="button" aria-label="Bold" onClick={() => format("bold")}>
             <Bold size={15} />
           </button>
-          <button
-            type="button"
-            aria-label="Italic"
-            onClick={() => format("italic")}
-          >
+          <button type="button" aria-label="Italic" onClick={() => format("italic")}>
             <Italic size={15} />
           </button>
-          <button
-            type="button"
-            aria-label="Underline"
-            onClick={() => format("underline")}
-          >
+          <button type="button" aria-label="Underline" onClick={() => format("underline")}>
             <Underline size={15} />
           </button>
-          <button
-            type="button"
-            aria-label="Bulleted list"
-            onClick={() => format("list")}
-          >
+          <button type="button" aria-label="Bulleted list" onClick={() => format("list")}>
             <List size={15} />
           </button>
         </div>
@@ -1468,7 +1404,6 @@ function RichField({
   );
 }
 
-/* Page header: title with a lilac accent word and a subtitle */
 function PageTop({ title, accent, subtitle }) {
   return (
     <header className="rz-top">
@@ -1482,10 +1417,6 @@ function PageTop({ title, accent, subtitle }) {
   );
 }
 
-/* =====================================================
-   ADD EVENT FORM
-===================================================== */
-
 const EVENT_FORM_DATA = {
   SECTIONS, LANGUAGES, GENRES, CATEGORIES, ORGANISERS, CLUBS, EMPLOYEES,
   ARTIST_SUGGESTIONS, TICKET_TYPES, GST_OPTIONS, num, money, formatWhen,
@@ -1496,7 +1427,6 @@ const EVENT_FORM_UI = {
   PageTop, Select, ScheduleRange, Switch, ToggleRow, Field, ChipGroup,
   SectionCard, ImageUpload, RichField,
 };
-
 
 /* =====================================================
    EVENTS LIST · HELPERS
@@ -1530,9 +1460,6 @@ const dayLabel = (d) =>
 const clockLabel = (d) =>
   d.toLocaleTimeString(getLocale(), { hour: "numeric", minute: "2-digit" });
 
-
-/* Pages render only in the browser: they use window, localStorage and the
-   visitor's clock, which the server does not have. */
 function useMounted() {
   const [mounted, setMounted] = useState(false);
   useEffect(() => setMounted(true), []);
@@ -1543,16 +1470,13 @@ function useMounted() {
    EVENT LIST STORE
 ===================================================== */
 
-// Event list shared by /Events, /Events/Add and /Events/Details.
-// Swap these functions for API calls when the backend is ready.
-
-const LIST_KEY = "rz-list"; // the list after you add, edit or delete
-const SEED_KEY = "rz-seed"; // the sample events from page.tsx
-const LATE_KEY = "rz-late"; // set if a change was made before the samples loaded
+const LIST_KEY = "rz-list";
+const SEED_KEY = "rz-seed";
+const LATE_KEY = "rz-late";
 
 const EMPTY = [];
 let seed = null;
-let cache = null; // the changed list
+let cache = null;
 let cacheRaw = null;
 const listeners = new Set();
 
@@ -1568,7 +1492,7 @@ const save = (key, value) => {
   try {
     sessionStorage.setItem(key, JSON.stringify(value));
   } catch {
-    /* no storage (server, or blocked): the list stays in memory */
+    /* no storage */
   }
 };
 
@@ -1592,7 +1516,6 @@ const seedEvents = (events) => {
   seed = events;
   save(SEED_KEY, events);
 
-  /* "Create Event" was used first: add the samples after that new event */
   if (load(LATE_KEY)) {
     save(LIST_KEY, [...(load(LIST_KEY) || []), ...events]);
     save(LATE_KEY, false);
@@ -1616,21 +1539,15 @@ const subscribe = (fn) => {
 const useEvents = () =>
   useSyncExternalStore(subscribe, read, () => EMPTY);
 
-/* ids arrive from the URL as text, so compare as text */
-const findEvent = (events, id) =>
-  id == null ? undefined : events.find((e) => String(keyOf(e)) === id);
-
 const detailsUrl = (key) =>
   `/Events/Details?id=${encodeURIComponent(key)}`;
 
-// Gives the sample events to the list (Add and Details read them too)
 seedEvents(SAMPLE_EVENTS);
 
 /* =====================================================
    EVENTS PAGE
 ===================================================== */
 
-// Everything the "When" column needs, from either the form fields or the sample data
 const whenOf = (item) => {
   const rawStart = rawStartOf(item);
   const start = parseLoose(rawStart);
@@ -1655,8 +1572,6 @@ const whenOf = (item) => {
   };
 };
 
-// Sold / capacity / price range. Reads the form's ticketDetails first, then
-// capacity-style fields. Adjust here if your data uses different names.
 const ticketStats = (item) => {
   const list = Array.isArray(item.ticketDetails) ? item.ticketDetails : [];
   const sold = num(item.sold);
@@ -1692,7 +1607,6 @@ const artistsOf = (item) =>
     .map((name) => name.trim())
     .filter(Boolean);
 
-/* Three-dot menu at the end of each row */
 function RowMenu({ name, onView, onDuplicate, onDelete }) {
   const [open, setOpen] = useState(false);
 
@@ -1711,7 +1625,6 @@ function RowMenu({ name, onView, onDuplicate, onDelete }) {
     fn();
   };
 
-  // Clicks and keys here must not open the row's details page
   return (
     <div
       className="ev-menu"
@@ -1774,7 +1687,6 @@ function RowMenu({ name, onView, onDuplicate, onDelete }) {
   );
 }
 
-/* One event in the Cards view */
 function EventCard({ item, index, onView, onDuplicate, onDelete }) {
   const when = whenOf(item);
   const tix = ticketStats(item);
@@ -1867,21 +1779,18 @@ const startOf = (item) => parseLoose(rawStartOf(item));
 const daysUntil = (d) =>
   Math.round((startOfDay(d) - startOfDay(new Date())) / 864e5);
 
-/* Event types of one event (form and API data may use either field) */
 const typesOf = (item) =>
   Array.from(new Set([item.type, ...[].concat(item.categories || [])].filter(Boolean)));
 
-/* Everything the single search box looks at */
 const searchText = (item) =>
   [item.name, item.artist, item.club, item.venue, item.number, ...typesOf(item)]
     .filter(Boolean)
     .join(" ")
     .toLowerCase();
 
-/* Live events of all clubs, one line per club */
 function LiveEvents({ events, onOpen }) {
   const [club, setClub] = useState("");
-  const [opened, setOpened] = useState(null); // null = the first club is open
+  const [opened, setOpened] = useState(null);
 
   const groups = {};
   events
@@ -1891,13 +1800,11 @@ function LiveEvents({ events, onOpen }) {
       (groups[name] = groups[name] || []).push(e);
     });
 
-  // busiest club first
   const clubs = Object.keys(groups).sort(
     (a, b) => groups[b].length - groups[a].length || a.localeCompare(b)
   );
   const total = clubs.reduce((sum, name) => sum + groups[name].length, 0);
 
-  // if the chosen club has nothing live any more, show all clubs
   const picked = groups[club] ? club : "";
   const shown = picked ? [picked] : clubs;
   const openName = picked || (opened === null ? clubs[0] : opened);
@@ -1985,7 +1892,6 @@ function LiveEvents({ events, onOpen }) {
   );
 }
 
-/* The next event + events that are selling slowly */
 function Highlights({ events, onOpen }) {
   const statusIs = (e, s) => String(e.status || "").toLowerCase() === s;
 
@@ -1995,7 +1901,6 @@ function Highlights({ events, onOpen }) {
 
   const main = upcoming[0];
 
-  /* slow = less than 30% sold with 7 days or less to go */
   const slow = upcoming
     .filter((e) => {
       const { capacity, pct } = ticketStats(e);
@@ -2133,7 +2038,6 @@ function Highlights({ events, onOpen }) {
   );
 }
 
-/* colour group of an event in the calendar */
 const kindOf = (item) => {
   const s = statusKey(item.status);
   if (s === "cancelled") return "cancelled";
@@ -2149,7 +2053,6 @@ const CAL_LEGEND = [
   ["cancelled", "Cancelled"],
 ];
 
-/* Month view + a clear agenda list. Weeks start on Monday. */
 function EventCalendar({ events, month, onMonth, onOpen }) {
   const [expanded, setExpanded] = useState(null);
 
@@ -2338,7 +2241,6 @@ function EventsList({ theme = "auto" }) {
   const [statusFilter, setStatusFilter] = useState("");
   const [dateRange, setDateRange] = useState({ start: null, end: null });
 
-  /* "cards", "list" or "calendar", remembered in this browser */
   const [view, setView] = useState(() => {
     try {
       const saved = localStorage.getItem("ev-view");
@@ -2349,15 +2251,13 @@ function EventsList({ theme = "auto" }) {
   });
 
   const [month, setMonth] = useState(() => monthOf(new Date()));
-
-  /* last deleted event, kept for a few seconds so it can be restored */
   const [deleted, setDeleted] = useState(null);
 
   useEffect(() => {
     try {
       localStorage.setItem("ev-view", view);
     } catch {
-      /* storage is blocked: the choice just isn't remembered */
+      /* storage is blocked */
     }
   }, [view]);
 
@@ -2370,7 +2270,6 @@ function EventsList({ theme = "auto" }) {
 
   useHostFlush(rootRef);
 
-  // Press "/" anywhere on the list to jump to the search box
   useEffect(() => {
     const onKey = (e) => {
       if (e.key !== "/" || e.metaKey || e.ctrlKey || e.altKey) return;
@@ -2419,13 +2318,9 @@ function EventsList({ theme = "auto" }) {
 
     return eventList.filter((item) => {
       const isPast = isPastStatus(item.status);
-
       const matchesTab = tab === "past" ? isPast : !isPast;
-
       const matchesSearch = searchText(item).includes(needle);
-
       const matchesType = !typeFilter || typesOf(item).includes(typeFilter);
-
       const matchesStatus =
         !statusFilter ||
         String(item.status || "").toLowerCase() === statusFilter;
@@ -2451,9 +2346,6 @@ function EventsList({ theme = "auto" }) {
     });
   }, [eventList, tab, query, typeFilter, statusFilter, dateRange]);
 
-  /* The calendar shows current AND past events, so a date never looks empty
-     just because of the selected tab. Search, event type and status still apply.
-     The date range only moves the calendar to that month. */
   const calendarEvents = useMemo(() => {
     const needle = query.trim().toLowerCase();
 
@@ -2467,7 +2359,6 @@ function EventsList({ theme = "auto" }) {
     );
   }, [eventList, tab, query, typeFilter, statusFilter]);
 
-  /* show the month of the picked date range in the calendar */
   useEffect(() => {
     if (dateRange.start) setMonth(monthOf(dateRange.start));
   }, [dateRange.start]);
@@ -2529,8 +2420,6 @@ function EventsList({ theme = "auto" }) {
     setDateRange({ start: null, end: null });
   };
 
-  /* ---------- EVENTS LIST ---------- */
-
   return (
     <div
       ref={rootRef}
@@ -2544,15 +2433,9 @@ function EventsList({ theme = "auto" }) {
         />
 
         <div className="ev-content">
-          {/* LIVE EVENTS: ALL CLUBS */}
-
           <LiveEvents events={eventList} onOpen={(e) => openEvent(keyOf(e))} />
 
-          {/* NEXT EVENT + ATTENTION */}
-
           <Highlights events={eventList} onOpen={(e) => openEvent(keyOf(e))} />
-
-          {/* ACTIONS */}
 
           <div className="ev-bar">
             <div className="ev-tabs" role="group" aria-label="Status">
@@ -2613,7 +2496,11 @@ function EventsList({ theme = "auto" }) {
                 ))}
               </div>
 
-              <button className="admin-secondary-button" type="button">
+              <button
+                className="admin-secondary-button"
+                type="button"
+                onClick={() => router.push("/Clubs")}
+              >
                 <UsersRound size={16} />
                 Clubs
               </button>
@@ -2628,8 +2515,6 @@ function EventsList({ theme = "auto" }) {
               </button>
             </div>
           </div>
-
-          {/* SEARCH + EVENT TYPE + DATES */}
 
           <section className="ev-toolbar" aria-label="Filters">
             <div className="admin-search-bar ev-search">
@@ -2693,8 +2578,6 @@ function EventsList({ theme = "auto" }) {
             />
           )}
 
-          {/* EVENTS: CARDS */}
-
           {view === "cards" && (
             <div>
               {filteredEvents.length ? (
@@ -2722,195 +2605,193 @@ function EventsList({ theme = "auto" }) {
             </div>
           )}
 
-          {/* EVENTS: TABLE */}
-
           {view === "list" && (
-          <div className="ev-table-card">
-            <div className="ev-table-wrap">
-              <table className="ev-table">
-                <colgroup>
-                  <col className="ev-col-event" />
-                  <col className="ev-col-when" />
-                  <col className="ev-col-artist" />
-                  <col className="ev-col-tickets" />
-                  <col className="ev-col-status" />
-                  <col className="ev-col-menu" />
-                </colgroup>
+            <div className="ev-table-card">
+              <div className="ev-table-wrap">
+                <table className="ev-table">
+                  <colgroup>
+                    <col className="ev-col-event" />
+                    <col className="ev-col-when" />
+                    <col className="ev-col-artist" />
+                    <col className="ev-col-tickets" />
+                    <col className="ev-col-status" />
+                    <col className="ev-col-menu" />
+                  </colgroup>
 
-                <thead>
-                  <tr>
-                    <th>Event</th>
-                    <th>When</th>
-                    <th>Artist</th>
-                    <th>Tickets</th>
-                    <th>Status</th>
-                    <th>
-                      <span className="ev-sr">Actions</span>
-                    </th>
-                  </tr>
-                </thead>
+                  <thead>
+                    <tr>
+                      <th>Event</th>
+                      <th>When</th>
+                      <th>Artist</th>
+                      <th>Tickets</th>
+                      <th>Status</th>
+                      <th>
+                        <span className="ev-sr">Actions</span>
+                      </th>
+                    </tr>
+                  </thead>
 
-                <tbody>
-                  {filteredEvents.map((item, index) => {
-                    const when = whenOf(item);
-                    const tix = ticketStats(item);
-                    const artists = artistsOf(item);
-                    const firstArtist = artists[0] || "Not Assigned";
-                    const status = statusKey(item.status);
+                  <tbody>
+                    {filteredEvents.map((item, index) => {
+                      const when = whenOf(item);
+                      const tix = ticketStats(item);
+                      const artists = artistsOf(item);
+                      const firstArtist = artists[0] || "Not Assigned";
+                      const status = statusKey(item.status);
 
-                    const idText = String(item.number ?? "").startsWith("EV-")
-                      ? item.number
-                      : `#${item.number}`;
+                      const idText = String(item.number ?? "").startsWith("EV-")
+                        ? item.number
+                        : `#${item.number}`;
 
-                    const sub = [
-                      item.number != null && `Event ${idText}`,
-                      item.club,
-                      item.venue,
-                    ]
-                      .filter(Boolean)
-                      .join(" · ");
+                      const sub = [
+                        item.number != null && `Event ${idText}`,
+                        item.club,
+                        item.venue,
+                      ]
+                        .filter(Boolean)
+                        .join(" · ");
 
-                    return (
-                      <tr
-                        key={keyOf(item) ?? index}
-                        className="is-clickable"
-                        style={{ "--event-index": index }}
-                        tabIndex={0}
-                        aria-label={`View ${item.name}`}
-                        onClick={() => openEvent(keyOf(item))}
-                        onKeyDown={(e) => {
-                          if (e.key === "Enter" || e.key === " ") {
-                            e.preventDefault();
-                            openEvent(keyOf(item));
-                          }
-                        }}
-                      >
-                        <td>
-                          <div className="ev-event">
-                            <span
-                              className={`ev-tile g${hashOf(item.name) % 5}`}
-                              aria-hidden="true"
-                            >
-                              {item.image ? (
-                                <img src={item.image} alt="" />
-                              ) : (
-                                String(item.name || "?")
-                                  .trim()
-                                  .charAt(0)
-                                  .toUpperCase()
-                              )}
-                            </span>
-
-                            <div className="ev-event-text">
-                              <strong title={item.name}>{item.name}</strong>
-                              <small title={sub}>{sub}</small>
-                            </div>
-                          </div>
-                        </td>
-
-                        <td>
-                          {when.fallback ? (
-                            <span className="ev-when-fallback">
-                              {when.fallback}
-                            </span>
-                          ) : (
-                            <div className="ev-when">
-                              <span className="ev-date-badge">
-                                <small>{when.month}</small>
-                                <b>{when.day}</b>
+                      return (
+                        <tr
+                          key={keyOf(item) ?? index}
+                          className="is-clickable"
+                          style={{ "--event-index": index }}
+                          tabIndex={0}
+                          aria-label={`View ${item.name}`}
+                          onClick={() => openEvent(keyOf(item))}
+                          onKeyDown={(e) => {
+                            if (e.key === "Enter" || e.key === " ") {
+                              e.preventDefault();
+                              openEvent(keyOf(item));
+                            }
+                          }}
+                        >
+                          <td>
+                            <div className="ev-event">
+                              <span
+                                className={`ev-tile g${hashOf(item.name) % 5}`}
+                                aria-hidden="true"
+                              >
+                                {item.image ? (
+                                  <img src={item.image} alt="" />
+                                ) : (
+                                  String(item.name || "?")
+                                    .trim()
+                                    .charAt(0)
+                                    .toUpperCase()
+                                )}
                               </span>
 
-                              <div className="ev-when-text">
-                                <strong>{when.range}</strong>
-                                {when.time && <small>{when.time}</small>}
+                              <div className="ev-event-text">
+                                <strong title={item.name}>{item.name}</strong>
+                                <small title={sub}>{sub}</small>
                               </div>
                             </div>
-                          )}
-                        </td>
+                          </td>
 
-                        <td>
-                          <div className="ev-artist">
-                            <span
-                              className={`ev-artist-avatar tone-${
-                                TONES[hashOf(firstArtist) % TONES.length]
-                              }`}
-                              aria-hidden="true"
-                            >
-                              {initialsOf(firstArtist)}
-                            </span>
+                          <td>
+                            {when.fallback ? (
+                              <span className="ev-when-fallback">
+                                {when.fallback}
+                              </span>
+                            ) : (
+                              <div className="ev-when">
+                                <span className="ev-date-badge">
+                                  <small>{when.month}</small>
+                                  <b>{when.day}</b>
+                                </span>
 
-                            <div className="ev-artist-text">
-                              <strong title={artists.join(", ")}>
-                                {firstArtist}
-                                {artists.length > 1 && (
-                                  <em>+{artists.length - 1}</em>
-                                )}
-                              </strong>
-                              <small>{typesOf(item).join(", ")}</small>
-                            </div>
-                          </div>
-                        </td>
+                                <div className="ev-when-text">
+                                  <strong>{when.range}</strong>
+                                  {when.time && <small>{when.time}</small>}
+                                </div>
+                              </div>
+                            )}
+                          </td>
 
-                        <td>
-                          <div className="ev-tickets">
-                            <span className="ev-sold">
-                              <b>{formatNumber(tix.sold)}</b>
-                              {tix.capacity > 0 && ` / ${formatNumber(tix.capacity)}`} sold
-                            </span>
-
-                            {tix.capacity > 0 && (
-                              <div
-                                className="ev-progress"
-                                role="progressbar"
-                                aria-label="Tickets sold"
-                                aria-valuemin={0}
-                                aria-valuemax={100}
-                                aria-valuenow={Math.round(tix.pct)}
+                          <td>
+                            <div className="ev-artist">
+                              <span
+                                className={`ev-artist-avatar tone-${
+                                  TONES[hashOf(firstArtist) % TONES.length]
+                                }`}
+                                aria-hidden="true"
                               >
-                                <i style={{ width: `${tix.pct}%` }} />
+                                {initialsOf(firstArtist)}
+                              </span>
+
+                              <div className="ev-artist-text">
+                                <strong title={artists.join(", ")}>
+                                  {firstArtist}
+                                  {artists.length > 1 && (
+                                    <em>+{artists.length - 1}</em>
+                                  )}
+                                </strong>
+                                <small>{typesOf(item).join(", ")}</small>
                               </div>
-                            )}
+                            </div>
+                          </td>
 
-                            {tix.priceText && (
-                              <small className="ev-price">{tix.priceText}</small>
-                            )}
-                          </div>
-                        </td>
+                          <td>
+                            <div className="ev-tickets">
+                              <span className="ev-sold">
+                                <b>{formatNumber(tix.sold)}</b>
+                                {tix.capacity > 0 && ` / ${formatNumber(tix.capacity)}`} sold
+                              </span>
 
-                        <td>
-                          <span className={`admin-status-pill ${status}`}>
-                            <span className="admin-status-dot" />
-                            {item.status}
-                          </span>
-                        </td>
+                              {tix.capacity > 0 && (
+                                <div
+                                  className="ev-progress"
+                                  role="progressbar"
+                                  aria-label="Tickets sold"
+                                  aria-valuemin={0}
+                                  aria-valuemax={100}
+                                  aria-valuenow={Math.round(tix.pct)}
+                                >
+                                  <i style={{ width: `${tix.pct}%` }} />
+                                </div>
+                              )}
 
-                        <td className="ev-cell-menu">
-                          <RowMenu
-                            name={item.name}
-                            onView={() => openEvent(keyOf(item))}
-                            onDuplicate={() => duplicateEvent(item)}
-                            onDelete={() => deleteByKey(keyOf(item))}
-                          />
+                              {tix.priceText && (
+                                <small className="ev-price">{tix.priceText}</small>
+                              )}
+                            </div>
+                          </td>
+
+                          <td>
+                            <span className={`admin-status-pill ${status}`}>
+                              <span className="admin-status-dot" />
+                              {item.status}
+                            </span>
+                          </td>
+
+                          <td className="ev-cell-menu">
+                            <RowMenu
+                              name={item.name}
+                              onView={() => openEvent(keyOf(item))}
+                              onDuplicate={() => duplicateEvent(item)}
+                              onDelete={() => deleteByKey(keyOf(item))}
+                            />
+                          </td>
+                        </tr>
+                      );
+                    })}
+
+                    {filteredEvents.length === 0 && (
+                      <tr>
+                        <td className="ev-empty" colSpan={6}>
+                          No {tab} events match these filters.
                         </td>
                       </tr>
-                    );
-                  })}
+                    )}
+                  </tbody>
+                </table>
+              </div>
 
-                  {filteredEvents.length === 0 && (
-                    <tr>
-                      <td className="ev-empty" colSpan={6}>
-                        No {tab} events match these filters.
-                      </td>
-                    </tr>
-                  )}
-                </tbody>
-              </table>
+              <div className="ev-table-foot">
+                Showing {formatNumber(filteredEvents.length)} of {formatNumber(counts[tab])} {tab} events
+              </div>
             </div>
-
-            <div className="ev-table-foot">
-              Showing {formatNumber(filteredEvents.length)} of {formatNumber(counts[tab])} {tab} events
-            </div>
-          </div>
           )}
         </div>
 

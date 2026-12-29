@@ -1,6 +1,6 @@
 "use client";
 
-import { useEffect, useState, type FormEvent } from "react";
+import { useEffect, useState, type CSSProperties, type FormEvent, type MouseEvent } from "react";
 import Link from "next/link";
 import { Bell, Layers, MoreHorizontal, PanelLeft, Plus, Search, X } from "lucide-react";
 
@@ -50,17 +50,25 @@ const START_DATA: Record<DataKey, Row[]> = {
     { id: "1", ticket: "RT-2094", guest: "Ira D.", category: "General", status: "Paid", amount: "1500", event: "Goa Sunsplash" },
     { id: "2", ticket: "RT-2100", guest: "Mira S.", category: "VIP", status: "Paid", amount: "2000", event: "Goa Sunsplash" },
     { id: "3", ticket: "RT-2101", guest: "Ravi K.", category: "General", status: "Expired", amount: "500", event: "Goa Sunsplash" },
+    { id: "4", ticket: "RT-2102", guest: "Neha P.", category: "VIP", status: "Paid", amount: "2000", event: "Goa Sunsplash" },
+    { id: "5", ticket: "RT-2103", guest: "Arjun M.", category: "General", status: "Expired", amount: "500", event: "Goa Sunsplash" },
   ],
   tables: [
     { id: "1", table: "T01", guest: "Rhea S.", seats: "4", date: "2026-12-20", amount: "8000", status: "Paid" },
+    { id: "2", table: "T02", guest: "Neha P.", seats: "6", date: "2026-12-31", amount: "12000", status: "Paid" },
+    { id: "3", table: "T03", guest: "Arjun M.", seats: "2", date: "2026-12-31", amount: "4000", status: "Expired" },
   ],
 };
+
+/* keeps the column names visible while the rows scroll */
+const stickyHead: CSSProperties = { position: "sticky", top: 0, zIndex: 1, background: "#f4f4fa" };
 
 export default function TicketHistoryPage() {
   const [tab, setTab] = useState<Tab>("history");
   const [data, setData] = useState<Record<DataKey, Row[]>>(START_DATA);
   const [search, setSearch] = useState("");
   const [menu, setMenu] = useState<string | null>(null);
+  const [menuStyle, setMenuStyle] = useState<CSSProperties>({});
   const [form, setForm] = useState<Record<string, string> | null>(null);
 
   const current = TABS.find((t) => t.key === tab) ?? TABS[0];
@@ -87,6 +95,39 @@ export default function TicketHistoryPage() {
     window.addEventListener("keydown", onKey);
     return () => window.removeEventListener("keydown", onKey);
   }, []);
+
+  /* the menu is fixed on screen, so close it when anything scrolls */
+  useEffect(() => {
+    if (!menu) return;
+    const close = () => setMenu(null);
+
+    window.addEventListener("scroll", close, true);
+    window.addEventListener("resize", close);
+    return () => {
+      window.removeEventListener("scroll", close, true);
+      window.removeEventListener("resize", close);
+    };
+  }, [menu]);
+
+  /* fixed position keeps the menu from being cut off by the table scroll area */
+  const toggleMenu = (id: string, e: MouseEvent<HTMLButtonElement>) => {
+    if (menu === id) {
+      setMenu(null);
+      return;
+    }
+
+    const box = e.currentTarget.getBoundingClientRect();
+    const openUp = window.innerHeight - box.bottom < 150;
+
+    setMenuStyle({
+      position: "fixed",
+      top: openUp ? "auto" : box.bottom + 4,
+      bottom: openUp ? window.innerHeight - box.top + 4 : "auto",
+      right: document.documentElement.clientWidth - box.right,
+      left: "auto",
+    });
+    setMenu(id);
+  };
 
   const changeTab = (next: Tab) => {
     setTab(next);
@@ -145,10 +186,10 @@ export default function TicketHistoryPage() {
           <span>Dashboard / Ticket History</span>
         </div>
 
-        <Link href="/Events" className="th-btn th-btn-primary">
+        {/* <Link href="/Events" className="th-btn th-btn-primary">
           <Layers size={16} />
           Event tools
-        </Link>
+        </Link> */}
 
         <label className="th-global-search">
           <Search size={16} />
@@ -199,14 +240,15 @@ export default function TicketHistoryPage() {
           />
         </div>
 
-        <div className="th-table-wrap">
+        {/* scrolls up/down and left/right; change maxHeight to show more rows */}
+        <div className="th-table-wrap" style={{ maxHeight: 260, overflow: "auto" }}>
           <table className="th-table">
             <thead>
               <tr>
                 {columns.map((c) => (
-                  <th key={c.key}>{c.label}</th>
+                  <th key={c.key} style={stickyHead}>{c.label}</th>
                 ))}
-                <th aria-label="Actions" />
+                <th aria-label="Actions" style={stickyHead} />
               </tr>
             </thead>
 
@@ -223,7 +265,7 @@ export default function TicketHistoryPage() {
                       className="th-plain"
                       aria-label={`Actions for ${row[mainKey]}`}
                       aria-expanded={menu === row.id}
-                      onClick={() => setMenu(menu === row.id ? null : row.id)}
+                      onClick={(e) => toggleMenu(row.id, e)}
                     >
                       <MoreHorizontal size={18} />
                     </button>
@@ -231,7 +273,7 @@ export default function TicketHistoryPage() {
                     {menu === row.id && (
                       <>
                         <div className="th-menu-back" onClick={() => setMenu(null)} />
-                        <div className="th-menu">
+                        <div className="th-menu" style={menuStyle}>
                           {tab === "recovery" && (
                             <button type="button" onClick={() => recover(row)}>
                               Recover

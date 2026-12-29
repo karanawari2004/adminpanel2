@@ -1,6 +1,6 @@
 "use client";
 
-import { ChangeEvent, FocusEvent, FormEvent, useEffect, useRef, useState } from "react";
+import { ChangeEvent, DragEvent, FocusEvent, FormEvent, useEffect, useRef, useState } from "react";
 import {
   ArrowLeft, Building2, ChevronDown, ChevronRight, Globe, ImagePlus,
   MoreHorizontal, Pencil, Plus, ReceiptText, SlidersHorizontal, Trash2, X,
@@ -155,15 +155,102 @@ function FieldError({ id, message }: { id: string; message?: string }) {
 
 const Star = () => <b aria-hidden="true"> *</b>;
 
+/* Stops Safari contact AutoFill and password managers from adding icons in a box.
+   Safari ignores autocomplete="off" but skips fields whose name contains "search". */
+const noAutofill = (key: string) => ({
+  name: `${key}-search`,
+  autoComplete: "off",
+  "data-lpignore": "true",
+  "data-1p-ignore": true,
+  "data-bwignore": true,
+  "data-form-type": "other",
+});
+
+/* Image selection: click or drop a file, see the preview, change or remove it */
+function ImagePicker({
+  id, label, image, opacity = 1, variant, error, onSelect, onRemove,
+}: {
+  id: string;
+  label: string;
+  image: Img | null;
+  opacity?: number;
+  variant: "logo" | "wide";
+  error?: string;
+  onSelect: (file: File) => void;
+  onRemove: () => void;
+}) {
+  const [over, setOver] = useState(false);
+
+  const change = (event: ChangeEvent<HTMLInputElement>) => {
+    const file = event.target.files?.[0];
+    event.target.value = ""; // lets the same file be picked again
+    if (file) onSelect(file);
+  };
+
+  const drop = (event: DragEvent) => {
+    event.preventDefault();
+    setOver(false);
+    const file = event.dataTransfer.files?.[0];
+    if (file) onSelect(file);
+  };
+
+  return (
+    <div className={`cl-image is-${variant}`}>
+      <label
+        className={`cl-picker${over ? " is-over" : ""}${error ? " has-error" : ""}`}
+        htmlFor={id}
+        onDragOver={(e) => {
+          e.preventDefault();
+          setOver(true);
+        }}
+        onDragLeave={() => setOver(false)}
+        onDrop={drop}
+      >
+        {image ? (
+          <img alt={`${label} preview`} src={image.url} style={{ opacity }} />
+        ) : (
+          <span className="cl-picker-empty">
+            <ImagePlus size={22} />
+            {variant === "wide" && "Click or drop an image"}
+          </span>
+        )}
+        <input
+          accept="image/*"
+          aria-invalid={error ? true : undefined}
+          aria-required="true"
+          aria-describedby={error ? `${id}-error` : undefined}
+          className="cl-hidden-input"
+          id={id}
+          onChange={change}
+          type="file"
+        />
+      </label>
+
+      <div className="cl-image-actions">
+        <label className="cl-select" htmlFor={id}>
+          <ImagePlus size={14} />
+          {image ? "Change image" : "Select image"}
+        </label>
+        {image && (
+          <button className="cl-remove" onClick={onRemove} type="button">
+            <Trash2 size={14} /> Remove
+          </button>
+        )}
+      </div>
+      {image && <small className="cl-file-name">{image.name}</small>}
+    </div>
+  );
+}
+
 function BackgroundField({
-  id, label, image, opacity, error, onFile, onRemove, onOpacity,
+  id, label, image, opacity, error, onSelect, onRemove, onOpacity,
 }: {
   id: string;
   label: string;
   image: Img | null;
   opacity: number;
   error?: string;
-  onFile: (event: ChangeEvent<HTMLInputElement>) => void;
+  onSelect: (file: File) => void;
   onRemove: () => void;
   onOpacity: (value: number) => void;
 }) {
@@ -172,26 +259,8 @@ function BackgroundField({
   return (
     <div className="cl-field">
       <label htmlFor={id}>{label}<Star /></label>
-      <label className="cl-bg-preview cl-pick" htmlFor={id} title={image ? "Change image" : "Choose image"}>
-        {image ? (
-          <img alt={`${label} preview`} src={image.url} style={{ opacity }} />
-        ) : (
-          <span>No Image</span>
-        )}
-      </label>
-      <input
-        accept="image/*"
-        aria-invalid={error ? true : undefined}
-        aria-required="true"
-        id={id}
-        onChange={onFile}
-        type="file"
-      />
-      {image && (
-        <button className="cl-remove" onClick={onRemove} type="button">
-          Remove
-        </button>
-      )}
+      <ImagePicker id={id} label={label} image={image} opacity={opacity} variant="wide"
+        error={error} onSelect={onSelect} onRemove={onRemove} />
       <FieldError id={id} message={error} />
 
       <div className="cl-opacity-head">
@@ -290,23 +359,20 @@ function ClubEditor({
   /* ---- images ---- */
   type ImageKey = "logo" | "pageBackgroundImage" | "heroBackgroundImage" | "footerBackgroundImage";
 
-  const pickImage = (key: ImageKey, maxSide: number) =>
-    async (event: ChangeEvent<HTMLInputElement>) => {
-      const file = event.target.files?.[0];
-      if (!file) return;
-      try {
-        update(key, await readImage(file, maxSide));
-        setError("");
-      } catch {
-        setError(`Could not read ${file.name}. Please choose another image.`);
-      }
-    };
-
-  const removeImage = (key: ImageKey, inputId: string) => {
-    update(key, null);
-    const input = document.getElementById(inputId) as HTMLInputElement | null;
-    if (input) input.value = "";
+  const selectImage = (key: ImageKey, maxSide: number) => async (file: File) => {
+    if (!file.type.startsWith("image/")) {
+      setError(`${file.name} is not an image. Please choose an image file.`);
+      return;
+    }
+    try {
+      update(key, await readImage(file, maxSide));
+      setError("");
+    } catch {
+      setError(`Could not read ${file.name}. Please choose another image.`);
+    }
   };
+
+  const removeImage = (key: ImageKey) => update(key, null);
 
   const addGallery = async (event: ChangeEvent<HTMLInputElement>) => {
     const input = event.target;
@@ -527,7 +593,7 @@ function ClubEditor({
             <div className="cl-grid">
               <div className="cl-field">
                 <label htmlFor="club-name">Club Name<Star /></label>
-                <input {...a11y("club-name")} id="club-name" type="text" placeholder="e.g. Bandra Gymkhana"
+                <input {...a11y("club-name")} {...noAutofill("club-name")} id="club-name" type="text" placeholder="e.g. Bandra Gymkhana"
                   value={form.name} onChange={(e) => changeName(e.target.value)} />
                 {note("club-name")}
               </div>
@@ -546,14 +612,14 @@ function ClubEditor({
 
               <div className="cl-field">
                 <label htmlFor="club-city">City<Star /></label>
-                <input {...a11y("club-city")} id="club-city" type="text" value={form.city}
+                <input {...a11y("club-city")} {...noAutofill("club-city")} id="club-city" type="text" value={form.city}
                   onChange={(e) => update("city", e.target.value)} />
                 {note("club-city")}
               </div>
 
               <div className="cl-field">
                 <label htmlFor="club-venue">Venue<Star /></label>
-                <input {...a11y("club-venue")} id="club-venue" type="text" value={form.venue}
+                <input {...a11y("club-venue")} {...noAutofill("club-venue")} id="club-venue" type="text" value={form.venue}
                   onChange={(e) => update("venue", e.target.value)} />
                 {note("club-venue")}
               </div>
@@ -574,19 +640,10 @@ function ClubEditor({
 
               <div className="cl-field cl-full">
                 <label htmlFor="club-logo">Club Logo<Star /></label>
-                <div className="cl-logo-row">
-                  <label className="cl-logo-preview cl-pick" htmlFor="club-logo"
-                    title={form.logo ? "Change image" : "Choose image"}>
-                    {form.logo ? <img alt="Club logo preview" src={form.logo.url} /> : <span>No Image</span>}
-                  </label>
-                  <input {...a11y("club-logo")} accept="image/*" id="club-logo" type="file"
-                    onChange={pickImage("logo", 600)} />
-                  {form.logo && (
-                    <button className="cl-remove" type="button" onClick={() => removeImage("logo", "club-logo")}>
-                      Remove
-                    </button>
-                  )}
-                </div>
+                <ImagePicker id="club-logo" label="Club logo" image={form.logo} variant="logo"
+                  error={errorFor("club-logo")}
+                  onSelect={selectImage("logo", 600)}
+                  onRemove={() => removeImage("logo")} />
                 {note("club-logo")}
               </div>
             </div>
@@ -632,20 +689,20 @@ function ClubEditor({
                       <BackgroundField id="club-page-bg" label="Page Background Image"
                         image={form.pageBackgroundImage} opacity={form.pageBackgroundOpacity}
                         error={errorFor("club-page-bg")}
-                        onFile={pickImage("pageBackgroundImage", 1600)}
-                        onRemove={() => removeImage("pageBackgroundImage", "club-page-bg")}
+                        onSelect={selectImage("pageBackgroundImage", 1600)}
+                        onRemove={() => removeImage("pageBackgroundImage")}
                         onOpacity={(value) => update("pageBackgroundOpacity", value)} />
                       <BackgroundField id="club-hero-bg" label="Hero Background Image"
                         image={form.heroBackgroundImage} opacity={form.heroBackgroundOpacity}
                         error={errorFor("club-hero-bg")}
-                        onFile={pickImage("heroBackgroundImage", 1600)}
-                        onRemove={() => removeImage("heroBackgroundImage", "club-hero-bg")}
+                        onSelect={selectImage("heroBackgroundImage", 1600)}
+                        onRemove={() => removeImage("heroBackgroundImage")}
                         onOpacity={(value) => update("heroBackgroundOpacity", value)} />
                       <BackgroundField id="club-footer-bg" label="Footer Background Image"
                         image={form.footerBackgroundImage} opacity={form.footerBackgroundOpacity}
                         error={errorFor("club-footer-bg")}
-                        onFile={pickImage("footerBackgroundImage", 1600)}
-                        onRemove={() => removeImage("footerBackgroundImage", "club-footer-bg")}
+                        onSelect={selectImage("footerBackgroundImage", 1600)}
+                        onRemove={() => removeImage("footerBackgroundImage")}
                         onOpacity={(value) => update("footerBackgroundOpacity", value)} />
                     </div>
 
@@ -713,7 +770,7 @@ function ClubEditor({
 
               <div className="cl-field">
                 <label htmlFor="billing-display-name">Club Display Name<Star /></label>
-                <input {...a11y("billing-display-name")} id="billing-display-name" type="text"
+                <input {...a11y("billing-display-name")} {...noAutofill("billing-display-name")} id="billing-display-name" type="text"
                   disabled={displayNameLocked} placeholder="Auto-filled from Club Name"
                   value={form.billing.displayName}
                   onChange={(e) => updateBilling({ displayName: e.target.value })} />
@@ -723,7 +780,7 @@ function ClubEditor({
 
               <div className="cl-field">
                 <label htmlFor="billing-legal-name">Legal Business Name<Star /></label>
-                <input {...a11y("billing-legal-name")} id="billing-legal-name" type="text"
+                <input {...a11y("billing-legal-name")} {...noAutofill("billing-legal-name")} id="billing-legal-name" type="text"
                   placeholder="Registered legal name" value={form.billing.legalName}
                   onChange={(e) => updateBilling({ legalName: e.target.value })} />
                 <small>As on GST registration.</small>
@@ -732,7 +789,7 @@ function ClubEditor({
 
               <div className="cl-field cl-full">
                 <label htmlFor="billing-address">Registered Address<Star /></label>
-                <textarea {...a11y("billing-address")} id="billing-address" rows={3}
+                <textarea {...a11y("billing-address")} {...noAutofill("billing-address")} id="billing-address" rows={3}
                   value={form.billing.address}
                   onChange={(e) => updateBilling({ address: e.target.value })} />
                 {note("billing-address")}
@@ -740,7 +797,7 @@ function ClubEditor({
 
               <div className="cl-field cl-full">
                 <label htmlFor="billing-state">State<Star /></label>
-                <input {...a11y("billing-state")} id="billing-state" type="text" placeholder="e.g. Maharashtra"
+                <input {...a11y("billing-state")} {...noAutofill("billing-state")} id="billing-state" type="text" placeholder="e.g. Maharashtra"
                   value={form.billing.state}
                   onChange={(e) => updateBilling({ state: e.target.value })} />
                 <small>Place of supply for GST invoices.</small>

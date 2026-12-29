@@ -148,10 +148,10 @@ export default function TransactionHistoryPage() {
           <span>Dashboard / Transaction History</span>
         </div>
 
-        <Link href="/Events" className="tx-btn tx-btn-primary">
+        {/* <Link href="/Events" className="tx-btn tx-btn-primary">
           <Layers size={16} />
           Event tools
-        </Link>
+        </Link> */}
 
         <label className="tx-global-search">
           <Search size={16} />

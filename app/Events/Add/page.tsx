@@ -9,7 +9,7 @@ import {
   Bold, CalendarDays, Check, ChevronDown, ChevronLeft, ChevronRight, Clock, ImagePlus, Italic, List, Trash2, Underline, ArrowRight, Copy, Eye, LayoutGrid, MapPin, MoreVertical, Plus, Search, User, UsersRound, X, ArrowLeft, Building2, Percent, RotateCcw, Save, Ticket, Pencil,
 } from "lucide-react";
 import { useRouter, useSearchParams } from "next/navigation";
-import "../Events.css";
+
 import "./Add.css";
 
 /* "light" matches your sidebar. Use "dark" or "auto" if you prefer. */
@@ -2686,23 +2686,6 @@ function AddEventForm({
     commit(buildEvent("Upcoming"));
   };
 
-  const handleDraft = () => {
-    if (!form.title.trim()) {
-      setTried(true);
-      scrollToId("ae-basics");
-      flash("Add an event title to save a draft");
-      return;
-    }
-
-    if (isEdit) {
-      const { next, changes } = buildUpdate("Draft");
-      commit(next, changes);
-      return;
-    }
-
-    commit(buildEvent("Draft"));
-  };
-
   /* ---------- status line in the action bar ---------- */
 
   const statusText =
@@ -2746,11 +2729,11 @@ function AddEventForm({
             Back
           </button>
 
-          <span
+          {/* <span
             className={`ae-draft-pill${isEdit && !isDraftEvent ? " is-live" : ""}`}
           >
             {isEdit ? event.status || "Event" : "Draft"}
-          </span>
+          </span> */}
 
           <div className="event-breadcrumb">
             Events <span>/</span> Events List <span>/</span>{" "}
@@ -3613,18 +3596,6 @@ function AddEventForm({
                 >
                   Cancel
                 </button>
-
-                {(!isEdit || isDraftEvent) && (
-                  <button
-                    type="button"
-                    className="event-cancel-button"
-                    onClick={handleDraft}
-                    disabled={saving}
-                  >
-                    <Save size={15} />
-                    Save Draft
-                  </button>
-                )}
 
                 <button type="submit" className="event-save-button" disabled={saving}>
                   {isEdit ? <Save size={16} /> : <Plus size={16} />}

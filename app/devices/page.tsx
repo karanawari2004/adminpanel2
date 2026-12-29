@@ -48,10 +48,7 @@ const DEVICE_COLUMNS: Column[] = [
 ];
 
 /* asked in the Add Device popup only, saved as an assignment */
-const EXTRA_FIELDS: Column[] = [
-  { key: "club", label: "Club" },
-  { key: "event", label: "Event" },
-];
+const EXTRA_FIELDS: Column[] = [{ key: "club", label: "Club" }];
 
 const ASSIGNMENT_COLUMNS: Column[] = [
   { key: "device", label: "Device" },
@@ -134,10 +131,10 @@ export default function DevicesPage() {
       form.id ? list.map((r) => (r.id === form.id ? row : r)) : [...list, row]
     );
 
-    if (isDevices && !form.id && (form.club || form.event)) {
+    if (isDevices && !form.id && form.club) {
       setAssignments((list) => [
         ...list,
-        { id: newId(), device: row.device, club: form.club || "", event: form.event || "", gate: "" },
+        { id: newId(), device: row.device, club: form.club, event: "", gate: "" },
       ]);
     }
 
@@ -159,10 +156,10 @@ export default function DevicesPage() {
       <header className="dv-topbar">
         <span className="dv-crumbs">Dashboard / Devices</span>
 
-        <Link href="/Events" className="dv-btn dv-btn-primary dv-tools">
+        {/* <Link href="/Events" className="dv-btn dv-btn-primary dv-tools">
           <Layers size={16} />
           Event tools
-        </Link>
+        </Link> */}
 
         <label className="dv-global-search">
           <Search size={16} />

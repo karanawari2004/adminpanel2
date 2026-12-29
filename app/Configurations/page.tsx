@@ -87,7 +87,7 @@ export default function ConfigurationsPage() {
     <div className="cf-page">
       <header className="cf-topbar">
         <span className="cf-crumbs">Dashboard / Configurations</span>
-        <Link href="/Events" className="cf-btn cf-primary"><Layers size={16} /> Event tools</Link>
+        {/* <Link href="/Events" className="cf-btn cf-primary"><Layers size={16} /> Event tools</Link> */}
         <label className="cf-global">
           <Search size={16} />
           <input type="search" placeholder="Search anything" aria-label="Search anything" />

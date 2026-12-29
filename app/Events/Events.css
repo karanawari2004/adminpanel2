@@ -240,7 +240,6 @@
 
 .ev-bar-actions { display: flex; align-items: center; flex-wrap: wrap; gap: 10px; }
 
-/* view switch (Cards / List / Calendar) */
 .ev-view {
   display: inline-flex;
   gap: 4px;
@@ -275,7 +274,6 @@
   box-shadow: 0 8px 16px -10px var(--rz-pa2);
 }
 
-/* buttons */
 :is(.admin-events-page, .add-event-page) .admin-primary-button {
   position: relative;
   overflow: hidden;
@@ -475,7 +473,6 @@
   overflow: hidden;
 }
 
-/* soft decorative glows */
 .ev-spot::before,
 .ev-spot::after {
   content: "";
@@ -599,7 +596,6 @@
 :is(.admin-events-page, .add-event-page) .admin-status-pill.draft { --s: var(--rz-h3); }
 :is(.admin-events-page, .add-event-page) .admin-status-pill.cancelled { --s: var(--rz-neg); }
 
-/* tonal avatars (artist + dropdown) */
 .tone-mint { --c: var(--rz-pos); }
 .tone-amber { --c: var(--rz-h3); }
 .tone-lavender { --c: var(--rz-h4); }
@@ -629,7 +625,6 @@
 
 .ev-card:focus-visible { outline: 2px solid var(--rz-accent); outline-offset: 3px; }
 
-/* accent line that draws across the top on hover */
 .ev-card::before {
   content: "";
   position: absolute;
@@ -644,7 +639,6 @@
   transition: transform 0.6s var(--rz-ease);
 }
 
-/* poster */
 .ev-card-poster {
   position: relative;
   isolation: isolate;
@@ -662,7 +656,6 @@
 .ev-card-poster.g2 { background: linear-gradient(140deg, #3a2218, #a8622c 75%, #f0a35e); }
 .ev-card-poster.g3 { background: linear-gradient(140deg, #181f4d, #5f58c4 75%, #9d97ff); }
 
-/* soft light + subtle dots, so posters without an image still look rich */
 .ev-card-poster::before {
   content: "";
   position: absolute;
@@ -674,7 +667,6 @@
   opacity: 0.8;
 }
 
-/* dark fade at the bottom keeps overlay text readable */
 .ev-card-poster::after {
   content: "";
   position: absolute;
@@ -723,7 +715,6 @@
   backdrop-filter: blur(8px);
 }
 
-/* body */
 .ev-card-body { display: flex; flex: 1; flex-direction: column; gap: 10px; padding: 16px 18px 18px; }
 .ev-card-head { display: flex; align-items: flex-start; justify-content: space-between; gap: 10px; }
 .ev-card-title { display: flex; flex-direction: column; gap: 2px; min-width: 0; }
@@ -745,7 +736,6 @@
 .ev-card-meta { display: flex; align-items: center; gap: 10px; margin: 0; color: var(--text); font-size: 0.82rem; }
 .ev-card-meta span { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 
-/* icons sit in a small tinted tile */
 .ev-card-meta svg {
   box-sizing: content-box;
   flex: none;
@@ -803,7 +793,7 @@
 .ev-col-menu { width: 60px; }
 
 .ev-table thead th {
-  position: relative; /* keeps the hidden "Actions" label inside the table */
+  position: relative;
   padding: 13px 16px;
   border-bottom: 1px solid var(--rz-line);
   background: var(--head);
@@ -949,7 +939,6 @@
 
 .ev-price { overflow: hidden; color: var(--muted); font-size: 0.72rem; text-overflow: ellipsis; white-space: nowrap; }
 
-/* row menu */
 .ev-cell-menu { padding-right: 14px !important; padding-left: 0 !important; text-align: right; }
 .ev-menu { display: inline-block; }
 
@@ -1023,7 +1012,6 @@
 
 :is(.admin-events-page, .add-event-page) .ev-today-btn:hover { border-color: var(--rz-accent); background: var(--rz-hl); color: var(--rz-accent); }
 
-/* colour groups (legend, calendar pills, agenda) */
 .k-ongoing { --s: var(--rz-pos); }
 .k-upcoming { --s: var(--rz-h4); }
 .k-draft { --s: var(--rz-h3); }
@@ -1048,7 +1036,6 @@
 
 .ev-month-body { display: grid; grid-template-columns: minmax(0, 1fr) 320px; align-items: start; gap: 20px; }
 
-/* the grid is one rounded box with thin lines between the days */
 .ev-month-scroll {
   min-width: 0;
   overflow-x: auto;
@@ -1159,7 +1146,6 @@
 :is(.admin-events-page, .add-event-page) .ev-agenda-item:focus-visible,
 :is(.admin-events-page, .add-event-page) .ev-today-btn:focus-visible { outline: 2px solid var(--rz-accent); outline-offset: 2px; }
 
-/* agenda */
 .ev-agenda {
   display: flex;
   flex-direction: column;
@@ -1221,7 +1207,6 @@
 .ev-month-undated { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; margin-top: 16px; padding-top: 14px; border-top: 1px solid var(--rz-line); color: var(--muted); font-size: 0.78rem; }
 :is(.admin-events-page, .add-event-page) .ev-month-undated button { min-height: 0; padding: 4px 12px; border: 1px solid var(--rz-line); border-radius: 99px; background: var(--rz-side); color: var(--text); font-size: 0.76rem; cursor: pointer; }
 
-/* undo message */
 .ev-toast {
   position: fixed;
   bottom: 24px;
@@ -1284,7 +1269,6 @@
 .ux-select.is-mini .ux-trigger { height: 32px; gap: 7px; padding: 0 10px; font-size: 0.72rem; }
 .ux-select.is-mini .ux-icon { width: auto; height: auto; background: none; color: var(--muted); }
 
-/* ---------- popover (menu + calendar), portalled + fixed ---------- */
 .ux-pop {
   position: fixed;
   z-index: 10000;
@@ -1325,7 +1309,6 @@
 .ux-option-text small { color: var(--muted); font-size: 0.72rem; }
 .ux-check { flex: none; color: var(--rz-accent); }
 
-/* ---------- date range calendar (popup) ---------- */
 .ux-cal { padding: 10px 12px; border-radius: 18px; box-shadow: inset 0 1px 0 var(--rz-edge), var(--rz-pop); user-select: none; }
 
 .ux-cal-presets { display: flex; flex-wrap: wrap; gap: 6px; margin-bottom: 10px; padding-bottom: 10px; border-bottom: 1px solid var(--rz-line); }
@@ -1426,7 +1409,6 @@
 .ux-cal-clear { padding: 5px 12px; border: 0; border-radius: 99px; background: none; color: var(--muted); font-size: 0.72rem; font-weight: 600; text-decoration: underline; text-underline-offset: 3px; cursor: pointer; }
 .ux-cal-clear:hover { color: var(--rz-accent); }
 
-/* schedule row (date range + start/end time) used by the Add Event form */
 .ux-range-row { display: grid; grid-template-columns: minmax(0, 1.8fr) minmax(0, 1fr) minmax(0, 1fr); gap: 14px; }
 .ux-range-cell { min-width: 0; }
 .ux-mini-label { display: block; margin: 0 0 6px 4px; color: var(--muted); font-size: 0.7rem; letter-spacing: 0.08em; text-transform: uppercase; }
@@ -1448,7 +1430,7 @@
 }
 
 /* =========================================================
-   HOVER ANIMATIONS (mouse / trackpad only)
+   HOVER ANIMATIONS
 ========================================================= */
 @media (hover: hover) {
   .ev-panel:hover,
@@ -1457,7 +1439,6 @@
     box-shadow: inset 0 1px 0 var(--rz-edge), 0 0 0 1px color-mix(in srgb, var(--rz-accent) 10%, transparent), var(--rz-shadow-hover);
   }
 
-  /* cards */
   .ev-card:hover {
     transform: translateY(-6px);
     border-color: color-mix(in srgb, var(--rz-accent) 55%, var(--rz-line));
@@ -1471,7 +1452,6 @@
   .ev-card:hover .ev-card-date { transform: translateY(-2px); }
   .ev-card-date { transition: transform 0.45s var(--rz-ease); }
 
-  /* buttons + tabs */
   :is(.admin-events-page, .add-event-page) .admin-primary-button:hover { transform: translateY(-3px); box-shadow: 0 18px 28px -14px var(--rz-pa2); }
   :is(.admin-events-page, .add-event-page) .admin-primary-button:active { transform: translateY(0) scale(0.98); }
   :is(.admin-events-page, .add-event-page) .admin-secondary-button:hover { transform: translateY(-2px); box-shadow: 0 12px 20px -14px var(--rz-pa2); }
@@ -1482,7 +1462,6 @@
   :is(.admin-events-page, .add-event-page) .ev-spot .admin-primary-button:hover svg { transform: translateX(4px); }
   :is(.admin-events-page, .add-event-page) .admin-search-bar:hover { transform: translateY(-1px); }
 
-  /* list rows */
   .ev-table tbody tr:hover td:first-child { box-shadow: inset 3px 0 0 var(--rz-accent); }
   .ev-table tbody tr:hover .ev-tile { transform: translateY(-2px) rotate(-3deg) scale(1.07); box-shadow: 0 14px 22px -10px rgba(0, 0, 0, 0.6); }
   .ev-table tbody tr:hover .ev-event-text strong { transform: translateX(3px); }
@@ -1494,7 +1473,6 @@
   :is(.admin-events-page, .add-event-page) .ev-kebab.is-open { transform: rotate(90deg); }
   :is(.admin-events-page, .add-event-page) .ev-menu-item:hover { transform: translateX(4px); }
 
-  /* dropdowns + calendar popup */
   .ux-select .ux-trigger:hover:not(:disabled) { transform: translateY(-1px); box-shadow: 0 10px 18px -14px var(--rz-pa2); }
   .ux-select .ux-trigger.is-open:hover { transform: none; }
   .ux-trigger:hover:not(:disabled) .ux-icon { transform: scale(1.1) rotate(-8deg); }
@@ -1517,9 +1495,6 @@
 
 /* =========================================================
    RESPONSIVE
-   >= 1800 extra wide · <= 1180 calendar agenda below
-   list cards by its own width · <= 1000 highlights stack · <= 760 phone
-   <= 480 small phone · <= 360 tiny phone
 ========================================================= */
 @media (min-width: 1600px) {
   :is(.admin-events-page, .add-event-page) { font-size: 15px; }
@@ -1560,10 +1535,8 @@
 
   .ev-spot { grid-template-columns: minmax(0, 1fr); }
 
-  /* cards: slightly shorter poster */
   .ev-card-poster { height: 150px; }
 
-  /* calendar: events become coloured dots, the agenda below names them */
   .ev-month-scroll { border-radius: 16px; }
   .ev-month-grid { min-width: 0; }
   .ev-month-weekday { padding: 8px 0; font-size: 0.6rem; letter-spacing: 0.04em; }
@@ -1581,10 +1554,7 @@
   .add-event-actions button { width: 100%; }
 }
 
-/* list view: rows become cards when the list itself is narrow
-   (works with or without the sidebar) */
 @container evlist (max-width: 980px) {
-  /* list view: every row becomes a card */
   .ev-table-wrap { overflow: visible; }
   .ev-table, .ev-table tbody { display: block; width: 100%; min-width: 0; }
   .ev-table colgroup, .ev-table thead { display: none; }
@@ -1646,12 +1616,10 @@
   .rz-app { padding: 8px; border-radius: 20px; }
 }
 
-/* inputs: 16px stops iOS from zooming in on focus */
 @media (max-width: 760px), (pointer: coarse) {
   :is(.admin-events-page, .add-event-page) .admin-search-bar input { font-size: 16px; }
 }
 
-/* touch screens: bigger tap targets */
 @media (pointer: coarse) {
   :is(.admin-events-page, .add-event-page) .ev-tab { min-height: 44px; }
   :is(.admin-events-page, .add-event-page) .ev-kebab { width: 44px; height: 44px; }
@@ -1683,14 +1651,11 @@
 :is(.admin-events-page, .add-event-page) .ev-alert { border-left-color: var(--rz-h3); }
 :is(.admin-events-page, .add-event-page) :is(.ev-table thead th, .ev-month-weekday) { background: #F6F5FE; border-color: #E4E1FA; color: #5236ED; }
 
-/* one poster colour for every event (uploaded photos keep their own colours) */
 :is(.ev-card-poster, .ev-tile):is(.g0, .g1, .g2, .g3, .g4) { background: linear-gradient(140deg, #1b1147, #5236ED); }
 :is(.ev-card-poster, .ev-tile) img[src^="data:image/svg"] { mix-blend-mode: luminosity; }
 
 /* =========================================================
    POPOVER POSITION GUARD (keep at the very end)
-   Stops global app CSS (button / dialog styles) from moving or
-   restyling the portalled menus and the calendar popup.
 ========================================================= */
 #ux-portal.ux-portal { display: contents !important; }
 

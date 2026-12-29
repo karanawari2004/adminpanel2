@@ -96,12 +96,25 @@ const NAV_SECTIONS: NavSection[] = [
   },
 ];
 
-// Stay open for 2 minutes after clicking to open, then auto-close
-const OPEN_DURATION = 2 * 60 * 1000;
-
 const isDesktopViewport = () =>
   typeof window !== "undefined" &&
   window.matchMedia("(min-width: 768px)").matches;
+
+/* Small logo for the closed sidebar: a ticket with a barcode */
+const LogoMark = () => (
+  <svg width="48" height="34" viewBox="0 0 48 34" fill="none" aria-hidden="true">
+    <path
+      d="M2 2H46V6L43 8.5L46 11V15L43 17L46 19V23L43 25.5L46 28V32H2V28L5 25.5L2 23V19L5 17L2 15V11L5 8.5L2 6Z"
+      stroke="currentColor"
+      strokeWidth="2"
+      strokeLinejoin="round"
+    />
+    <path
+      d="M10 8h4v18h-4zM16 8h1.5v18H16zM20 8h5v18h-5zM27 8h1.5v18H27zM31 8h3v18h-3zM36 8h2v18h-2z"
+      fill="currentColor"
+    />
+  </svg>
+);
 
 export default function Sidebar({
   isOpen: isOpenProp,
@@ -131,49 +144,17 @@ export default function Sidebar({
   const [confirmLogout, setConfirmLogout] = useState(false);
   const logoutDialog = useRef<HTMLDialogElement>(null);
 
-  const closeTimer = useRef<ReturnType<typeof setTimeout> | null>(null);
+  const sidebarRef = useRef<HTMLElement>(null);
 
-  const cancelClose = () => {
-    if (closeTimer.current) clearTimeout(closeTimer.current);
-    closeTimer.current = null;
-  };
-
-  const scheduleAutoClose = () => {
-    cancelClose();
-    closeTimer.current = setTimeout(() => {
-      setClubOpen(false);
-      setProfileOpen(false);
-      setDesktopExpanded(false);
-    }, OPEN_DURATION);
-  };
-
-  const openOnHover = () => {
-    if (!isDesktopViewport()) return;
-    cancelClose();
-    setDesktopExpanded(true);
-  };
-
-  const closeOnLeave = () => {
-    if (!isDesktopViewport()) return;
-    setClubOpen(false);
-    setProfileOpen(false);
-    scheduleAutoClose();
-  };
-
+  /* The sidebar opens and closes only by clicking. Mouse movement does nothing. */
   const toggleDesktopSidebar = () => {
     if (!isDesktopViewport()) return;
     if (desktopExpanded) {
-      cancelClose();
       setClubOpen(false);
       setProfileOpen(false);
-      setDesktopExpanded(false);
-    } else {
-      setDesktopExpanded(true);
-      scheduleAutoClose();
     }
+    setDesktopExpanded(!desktopExpanded);
   };
-
-  useEffect(() => cancelClose, []);
 
   const mobileOpen = Boolean(isOpenProp) || internalOpen;
 
@@ -203,13 +184,33 @@ export default function Sidebar({
         setInternalOpen(false);
         onClose?.();
       } else {
-        cancelClose();
         setDesktopExpanded(false);
       }
     };
     mq.addEventListener("change", onChange);
     return () => mq.removeEventListener("change", onChange);
   }, [onClose]);
+
+  // Close the club and profile menus on an outside click or Escape
+  useEffect(() => {
+    if (!clubOpen && !profileOpen) return;
+    const closeMenus = () => {
+      setClubOpen(false);
+      setProfileOpen(false);
+    };
+    const onDown = (e: PointerEvent) => {
+      if (!sidebarRef.current?.contains(e.target as Node)) closeMenus();
+    };
+    const onKey = (e: KeyboardEvent) => {
+      if (e.key === "Escape") closeMenus();
+    };
+    document.addEventListener("pointerdown", onDown);
+    document.addEventListener("keydown", onKey);
+    return () => {
+      document.removeEventListener("pointerdown", onDown);
+      document.removeEventListener("keydown", onKey);
+    };
+  }, [clubOpen, profileOpen]);
 
   // showModal keeps focus inside the dialog and draws it above the sidebar
   useEffect(() => {
@@ -351,20 +352,14 @@ export default function Sidebar({
 
       {/* Sidebar */}
       <aside
+        ref={sidebarRef}
         className={`${styles["mini-sidebar"]} ${
           expanded ? styles["expanded"] : ""
         } ${
           mobileOpen ? styles["mobile-open"] : ""
         }`}
       >
-        <div
-          className={styles["sidebar-panel"]}
-          onMouseEnter={openOnHover}
-          onMouseMove={() => {
-            if (!desktopExpanded) openOnHover();
-          }}
-          onMouseLeave={closeOnLeave}
-        >
+        <div className={styles["sidebar-panel"]}>
           {/* LOGO */}
           <div className={styles["mini-sidebar-header"]}>
             <Link
@@ -376,7 +371,7 @@ export default function Sidebar({
               <span className={styles["mini-sidebar-logo"]} />
 
               <span className={styles["mini-sidebar-brand-icon"]}>
-                <Ticket size={30} />
+                <LogoMark />
               </span>
             </Link>
 
@@ -415,6 +410,13 @@ export default function Sidebar({
                 className={styles["club-btn"]}
                 onClick={() => {
                   if (isClubRestricted && !usingParentClubs) return;
+                  setProfileOpen(false);
+                  // collapsed rail: open the sidebar so the list can be seen
+                  if (!expanded) {
+                    setDesktopExpanded(true);
+                    setClubOpen(true);
+                    return;
+                  }
                   setClubOpen(!clubOpen);
                 }}
                 disabled={isClubRestricted && !usingParentClubs}
@@ -516,7 +518,15 @@ export default function Sidebar({
             <button
               type="button"
               className={styles["profile-btn"]}
-              onClick={() => setProfileOpen(!profileOpen)}
+              onClick={() => {
+                setClubOpen(false);
+                if (!expanded) {
+                  setDesktopExpanded(true);
+                  setProfileOpen(true);
+                  return;
+                }
+                setProfileOpen(!profileOpen);
+              }}
               aria-expanded={profileOpen}
               aria-label={`Profile: ${user.name}`}
             >
