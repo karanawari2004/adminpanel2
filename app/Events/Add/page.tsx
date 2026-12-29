@@ -1478,29 +1478,86 @@ function ImageUpload({ image, onPick, onClear, label, hint, ratio, iconsOnImage 
   );
 }
 
-/* Dropdown with the chosen values as chips. Type to filter.
-   allowCustom lets you add a value that is not in the list (artists). */
+/* Multi-select dropdown. The complete list always stays visible:
+   chosen items are ticked, and clicking one again removes it.
+   Type to filter. allowCustom lets you add a new value (artists). */
 function PickList({ id, options, value, onChange, placeholder, allowCustom, invalid }) {
   const [open, setOpen] = useState(false);
   const [text, setText] = useState("");
+  const [active, setActive] = useState(-1); // row highlighted by the keyboard
 
   const anchorRef = useRef(null);
   const popRef = useRef(null);
+  const listId = useId();
   const close = useCallback(() => setOpen(false), []);
   const pos = usePopover(open, close, anchorRef, popRef, { minWidth: 200 });
 
+  const lower = (x) => String(x).toLowerCase();
   const typed = text.trim();
-  const needle = typed.toLowerCase();
-  const left = options.filter(
-    (o) => !value.includes(o) && o.toLowerCase().includes(needle)
-  );
-  const isNew =
-    allowCustom && typed &&
-    ![...options, ...value].some((o) => o.toLowerCase() === needle);
+  const needle = lower(typed);
 
-  const add = (item) => {
-    if (!value.includes(item)) onChange([...value, item]);
+  // every option, plus chosen values that are not in the preset list
+  const all = [
+    ...options,
+    ...value.filter((v) => !options.some((o) => lower(o) === lower(v))),
+  ];
+  const shown = all.filter((o) => lower(o).includes(needle));
+  const isNew = allowCustom && typed && !all.some((o) => lower(o) === needle);
+  const rows = isNew ? [...shown, typed] : shown;
+
+  const isPicked = (item) => value.some((v) => lower(v) === lower(item));
+
+  const toggle = (item) => {
+    onChange(
+      isPicked(item)
+        ? value.filter((v) => lower(v) !== lower(item))
+        : [...value, item]
+    );
     setText("");
+    setActive(-1);
+  };
+
+  // keep the highlighted row in view
+  useEffect(() => {
+    if (!open || active < 0) return;
+    popRef.current
+      ?.querySelector(`[data-index="${active}"]`)
+      ?.scrollIntoView({ block: "nearest" });
+  }, [active, open]);
+
+  const onKeyDown = (e) => {
+    if (e.key === "ArrowDown" || e.key === "ArrowUp") {
+      e.preventDefault();
+      if (!open) {
+        setOpen(true);
+        return;
+      }
+      if (!rows.length) return;
+      const step = e.key === "ArrowDown" ? 1 : -1;
+      setActive((i) =>
+        i < 0
+          ? step > 0 ? 0 : rows.length - 1
+          : (i + step + rows.length) % rows.length
+      );
+    } else if (e.key === "Enter") {
+      e.preventDefault();
+      if (!open) {
+        setOpen(true);
+        return;
+      }
+      if (rows[active] !== undefined) {
+        toggle(rows[active]);
+      } else if (typed) {
+        // typed text + Enter only adds, it never removes
+        const match =
+          rows.find((o) => lower(o) === needle) ||
+          rows.find((o) => !isPicked(o));
+        if (match && !isPicked(match)) toggle(match);
+        else setText("");
+      }
+    } else if (e.key === "Tab") {
+      setOpen(false);
+    }
   };
 
   return (
@@ -1509,42 +1566,58 @@ function PickList({ id, options, value, onChange, placeholder, allowCustom, inva
         <input
           id={id}
           className={`ae-input${invalid ? " has-error" : ""}`}
+          role="combobox"
+          aria-expanded={open}
+          aria-controls={open ? listId : undefined}
           autoComplete="off"
-          placeholder={placeholder}
+          placeholder={value.length ? `${value.length} selected` : placeholder}
           value={text}
           onFocus={() => setOpen(true)}
           onClick={() => setOpen(true)}
           onChange={(e) => {
             setText(e.target.value);
+            setActive(-1);
             setOpen(true);
           }}
-          onKeyDown={(e) => {
-            if (e.key === "Enter") {
-              e.preventDefault();
-              if (isNew) add(typed);
-              else if (left[0]) add(left[0]);
-            } else if (e.key === "Tab") setOpen(false);
-          }}
+          onKeyDown={onKeyDown}
         />
         <ChevronDown size={16} aria-hidden="true" />
       </div>
 
       {open &&
         createPortal(
-          <ul ref={popRef} role="listbox" className="ux-pop ux-menu ae-pick-menu" style={popStyle(pos)}>
-            {[...left, ...(isNew ? [typed] : [])].map((item) => (
-              <li
-                key={item}
-                role="option"
-                aria-selected="false"
-                className="ux-option"
-                onMouseDown={(e) => e.preventDefault()}
-                onClick={() => add(item)}
-              >
-                {isNew && item === typed ? `Add "${item}"` : item}
-              </li>
-            ))}
-            {!left.length && !isNew && <li className="ae-pick-empty">Nothing more to add</li>}
+          <ul
+            id={listId}
+            ref={popRef}
+            role="listbox"
+            aria-multiselectable="true"
+            className="ux-pop ux-menu ae-pick-menu"
+            style={popStyle(pos)}
+          >
+            {rows.map((item, index) => {
+              const picked = isPicked(item);
+              const adding = isNew && index === rows.length - 1;
+
+              return (
+                <li
+                  key={item}
+                  role="option"
+                  aria-selected={picked}
+                  data-index={index}
+                  className={`ux-option${picked ? " is-selected" : ""}${
+                    index === active ? " is-active" : ""
+                  }`}
+                  onMouseDown={(e) => e.preventDefault()}
+                  onClick={() => toggle(item)}
+                >
+                  <span className="ae-pick-box" aria-hidden="true">
+                    {picked && <Check size={12} strokeWidth={3} />}
+                  </span>
+                  <span>{adding ? `Add "${item}"` : item}</span>
+                </li>
+              );
+            })}
+            {!rows.length && <li className="ae-pick-empty">No matches</li>}
           </ul>,
           portalHost(anchorRef.current)
         )}

@@ -332,6 +332,12 @@
 .ae-pick > svg { position: absolute; top: 16px; right: 14px; color: var(--muted); pointer-events: none; }
 #ux-portal .ae-pick-menu { overflow-y: auto; border: 1px solid #E4E1FA; background: #FAFAFF; color: #17172E; }
 #ux-portal .ae-pick-menu .ux-option:hover { background: #EDEBFD; color: #5236ED; }
+#ux-portal .ae-pick-menu { position: fixed; z-index: 1100; margin: 0; padding: 6px; border-radius: 10px; box-shadow: 0 18px 40px -16px rgba(23, 23, 46, 0.25); list-style: none; }
+#ux-portal .ae-pick-menu .ux-option { display: flex; align-items: center; gap: 10px; padding: 9px 10px; border-radius: 8px; cursor: pointer; }
+#ux-portal .ae-pick-menu .ux-option.is-selected { background: #F1EFFD; color: #5236ED; font-weight: 500; }
+#ux-portal .ae-pick-menu .ux-option:is(:hover, .is-active) { background: #EDEBFD; color: #5236ED; }
+.ae-pick-box { display: grid; flex: none; place-items: center; width: 18px; height: 18px; border: 1px solid #B9AFF7; border-radius: 5px; background: #FFFFFF; color: #FFFFFF; }
+.ux-option.is-selected .ae-pick-box { border-color: #5236ED; background: #5236ED; }
 .ae-pick-empty { padding: 10px 12px; color: #667085; }
 .ae-ticket-lock { margin: 0 0 4px; }
 
