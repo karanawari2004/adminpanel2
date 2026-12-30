@@ -352,8 +352,17 @@ export default function TeamAndAccessPage() {
     setToast(`Role "${selectedRole.name}" deleted.`);
   };
 
+  // Admin can pick Super Admin only while adding the very first one
+  const canAddFirstSuperAdmin =
+    currentUser?.roleId === "admin" &&
+    !memberForm?.editingId &&
+    !users.some((u) => u.roleId === "super_admin");
+
   const assignableRoles = roles.filter(
-    (r) => r.id !== "super_admin" || currentUser?.isSuperAdmin
+    (r) =>
+      r.id !== "super_admin" ||
+      currentUser?.isSuperAdmin ||
+      canAddFirstSuperAdmin
   );
 
   return (

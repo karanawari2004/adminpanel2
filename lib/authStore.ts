@@ -442,14 +442,21 @@ export async function addTeamMember(
   if (input.password.length > 0 && input.password.length < 8) {
     return { ok: false, error: "Password must be at least 8 characters." };
   }
-  if (input.roleId === "super_admin" && !actor.isSuperAdmin) {
-    return {
-      ok: false,
-      error: "Only a Super Admin can assign the Super Admin role.",
-    };
+  const store = readFrontendStore();
+  if (input.roleId === "super_admin") {
+    // An Admin may create only the FIRST Super Admin
+    const hasSuperAdmin = store.users.some((u) => u.roleId === "super_admin");
+    if (!actor.isSuperAdmin && (hasSuperAdmin || actor.roleId !== "admin")) {
+      return {
+        ok: false,
+        error: "Only a Super Admin can assign the Super Admin role.",
+      };
+    }
+    if (input.password.length < 8) {
+      return { ok: false, error: "Super Admin needs a password (8+ characters)." };
+    }
   }
 
-  const store = readFrontendStore();
   if (store.users.some((u) => u.email.toLowerCase() === email)) {
     return { ok: false, error: "This email is already in use." };
   }

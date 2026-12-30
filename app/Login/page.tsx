@@ -3,57 +3,19 @@
 import { FormEvent, Suspense, useEffect, useState } from "react";
 import { useRouter, useSearchParams } from "next/navigation";
 import { Eye, EyeOff } from "lucide-react";
+import { useAuth } from "@/Components/Auth/AuthProvider";
+import {
+  getSessionUserId,
+  readFrontendStore,
+  StoredUser,
+  verifyPasswordClient,
+} from "@/lib/authStore";
+import { RoleRecord } from "@/lib/rbac";
 import "./Login.css";
 
-/* ---------- Shared storage keys (synced with Team & Access / Sidebar) ---------- */
-const STORE_KEY = "rz-rbac-store-v2";
+/* ---------- Same keys as lib/authStore.ts ---------- */
 const SESSION_KEY = "rz-session-user-id";
 const CHANNEL_NAME = "rz-auth-sync";
-
-/* ---------- Types ---------- */
-type RoleLite = {
-  id: string;
-  name: string;
-  permissions?: Record<string, Record<string, boolean>>;
-};
-
-type UserLite = {
-  id: string;
-  name: string;
-  email: string;
-  passwordHash: string;
-  roleId: string;
-  status: "Active" | "Inactive";
-};
-
-type AccountOption = {
-  id: string;
-  name: string;
-  email: string;
-  roleId: string;
-  roleName: string;
-  status: "Active" | "Inactive";
-  hasCustomPassword: boolean;
-};
-
-/* ---------- Default fallback accounts (only used before Team & Access saves) ---------- */
-const DEFAULT_ROLE_NAMES: Record<string, string> = {
-  super_admin: "Super Admin",
-  admin: "Admin",
-  manager: "Manager",
-  operator: "Operator",
-  cashier: "Cashier",
-  employee: "Employee",
-  staff: "Staff",
-};
-
-const DEFAULT_USERS: UserLite[] = [
-  { id: "usr_karan", name: "Karan Awari", email: "karan.awari@gmail.com", passwordHash: "", roleId: "admin", status: "Active" },
-  { id: "usr_anya", name: "Anya Rao", email: "anya.rao@rizztix.com", passwordHash: "", roleId: "manager", status: "Active" },
-  { id: "usr_ishan", name: "Ishan Joshi", email: "ishan.joshi@rizztix.com", passwordHash: "", roleId: "operator", status: "Active" },
-  { id: "usr_ira", name: "Ira Shah", email: "ira.shah@rizztix.com", passwordHash: "", roleId: "cashier", status: "Active" },
-  { id: "usr_ravi", name: "Ravi Das", email: "ravi.das@rizztix.com", passwordHash: "", roleId: "employee", status: "Active" },
-];
 
 /* ---------- Route permission lookup ---------- */
 const ROUTE_RULES: { prefix: string; module: string; action: string }[] = [
@@ -87,44 +49,15 @@ const FIRST_ROUTE_ORDER: { path: string; module: string }[] = [
   { path: "/TeamAndAccess", module: "users" },
 ];
 
-/* ---------- Inline login helpers ---------- */
-function readStore(): { users: UserLite[]; roles: RoleLite[] } {
-  try {
-    const raw = window.localStorage.getItem(STORE_KEY);
-    if (!raw) return { users: DEFAULT_USERS, roles: [] };
-    const parsed = JSON.parse(raw) as { users?: UserLite[]; roles?: RoleLite[] };
-    return {
-      users: Array.isArray(parsed.users) ? parsed.users : DEFAULT_USERS,
-      roles: Array.isArray(parsed.roles) ? parsed.roles : [],
-    };
-  } catch {
-    return { users: DEFAULT_USERS, roles: [] };
-  }
-}
-
-function getAccountOptions(): AccountOption[] {
-  const { users, roles } = readStore();
-  return users.map((u) => {
-    const role = roles.find((r) => r.id === u.roleId);
-    return {
-      id: u.id,
-      name: u.name,
-      email: u.email,
-      roleId: u.roleId,
-      roleName: role?.name ?? DEFAULT_ROLE_NAMES[u.roleId] ?? u.roleId,
-      status: u.status,
-      hasCustomPassword: Boolean(u.passwordHash),
-    };
-  });
-}
-
 function resolveUserRoute(
-  user: UserLite,
-  roles: RoleLite[],
+  user: StoredUser,
+  roles: RoleRecord[],
   nextParam: string | null
 ): string {
   const isSuperAdmin = user.roleId === "super_admin";
-  const perms = roles.find((r) => r.id === user.roleId)?.permissions;
+  const perms = roles.find((r) => r.id === user.roleId)?.permissions as
+    | Record<string, Record<string, boolean>>
+    | undefined;
 
   const canDo = (mod: string, act: string) =>
     isSuperAdmin || !perms || Boolean(perms[mod]?.[act]);
@@ -133,7 +66,8 @@ function resolveUserRoute(
     nextParam &&
     nextParam.startsWith("/") &&
     !nextParam.startsWith("//") &&
-    nextParam !== "/Login"
+    !nextParam.includes("\\") &&
+    !nextParam.startsWith("/Login")
   ) {
     const clean = nextParam.split("?")[0];
     const req = ROUTE_RULES.find(
@@ -146,17 +80,6 @@ function resolveUserRoute(
 
   const found = FIRST_ROUTE_ORDER.find((item) => canDo(item.module, "view"));
   return found ? found.path : "/ChangePassword";
-}
-
-async function verifyPassword(password: string, stored: string): Promise<boolean> {
-  const [salt] = stored.split(":");
-  if (!salt) return false;
-  const data = new TextEncoder().encode(`${salt}:${password}`);
-  const digest = await crypto.subtle.digest("SHA-256", data);
-  const hex = Array.from(new Uint8Array(digest))
-    .map((b) => b.toString(16).padStart(2, "0"))
-    .join("");
-  return `${salt}:${hex}` === stored;
 }
 
 function notifyAuthChange() {
@@ -174,9 +97,11 @@ function LoginForm() {
   const router = useRouter();
   const searchParams = useSearchParams();
   const nextParam = searchParams.get("next");
+  const { setSelectedClub } = useAuth();
 
   const [ready, setReady] = useState(false);
-  const [accounts, setAccounts] = useState<AccountOption[]>([]);
+  const [roles, setRoles] = useState<RoleRecord[]>([]);
+  const [roleId, setRoleId] = useState("");
   const [email, setEmail] = useState("");
   const [password, setPassword] = useState("");
   const [showPassword, setShowPassword] = useState(false);
@@ -186,30 +111,17 @@ function LoginForm() {
 
   useEffect(() => {
     const sync = () => {
-      const list = getAccountOptions();
-      setAccounts(list);
-      setEmail((prev) => {
-        if (prev && list.some((a) => a.email.toLowerCase() === prev.toLowerCase())) {
-          return prev;
-        }
-        return list.find((a) => a.status === "Active")?.email ?? list[0]?.email ?? "";
-      });
+      const store = readFrontendStore();
+      setRoles(store.roles);
 
-      // If already signed in with an active account, redirect straight into dashboard
-      try {
-        const sessionId = window.localStorage.getItem(SESSION_KEY);
-        if (sessionId) {
-          const { users, roles } = readStore();
-          const activeUser = users.find(
-            (u) => u.id === sessionId && u.status === "Active"
-          );
-          if (activeUser) {
-            router.replace(resolveUserRoute(activeUser, roles, nextParam));
-            return;
-          }
-        }
-      } catch {
-        // storage blocked
+      // Already signed in: go straight to the dashboard
+      const sessionId = getSessionUserId();
+      const activeUser = store.users.find(
+        (u) => u.id === sessionId && u.status === "Active"
+      );
+      if (activeUser) {
+        router.replace(resolveUserRoute(activeUser, store.roles, nextParam));
+        return;
       }
 
       setReady(true);
@@ -218,75 +130,71 @@ function LoginForm() {
     const timer = window.setTimeout(sync, 0);
     window.addEventListener("storage", sync);
 
-    let ch: BroadcastChannel | null = null;
-    try {
-      ch = new BroadcastChannel(CHANNEL_NAME);
-      ch.onmessage = sync;
-    } catch {
-      // ignore
-    }
-
     return () => {
       window.clearTimeout(timer);
       window.removeEventListener("storage", sync);
-      ch?.close();
     };
   }, [router, nextParam]);
 
-  const selectedAccount = accounts.find(
-    (a) => a.email.toLowerCase() === email.trim().toLowerCase()
-  );
+  const clearMessages = () => {
+    setError("");
+    setNote("");
+  };
+
+  const fail = (message: string) => {
+    setError(message);
+    setSubmitting(false);
+  };
 
   const handleLogin = async (e: FormEvent) => {
     e.preventDefault();
-    setError("");
-    setNote("");
+    clearMessages();
 
-    const cleanEmail = email.trim().toLowerCase();
-    if (!cleanEmail) {
-      setError("Please select or enter an email address.");
-      return;
-    }
+    if (!roleId) return fail("Please select a role.");
 
     setSubmitting(true);
-    const { users, roles } = readStore();
-    const found = users.find((u) => u.email.toLowerCase() === cleanEmail);
-
-    if (!found) {
-      setSubmitting(false);
-      setError("No team member found with this email.");
-      return;
-    }
-
-    if (found.passwordHash) {
-      const valid = await verifyPassword(password, found.passwordHash);
-      if (!valid) {
-        setSubmitting(false);
-        setError("Invalid email or password.");
-        return;
-      }
-    } else if (password.length < 8) {
-      setSubmitting(false);
-      setError("Enter at least 8 characters to sign in with a demo account.");
-      return;
-    }
-
-    if (found.status !== "Active") {
-      setSubmitting(false);
-      setError("Your account has been deactivated. Contact an administrator.");
-      return;
-    }
 
     try {
-      window.localStorage.setItem(SESSION_KEY, found.id);
-      window.localStorage.removeItem("rz-user");
-    } catch {
-      // storage blocked
-    }
+      const store = readFrontendStore();
+      const cleanEmail = email.trim().toLowerCase();
+      const found = store.users.find((u) => u.email.toLowerCase() === cleanEmail);
 
-    notifyAuthChange();
-    setSubmitting(false);
-    router.replace(resolveUserRoute(found, roles, nextParam));
+      if (!found) return fail("Invalid email or password.");
+
+      // 1. Password
+      if (found.passwordHash) {
+        const valid = await verifyPasswordClient(password, found.passwordHash);
+        if (!valid) return fail("Invalid email or password.");
+      } else if (password.length < 8) {
+        return fail("Enter at least 8 characters to sign in with a demo account.");
+      }
+
+      // 2. Status
+      if (found.status !== "Active") {
+        return fail("Your account is deactivated. Contact an administrator.");
+      }
+
+      // 3. Role
+      if (found.roleId !== roleId) {
+        return fail("This account does not have the selected role.");
+      }
+
+      try {
+        window.localStorage.setItem(SESSION_KEY, found.id);
+        window.localStorage.removeItem("rz-user");
+      } catch {
+        return fail("Browser storage is blocked. Allow it and try again.");
+      }
+
+      // Club comes from the account: AuthProvider limits the user to it
+      setSelectedClub("");
+      notifyAuthChange();
+      // Full page load, so the app starts with the new session
+      window.location.replace(resolveUserRoute(found, store.roles, nextParam));
+    } catch (err) {
+      console.error("Login failed:", err);
+      fail("Login failed. Open the browser Console to see the error.");
+    }
   };
 
   if (!ready) {
@@ -313,22 +221,20 @@ function LoginForm() {
         <h1>Welcome back</h1>
         <p className="lg-sub">Sign in to manage your clubs and events.</p>
 
-        <label htmlFor="account">Demo account (from Team &amp; Access)</label>
+        <label htmlFor="role">Role</label>
         <select
-          id="account"
-          value={selectedAccount?.email ?? ""}
+          id="role"
+          required
+          value={roleId}
           onChange={(e) => {
-            setEmail(e.target.value);
-            setPassword("");
-            setError("");
-            setNote("");
+            setRoleId(e.target.value);
+            clearMessages();
           }}
         >
-          {!selectedAccount && <option value="">Choose an account</option>}
-          {accounts.map((a) => (
-            <option key={a.id} value={a.email}>
-              {a.name} · {a.roleName}
-              {a.status === "Inactive" ? " (Inactive)" : ""}
+          <option value="">Select role</option>
+          {roles.map((r) => (
+            <option key={r.id} value={r.id}>
+              {r.name}
             </option>
           ))}
         </select>
@@ -338,12 +244,12 @@ function LoginForm() {
           id="email"
           type="email"
           autoComplete="username"
-          placeholder="Select an account or enter email"
+          placeholder="Enter your email"
           required
           value={email}
           onChange={(e) => {
             setEmail(e.target.value);
-            setError("");
+            clearMessages();
           }}
         />
 
@@ -353,17 +259,13 @@ function LoginForm() {
             id="password"
             type={showPassword ? "text" : "password"}
             autoComplete="current-password"
-            placeholder={
-              selectedAccount?.hasCustomPassword
-                ? "Enter your password"
-                : "Demo · any 8+ characters"
-            }
+            placeholder="Enter your password"
             minLength={8}
             required
             value={password}
             onChange={(e) => {
               setPassword(e.target.value);
-              setError("");
+              clearMessages();
             }}
           />
           <button
@@ -396,9 +298,7 @@ function LoginForm() {
           className="lg-link"
           onClick={() => {
             setError("");
-            setNote(
-              "Please ask your Admin to reset your password in Team & Access."
-            );
+            setNote("Please ask your Admin to reset your password in Team & Access.");
           }}
         >
           Forgot password?
