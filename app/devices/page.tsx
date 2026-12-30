@@ -59,8 +59,36 @@ const ASSIGNMENT_COLUMNS: Column[] = [
 
 const newId = () => `${Date.now()}-${Math.random().toString(36).slice(2, 7)}`;
 
+/* ---------- club access (from the logged-in user) ----------
+   - club user with 1 club   : that club is applied, field is locked
+   - club user with 2+ clubs : only those clubs
+   - other users             : all clubs, or the one picked in the sidebar
+   This only controls the screen. The API must check it too.
+------------------------------------------------------------- */
+
+function useClubAccess() {
+  const { user, accessibleClubs, isClubRestricted, selectedClub } = useAuth();
+
+  const names: string[] = (accessibleClubs || []).map((c) => c.name).filter(Boolean);
+  if (isClubRestricted && !names.length && user?.club) names.push(user.club);
+
+  const restricted = Boolean(isClubRestricted);
+  const locked = restricted && names.length === 1;
+  const picked = names.find((n) => Boolean(selectedClub) && clubsMatch(n, selectedClub));
+  const activeClub = locked ? names[0] : picked || (restricted ? "" : selectedClub || "");
+
+  const isOwn = (club: string) => !restricted || names.some((n) => clubsMatch(n, club));
+
+  /* should a row of this club be on screen now? */
+  const isShown = (club: string) =>
+    isOwn(club) && (!activeClub || clubsMatch(club, activeClub));
+
+  return { names, restricted, locked, activeClub, isOwn, isShown };
+}
+
 export default function DevicesPage() {
-  const { selectedClub, isClubRestricted, canAccessClub, can } = useAuth();
+  const { can } = useAuth();
+  const { names: clubNames, restricted, locked, activeClub, isOwn, isShown } = useClubAccess();
   const [tab, setTab] = useState<Tab>("devices");
   const [devices, setDevices] = useState<Row[]>(START_DEVICES);
   const [assignments, setAssignments] = useState<Row[]>(START_ASSIGNMENTS);
@@ -74,12 +102,15 @@ export default function DevicesPage() {
   const title = isDevices ? "Devices" : "Assignments";
   const noun = isDevices ? "Device" : "Assignment";
   const columns = isDevices ? DEVICE_COLUMNS : ASSIGNMENT_COLUMNS;
-  const scopedAssignments = assignments.filter((a) => {
-    if (isClubRestricted) return canAccessClub(a.club);
-    if (selectedClub) return clubsMatch(a.club, selectedClub);
-    return true;
-  });
-  const rows = isDevices ? devices : scopedAssignments;
+  const scopedAssignments = assignments.filter((a) => isShown(a.club));
+
+  /* a device belongs to a club through its assignment */
+  const scopedDevices =
+    restricted || activeClub
+      ? devices.filter((d) => scopedAssignments.some((a) => a.device === d.device))
+      : devices;
+
+  const rows = isDevices ? scopedDevices : scopedAssignments;
   const setRows = isDevices ? setDevices : setAssignments;
 
   const needle = search.trim().toLowerCase();
@@ -87,8 +118,12 @@ export default function DevicesPage() {
     columns.some((c) => (row[c.key] || "").toLowerCase().includes(needle))
   );
 
-  const onlineCount = devices.filter((d) => d.status === "Online").length;
-  const offlineCount = devices.filter((d) => d.status === "Offline").length;
+  const onlineCount = scopedDevices.filter((d) => d.status === "Online").length;
+  const offlineCount = scopedDevices.filter((d) => d.status === "Offline").length;
+
+  /* a club user cannot change a device that another club also uses */
+  const isSharedDevice = (name: string) =>
+    assignments.some((a) => a.device === name && !isOwn(a.club));
 
   const editing = Boolean(form?.id);
   const fields = isDevices && !editing ? [...DEVICE_COLUMNS, ...EXTRA_FIELDS] : columns;
@@ -114,8 +149,8 @@ export default function DevicesPage() {
   const openAdd = () =>
     setForm(
       isDevices
-        ? { product: "RIZZSCAN", status: "Online", club: selectedClub || "" }
-        : { club: selectedClub || "" }
+        ? { product: "RIZZSCAN", status: "Online", club: activeClub }
+        : { club: activeClub }
     );
 
   const save = (e: FormEvent) => {
@@ -127,9 +162,35 @@ export default function DevicesPage() {
       (c) => (row[c.key] = (form[c.key] || c.options?.[0] || "").trim())
     );
 
+    const oldName = devices.find((d) => d.id === form.id)?.device;
+
+    if (isDevices) {
+      /* clubs are linked by device name, so names must be unique */
+      const taken = devices.some(
+        (d) => d.id !== form.id && d.device.toLowerCase() === row.device.toLowerCase()
+      );
+      if (taken) {
+        window.alert("A device with this name already exists.");
+        return;
+      }
+      if (oldName && isSharedDevice(oldName)) {
+        window.alert("Another club also uses this device. Ask an admin to change it.");
+        return;
+      }
+    } else if (row.club && !isOwn(row.club)) {
+      return;
+    }
+
     setRows((list) =>
       form.id ? list.map((r) => (r.id === form.id ? row : r)) : [...list, row]
     );
+
+    /* renamed device: keep its club assignments */
+    if (isDevices && oldName && oldName !== row.device) {
+      setAssignments((list) =>
+        list.map((a) => (a.device === oldName ? { ...a, device: row.device } : a))
+      );
+    }
 
     if (isDevices && !form.id && form.club) {
       setAssignments((list) => [
@@ -145,8 +206,15 @@ export default function DevicesPage() {
 
   const remove = (row: Row) => {
     setMenu(null);
+    if (isDevices && isSharedDevice(row.device)) {
+      window.alert("Another club also uses this device. Ask an admin to delete it.");
+      return;
+    }
     if (window.confirm(`Delete "${row.device}"?`)) {
       setRows((list) => list.filter((r) => r.id !== row.id));
+      if (isDevices) {
+        setAssignments((list) => list.filter((a) => a.device !== row.device));
+      }
     }
   };
 
@@ -330,7 +398,40 @@ export default function DevicesPage() {
                 <label key={f.key}>
                   <span>{f.label}</span>
 
-                  {f.options ? (
+                  {f.key === "club" ? (
+                    <select
+                      className="dv-input"
+                      value={locked ? clubNames[0] : form.club || ""}
+                      required={restricted}
+                      disabled={locked}
+                      onChange={(e) => setForm({ ...form, club: e.target.value })}
+                    >
+                      <option value="">{restricted ? "Select club" : "No club"}</option>
+                      {clubNames.map((name) => (
+                        <option key={name} value={name}>{name}</option>
+                      ))}
+                      {/* keep a saved club that is not in the list (admin only) */}
+                      {!restricted && form.club && !clubNames.includes(form.club) && (
+                        <option value={form.club}>{form.club}</option>
+                      )}
+                    </select>
+                  ) : f.key === "device" && !isDevices ? (
+                    <select
+                      className="dv-input"
+                      value={form.device || ""}
+                      required
+                      autoFocus={i === 0}
+                      onChange={(e) => setForm({ ...form, device: e.target.value })}
+                    >
+                      <option value="">Select device</option>
+                      {scopedDevices.map((d) => (
+                        <option key={d.id} value={d.device}>{d.device}</option>
+                      ))}
+                      {form.device && !scopedDevices.some((d) => d.device === form.device) && (
+                        <option value={form.device}>{form.device}</option>
+                      )}
+                    </select>
+                  ) : f.options ? (
                     <select
                       className="dv-input"
                       value={form[f.key] || f.options[0]}

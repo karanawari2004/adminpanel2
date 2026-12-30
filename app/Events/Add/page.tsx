@@ -10,6 +10,7 @@ import {
 } from "lucide-react";
 import { useRouter, useSearchParams } from "next/navigation";
 
+import { useAuth } from "@/Components/Auth/AuthProvider";
 import "./Add.css";
 
 /* "light" matches your sidebar. Use "dark" or "auto" if you prefer. */
@@ -141,7 +142,7 @@ const CATEGORIES = [
 ];
 
 const ORGANISERS = ["Admin", "Event Manager", "System Admin"];
-const CLUBS = ["None / Platform-Wide", "Thalaasa", "Goa Club", "Rizztixx"];
+const NO_CLUB = "None / Platform-Wide"; // real club names come from the login
 const EMPLOYEES = ["Employee 1", "Employee 2", "Box Office", "Door Staff"];
 const ARTIST_SUGGESTIONS = ["ARGY", "&Me", "DJ Snake"];
 
@@ -1764,7 +1765,7 @@ function PageTop({ title, accent, subtitle }) {
 ===================================================== */
 
 const EVENT_FORM_DATA = {
-  SECTIONS, LANGUAGES, GENRES, CATEGORIES, ORGANISERS, CLUBS, EMPLOYEES,
+  SECTIONS, LANGUAGES, GENRES, CATEGORIES, ORGANISERS, EMPLOYEES,
   ARTIST_SUGGESTIONS, TICKET_TYPES, GST_OPTIONS, num, money, formatWhen,
   makeTicket, scrollToId,
 };
@@ -1936,7 +1937,7 @@ const BLANK_FORM = {
   language: [],
   genres: [],
   organiser: "",
-  club: "None / Platform-Wide",
+  club: NO_CLUB,
   employees: [],
   artists: [],
   categories: [],
@@ -1963,11 +1964,11 @@ const TBA_VENUE = "Venue to be announced";
 
 /* Which form fields belong to which section */
 const SECTION_FIELDS = {
-  "ae-basics": ["title", "language", "genres", "categories", "artists"],
+  "ae-basics": ["title", "club", "language", "genres", "categories", "artists"],
   "ae-schedule": ["eventStart", "eventEnd", "bookingStart", "bookingEnd"],
   "ae-venue": ["location", "venueAnnouncement", "layoutDescription"],
   "ae-details": ["description", "terms"],
-  "ae-team": ["organiser", "club", "employees"],
+  "ae-team": ["organiser", "employees"],
   "ae-fees": ["sponsored", "eighteenthEvent", "bookingPercentage", "fixedTableFee"],
   "ae-table": ["clubTableBooking"],
 };
@@ -2229,7 +2230,46 @@ const same = (a, b) => JSON.stringify(a) === JSON.stringify(b);
 const previewOf = (img) => img?.preview || "";
 
 
+/* =====================================================
+   CLUB ACCESS (from the logged-in user)
+   - club user with 1 club   : that club is applied, field is locked
+   - club user with 2+ clubs : only those clubs can be picked
+   - other users             : all clubs + "None / Platform-Wide"
+   This only controls the screen. The API must check it too.
+===================================================== */
+
+const sameClub = (a, b) =>
+  String(a || "").trim().toLowerCase() === String(b || "").trim().toLowerCase();
+
+const clubNameOf = (club) =>
+  String((typeof club === "object" && club ? club.name : club) || "").trim();
+
+function useClubAccess() {
+  const { user, accessibleClubs, isClubRestricted, selectedClub } = useAuth();
+
+  const names = (accessibleClubs || []).map(clubNameOf).filter(Boolean);
+  if (isClubRestricted && !names.length && user?.club) {
+    names.push(clubNameOf(user.club));
+  }
+
+  const restricted = !!isClubRestricted;
+  const locked = restricted && names.length === 1;
+  const picked = names.find((n) => sameClub(n, selectedClub));
+
+  return {
+    ready: !!user,
+    restricted,
+    locked,
+    options: restricted ? names : [NO_CLUB, ...names],
+    // club filled in on a new event (follows the sidebar selection)
+    defaultClub: locked ? names[0] : picked || (restricted ? "" : NO_CLUB),
+    canOpen: (club) =>
+      !restricted || names.some((n) => sameClub(n, clubNameOf(club))),
+  };
+}
+
 /* Props
+     clubAccess              - result of useClubAccess()
      onBack, onSave(event)   - create flow (unchanged)
      event                   - pass an event to open the page in EDIT mode
      onUpdate(event, changes)- called when the edit is saved (async is fine).
@@ -2245,10 +2285,11 @@ function AddEventForm({
   theme = "auto",
   data,
   ui,
+  clubAccess,
 }) {
   useLocaleChange();
   const {
-    SECTIONS, LANGUAGES, GENRES, CATEGORIES, ORGANISERS, CLUBS, EMPLOYEES,
+    SECTIONS, LANGUAGES, GENRES, CATEGORIES, ORGANISERS, EMPLOYEES,
     ARTIST_SUGGESTIONS, TICKET_TYPES, GST_OPTIONS, num, money, formatWhen,
     makeTicket, scrollToId,
   } = data;
@@ -2269,7 +2310,11 @@ function AddEventForm({
   const scoped = isEdit && !isDraftEvent;
 
   const seed = useRef(null);
-  if (!seed.current) seed.current = buildSeed(event, makeTicket, data);
+  if (!seed.current) {
+    const first = buildSeed(event, makeTicket, { ...data, CLUBS: clubAccess.options });
+    if (!event) first.form.club = clubAccess.defaultClub;
+    seed.current = first;
+  }
 
   const [form, setForm] = useState(seed.current.form);
   const [eventImage, setEventImage] = useState(seed.current.eventImage);
@@ -2293,7 +2338,10 @@ function AddEventForm({
     ...form.categories,
   ]);
   const organiserOptions = withExtras(ORGANISERS, [loaded.form.organiser, form.organiser]);
-  const clubOptions = withExtras(CLUBS, [loaded.form.club, form.club]);
+  // club users never get a club outside their own list
+  const clubOptions = clubAccess.restricted
+    ? clubAccess.options
+    : withExtras(clubAccess.options, [loaded.form.club, form.club]);
   const employeeOptions = withExtras(EMPLOYEES, [
     ...loaded.form.employees,
     ...form.employees,
@@ -2324,7 +2372,8 @@ function AddEventForm({
     if (lastKey.current === eventKey) return;
     lastKey.current = eventKey;
 
-    const next = buildSeed(event, makeTicket, data);
+    const next = buildSeed(event, makeTicket, { ...data, CLUBS: clubAccess.options });
+    if (!event) next.form.club = clubAccess.defaultClub;
 
     seed.current = next;
 
@@ -2342,6 +2391,12 @@ function AddEventForm({
     );
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [eventKey]);
+
+  /* new event: apply the login / sidebar club, also if it loads late */
+  useEffect(() => {
+    if (isEdit) return;
+    setForm((prev) => ({ ...prev, club: clubAccess.defaultClub }));
+  }, [isEdit, clubAccess.defaultClub]);
 
   /* warn before closing the tab with unsaved edits */
   useEffect(() => {
@@ -2488,8 +2543,11 @@ function AddEventForm({
         !belowSold(t)
     );
 
+  const clubOk = !clubAccess.restricted || clubAccess.canOpen(form.club);
+
   const done = {
     "ae-basics": !!(
+      clubOk &&
       form.title.trim() &&
       form.language.length &&
       form.genres.length &&
@@ -2522,6 +2580,11 @@ function AddEventForm({
   const show = (id, condition) => tried && on(id) && condition;
 
   const err = {
+    club:
+      show("ae-basics", !clubOk) &&
+      (clubAccess.options.length
+        ? "Select a club."
+        : "No club is assigned to your account."),
     title: show("ae-basics", !form.title.trim()) && "Enter an event title.",
     language:
       show("ae-basics", !form.language.length) && "Choose at least one language.",
@@ -2732,6 +2795,12 @@ function AddEventForm({
   const handleSubmit = (e) => {
     e.preventDefault();
     setTried(true);
+
+    if (!clubOk) {
+      scrollToId("ae-basics");
+      flash("Select one of your clubs");
+      return;
+    }
 
     if (missing > 0) {
       scrollToId(blocking[0]);
@@ -2964,6 +3033,26 @@ function AddEventForm({
                       />
                     </Field>
 
+                    <Field
+                      label="Club"
+                      required={clubAccess.restricted}
+                      optional={!clubAccess.restricted}
+                      htmlFor="ae-club"
+                      error={err.club}
+                      hint={clubAccess.locked ? "Assigned to your login." : undefined}
+                    >
+                      <Select
+                        id="ae-club"
+                        icon={<Building2 size={15} />}
+                        options={clubOptions}
+                        placeholder="Select club"
+                        invalid={!!err.club}
+                        disabled={clubAccess.locked}
+                        value={form.club}
+                        onChange={(v) => updateField("club", v)}
+                      />
+                    </Field>
+
                     <Field label="Language" required htmlFor="ae-language" error={err.language}>
                       <PickList
                         id="ae-language"
@@ -3182,16 +3271,6 @@ function AddEventForm({
                       placeholder="Select organiser"
                       value={form.organiser}
                       onChange={(v) => updateField("organiser", v)}
-                    />
-                  </Field>
-
-                  <Field label="Club" optional htmlFor="ae-club">
-                    <Select
-                      id="ae-club"
-                      icon={<Building2 size={15} />}
-                      options={clubOptions}
-                      value={form.club}
-                      onChange={(v) => updateField("club", v)}
                     />
                   </Field>
                 </div>
@@ -3696,6 +3775,14 @@ function AddEventRoute() {
   const id = useSearchParams().get("id");
   const events = useEvents();
   const event = findEvent(events, id);
+  const clubAccess = useClubAccess();
+
+  // a club user opened another club's event by its URL
+  const blocked = clubAccess.ready && !!event && !clubAccess.canOpen(event.club);
+
+  useEffect(() => {
+    if (blocked) router.replace("/Events");
+  }, [blocked, router]);
 
   const goBack = () =>
     router.push(event ? detailsUrl(keyOf(event)) : "/Events");
@@ -3712,8 +3799,11 @@ function AddEventRoute() {
     router.push(detailsUrl(keyOf({ ...event, ...updated })));
   };
 
+  if (!clubAccess.ready || blocked) return null;
+
   return (
     <AddEventForm
+      clubAccess={clubAccess}
       key={id ?? "new"}
       theme={PAGE_THEME}
       data={EVENT_FORM_DATA}

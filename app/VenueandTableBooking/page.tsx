@@ -26,6 +26,8 @@ import type {
   TextareaHTMLAttributes,
 } from "react";
 import { createPortal } from "react-dom";
+import { useAuth } from "@/Components/Auth/AuthProvider";
+import { clubsMatch } from "@/lib/clubStore";
 import "./VenueandTableBooking.css";
 
 /* =====================================================
@@ -2234,6 +2236,39 @@ function AddLayout({
 }
 
 /* =====================================================
+   CLUB ACCESS (from the logged-in user)
+   - club user with 1 club   : no selection page, opens that club
+   - club user with 2+ clubs : selection page with only their clubs
+   - other users             : selection page with all clubs
+   This only controls the screen. The API must check it too.
+   ===================================================== */
+function useClubAccess() {
+  const { user, accessibleClubs, isClubRestricted, selectedClub } = useAuth();
+
+  const names: string[] = (accessibleClubs || []).map((c) => c.name).filter(Boolean);
+  if (isClubRestricted && !names.length && user?.club) names.push(user.club);
+
+  // use the id and slug from CLUBS; a club not listed there uses its name
+  const toClub = (name: string): Club =>
+    CLUBS.find((c) => clubsMatch(c.name, name)) || {
+      id: name,
+      name,
+      slug: name.trim().toLowerCase().replace(/\s+/g, "-"),
+      ini: name.trim().slice(0, 2).toUpperCase(),
+    };
+
+  const restricted = Boolean(isClubRestricted);
+  const clubs = restricted || names.length ? names.map(toClub) : CLUBS;
+
+  return {
+    ready: Boolean(user),
+    clubs,
+    onlyClub: restricted && clubs.length === 1 ? clubs[0] : null,
+    sidebarClub: selectedClub ? clubs.find((c) => clubsMatch(c.name, selectedClub)) : undefined,
+  };
+}
+
+/* =====================================================
    PAGE
    ===================================================== */
 export default function VenueTableBookingPage() {
@@ -2267,11 +2302,19 @@ export default function VenueTableBookingPage() {
   }, []);
 
   /* ---------- page state ---------- */
-  const [view, setView] = useState<View>("clubs");
+  const { ready, clubs, onlyClub, sidebarClub } = useClubAccess();
+  const [pickedView, setView] = useState<View>("clubs");
   const [tab, setTab] = useState<Tab>("layouts");
   const [search, setSearch] = useState("");
-  const [clubId, setClubId] = useState("");
-  const [club, setClub] = useState<Club | null>(null);
+  const [pickedId, setClubId] = useState("");
+  const [pickedClub, setClub] = useState<Club | null>(null);
+
+  // one club: it is used directly. Otherwise the club must be one of the user's
+  const club = onlyClub || clubs.find((c) => c.id === pickedClub?.id) || null;
+  const view: View =
+    pickedView === "clubs" && onlyClub ? "layouts" : club ? pickedView : "clubs";
+  // the club picked in the sidebar is preselected in the dropdown
+  const clubId = pickedId || sidebarClub?.id || "";
   const [layouts, setLayouts] = useState<Layout[]>(INITIAL_LAYOUTS);
   const [drafts, setDrafts] = useState<Draft[]>([]);
 
@@ -2315,16 +2358,10 @@ export default function VenueTableBookingPage() {
   };
 
   /* ---------- club search ---------- */
-  const clubOptions = useMemo<DropdownOption[]>(() => {
-    const q = search.trim().toLowerCase();
-    return CLUBS.filter(
-      (c) =>
-        !q ||
-        c.name.toLowerCase().includes(q) ||
-        c.slug.toLowerCase().includes(q) ||
-        c.id.toLowerCase().includes(q)
-    ).map((c) => ({ v: c.id, label: c.name, d: c.slug, ini: c.ini }));
-  }, [search]);
+  const query = search.trim().toLowerCase();
+  const clubOptions: DropdownOption[] = clubs
+    .filter((c) => !query || [c.name, c.slug, c.id].some((x) => x.toLowerCase().includes(query)))
+    .map((c) => ({ v: c.id, label: c.name, d: c.slug, ini: c.ini }));
 
   const selectedArea = form.areas.find((a) => a.id === selectedAreaId) || null;
 
@@ -2430,7 +2467,7 @@ export default function VenueTableBookingPage() {
   };
 
   const continueToClub = () => {
-    const c = CLUBS.find((x) => x.id === clubId);
+    const c = clubs.find((x) => x.id === clubId);
     if (!c) return;
     setClub(c);
     setTab("layouts");
@@ -2494,9 +2531,11 @@ export default function VenueTableBookingPage() {
           <button className="vt-pill sm ol" type="button">
             <Icon name="share" size={14} /> Share Table Sheet
           </button>
-          <button className="vt-pill sm ol" type="button" onClick={() => setView("clubs")}>
-            Change Club
-          </button>
+          {!onlyClub && (
+            <button className="vt-pill sm ol" type="button" onClick={() => setView("clubs")}>
+              Change Club
+            </button>
+          )}
         </div>
       </div>
     </section>
@@ -2703,7 +2742,7 @@ export default function VenueTableBookingPage() {
       <div ref={rootRef} className={`vt-page${dark ? " vt-dark" : ""}`}>
         <div className="vt-app">
           <main className="vt-main">
-            {view !== "form" && (
+            {ready && view !== "form" && (
               <header className="vt-top">
                 <div>
                   <h1>Venue &amp; Table <em>Booking</em></h1>
@@ -2712,8 +2751,8 @@ export default function VenueTableBookingPage() {
               </header>
             )}
 
-            {view === "clubs" && renderClubs()}
-            {view === "layouts" && (
+            {ready && view === "clubs" && renderClubs()}
+            {ready && view === "layouts" && (
               <>
                 {renderClubHeader()}
                 {renderTabs()}
@@ -2722,7 +2761,7 @@ export default function VenueTableBookingPage() {
                 {tab === "bookings" && renderBookingsTab()}
               </>
             )}
-            {view === "form" && (
+            {ready && view === "form" && (
               <AddLayout addSlot={addSlot} deleteSlot={deleteSlot} error={error} form={form} isEditing={isEditing}
                 removeArea={removeArea} saveDraft={saveDraft} saveLayout={saveLayout} selectedArea={selectedArea}
                 selectedAreaId={selectedAreaId} setField={setField} setSelectedAreaId={setSelectedAreaId}

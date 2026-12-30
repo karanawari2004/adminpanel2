@@ -4,6 +4,8 @@ import { useEffect, useState, type CSSProperties, type FormEvent, type MouseEven
 import Link from "next/link";
 import { Bell, Layers, MoreHorizontal, PanelLeft, Plus, Search, X } from "lucide-react";
 
+import { useAuth } from "@/Components/Auth/AuthProvider";
+import { clubsMatch } from "@/lib/clubStore";
 import "./TicketHistory.css";
 
 type Tab = "history" | "tables" | "recovery";
@@ -15,6 +17,7 @@ type Column = { key: string; label: string };
 
 const TICKET_COLUMNS: Column[] = [
   { key: "ticket", label: "Ticket" },
+  { key: "club", label: "Club" },
   { key: "guest", label: "Guest" },
   { key: "category", label: "Category" },
   { key: "status", label: "Status" },
@@ -24,6 +27,7 @@ const TICKET_COLUMNS: Column[] = [
 
 const TABLE_COLUMNS: Column[] = [
   { key: "table", label: "Table" },
+  { key: "club", label: "Club" },
   { key: "guest", label: "Guest" },
   { key: "seats", label: "Seats" },
   { key: "date", label: "Date" },
@@ -47,23 +51,54 @@ const TABS: {
 
 const START_DATA: Record<DataKey, Row[]> = {
   tickets: [
-    { id: "1", ticket: "RT-2094", guest: "Ira D.", category: "General", status: "Paid", amount: "1500", event: "Goa Sunsplash" },
-    { id: "2", ticket: "RT-2100", guest: "Mira S.", category: "VIP", status: "Paid", amount: "2000", event: "Goa Sunsplash" },
-    { id: "3", ticket: "RT-2101", guest: "Ravi K.", category: "General", status: "Expired", amount: "500", event: "Goa Sunsplash" },
-    { id: "4", ticket: "RT-2102", guest: "Neha P.", category: "VIP", status: "Paid", amount: "2000", event: "Goa Sunsplash" },
-    { id: "5", ticket: "RT-2103", guest: "Arjun M.", category: "General", status: "Expired", amount: "500", event: "Goa Sunsplash" },
+    { id: "1", ticket: "RT-2094", club: "Thalaasa", guest: "Ira D.", category: "General", status: "Paid", amount: "1500", event: "Goa Sunsplash" },
+    { id: "2", ticket: "RT-2100", club: "Thalaasa", guest: "Mira S.", category: "VIP", status: "Paid", amount: "2000", event: "Goa Sunsplash" },
+    { id: "3", ticket: "RT-2101", club: "Thalaasa", guest: "Ravi K.", category: "General", status: "Expired", amount: "500", event: "Goa Sunsplash" },
+    { id: "4", ticket: "RT-2102", club: "Goa Club", guest: "Neha P.", category: "VIP", status: "Paid", amount: "2000", event: "Goa Sunsplash" },
+    { id: "5", ticket: "RT-2103", club: "Goa Club", guest: "Arjun M.", category: "General", status: "Expired", amount: "500", event: "Goa Sunsplash" },
+    { id: "6", ticket: "RT-2104", club: "Sunset Lounge", guest: "Kabir T.", category: "VIP", status: "Paid", amount: "2500", event: "Sunset Sessions" },
+    { id: "7", ticket: "RT-2105", club: "Sunset Lounge", guest: "Sana R.", category: "General", status: "Expired", amount: "800", event: "Sunset Sessions" },
   ],
   tables: [
-    { id: "1", table: "T01", guest: "Rhea S.", seats: "4", date: "2026-12-20", amount: "8000", status: "Paid" },
-    { id: "2", table: "T02", guest: "Neha P.", seats: "6", date: "2026-12-31", amount: "12000", status: "Paid" },
-    { id: "3", table: "T03", guest: "Arjun M.", seats: "2", date: "2026-12-31", amount: "4000", status: "Expired" },
+    { id: "1", table: "T01", club: "Thalaasa", guest: "Rhea S.", seats: "4", date: "2026-12-20", amount: "8000", status: "Paid" },
+    { id: "2", table: "T02", club: "Goa Club", guest: "Neha P.", seats: "6", date: "2026-12-31", amount: "12000", status: "Paid" },
+    { id: "3", table: "T03", club: "Thalaasa", guest: "Arjun M.", seats: "2", date: "2026-12-31", amount: "4000", status: "Expired" },
+    { id: "4", table: "T04", club: "Sunset Lounge", guest: "Kabir T.", seats: "4", date: "2026-12-31", amount: "10000", status: "Paid" },
   ],
 };
 
 /* keeps the column names visible while the rows scroll */
 const stickyHead: CSSProperties = { position: "sticky", top: 0, zIndex: 1, background: "#f4f4fa" };
 
+/* ---------- club access (from the logged-in user) ----------
+   - club user with 1 club   : that club is applied, field is locked
+   - club user with 2+ clubs : only those clubs
+   - other users             : all clubs, or the one picked in the sidebar
+   This only controls the screen. The API must check it too.
+------------------------------------------------------------- */
+
+function useClubAccess() {
+  const { user, accessibleClubs, isClubRestricted, selectedClub } = useAuth();
+
+  const names: string[] = (accessibleClubs || []).map((c) => c.name).filter(Boolean);
+  if (isClubRestricted && !names.length && user?.club) names.push(user.club);
+
+  const restricted = Boolean(isClubRestricted);
+  const locked = restricted && names.length === 1;
+  const picked = names.find((n) => Boolean(selectedClub) && clubsMatch(n, selectedClub));
+  const activeClub = locked ? names[0] : picked || (restricted ? "" : selectedClub || "");
+
+  const isOwn = (club: string) => !restricted || names.some((n) => clubsMatch(n, club));
+
+  /* should a row of this club be on screen now? */
+  const isShown = (club: string) =>
+    isOwn(club) && (!activeClub || clubsMatch(club, activeClub));
+
+  return { names, locked, activeClub, isOwn, isShown };
+}
+
 export default function TicketHistoryPage() {
+  const { names: clubNames, locked, activeClub, isOwn, isShown } = useClubAccess();
   const [tab, setTab] = useState<Tab>("history");
   const [data, setData] = useState<Record<DataKey, Row[]>>(START_DATA);
   const [search, setSearch] = useState("");
@@ -73,10 +108,11 @@ export default function TicketHistoryPage() {
 
   const current = TABS.find((t) => t.key === tab) ?? TABS[0];
   const { columns, label, source } = current;
+  const clubRows = data[source].filter((row) => isShown(row.club));
   const rows =
     tab === "recovery"
-      ? data[source].filter((row) => row.status.toLowerCase() === "expired")
-      : data[source];
+      ? clubRows.filter((row) => row.status.toLowerCase() === "expired")
+      : clubRows;
   const mainKey = columns[0].key;
 
   const needle = search.trim().toLowerCase();
@@ -136,11 +172,12 @@ export default function TicketHistoryPage() {
   };
 
   /* a new recovery entry starts as Expired, so it shows in this tab */
-  const openAdd = () => setForm({ status: "Expired" });
+  const openAdd = () => setForm({ status: "Expired", club: activeClub });
 
   const save = (e: FormEvent) => {
     e.preventDefault();
     if (!form) return;
+    if (!form.club || !isOwn(form.club)) return;
 
     const row: Row = { id: form.id || `${Date.now()}` };
     columns.forEach((c) => (row[c.key] = (form[c.key] || "").trim()));
@@ -331,13 +368,32 @@ export default function TicketHistoryPage() {
               {columns.map((c, i) => (
                 <label key={c.key}>
                   <span>{c.label}</span>
-                  <input
-                    className="th-input"
-                    value={form[c.key] || ""}
-                    required={i === 0}
-                    autoFocus={i === 0}
-                    onChange={(e) => setForm({ ...form, [c.key]: e.target.value })}
-                  />
+                  {c.key === "club" ? (
+                    <select
+                      className="th-input"
+                      value={form.club || ""}
+                      required
+                      disabled={locked}
+                      onChange={(e) => setForm({ ...form, club: e.target.value })}
+                    >
+                      <option value="">Select club</option>
+                      {clubNames.map((name) => (
+                        <option key={name} value={name}>{name}</option>
+                      ))}
+                      {/* a club that is not in the list, spelled differently or older */}
+                      {form.club && !clubNames.includes(form.club) && (
+                        <option value={form.club}>{form.club}</option>
+                      )}
+                    </select>
+                  ) : (
+                    <input
+                      className="th-input"
+                      value={form[c.key] || ""}
+                      required={i === 0}
+                      autoFocus={i === 0}
+                      onChange={(e) => setForm({ ...form, [c.key]: e.target.value })}
+                    />
+                  )}
                 </label>
               ))}
 

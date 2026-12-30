@@ -354,3 +354,77 @@
 #ux-portal .ae-clock button.is-on:is(.ae-clock-face button, .ae-clock-ampm button) { background: #5236ED; color: #FFFFFF; }
 .ae-clock-hand { position: absolute; bottom: 50%; left: calc(50% - 1px); width: 2px; height: 34%; background: #5236ED; transform-origin: bottom center; }
 #ux-portal .ae-clock .ae-clock-done { display: block; width: 100%; height: 36px; margin-top: 10px; border-radius: 8px; background: #5236ED; color: #FFFFFF; }
+/* =====================================================
+   FIXES
+===================================================== */
+
+/* The popup holder on <body> copies the page classes, so it was also
+   getting the page height, padding and background. */
+#ux-portal.ux-portal { display: contents; }
+
+/* locked club (club user with one club) stays easy to read */
+.add-event-page .ae-basics-top .ux-trigger:disabled { opacity: 0.75; cursor: not-allowed; }
+
+/* =====================================================
+   FALLBACKS
+   For classes the page uses that this file did not style.
+   :where() has zero priority, so your Events.css still wins.
+===================================================== */
+
+/* header */
+:where(.rz-top h1) { margin: 0; font-size: 1.6rem; font-weight: 600; }
+:where(.rz-top h1 em) { color: var(--rz-h1); font-style: normal; }
+:where(.rz-top p) { margin: 2px 0 0; color: var(--muted); font-size: 0.85rem; }
+:where(.add-event-header) { display: flex; align-items: center; justify-content: space-between; flex-wrap: wrap; gap: 10px; margin: 12px 0; }
+:where(.event-breadcrumb) { color: var(--muted); font-size: 0.8rem; }
+:where(.event-breadcrumb span) { margin: 0 4px; }
+:where(.add-event-actions) { display: flex; gap: 10px; }
+
+/* select and date / time fields */
+:where(.ux-select) { position: relative; min-width: 0; }
+:where(.ux-trigger) { display: flex; align-items: center; gap: 10px; width: 100%; height: 48px; padding: 0 14px; border: 1px solid #DCD9F7; border-radius: 8px; background: #FAFAFF; color: var(--text); font: inherit; font-size: 0.9rem; text-align: left; cursor: pointer; }
+:where(.ux-trigger.is-open) { border-color: var(--rz-accent); box-shadow: 0 0 0 4px var(--ring); }
+:where(.ux-trigger.has-error) { border-color: var(--danger); }
+:where(.ux-icon) { display: flex; flex: none; color: var(--rz-accent); }
+:where(.ux-value) { flex: 1; min-width: 0; overflow: hidden; white-space: nowrap; text-overflow: ellipsis; }
+:where(.ux-value.is-placeholder) { color: var(--muted); }
+:where(.ux-chevron) { flex: none; color: var(--muted); }
+:where(.ux-range-row) { display: grid; grid-template-columns: minmax(0, 2fr) minmax(0, 1fr) minmax(0, 1fr); gap: 10px; }
+:where(.ux-range-cell) { min-width: 0; }
+:where(.ux-mini-label) { display: block; margin: 0 0 4px 2px; color: var(--muted); font-size: 0.72rem; }
+
+/* popups */
+:where(.ux-pop) { position: fixed; z-index: 1100; margin: 0; overflow-y: auto; border: 1px solid #E4E1FA; border-radius: 10px; background: #FFFFFF; color: #17172E; box-shadow: 0 18px 40px -16px rgba(23, 23, 46, 0.25); }
+:where(.ux-menu) { padding: 6px; list-style: none; }
+:where(.ux-option) { display: flex; align-items: center; gap: 10px; padding: 8px 10px; border-radius: 8px; cursor: pointer; }
+:where(.ux-option.is-active) { background: #EDEBFD; }
+:where(.ux-option.is-selected) { color: #5236ED; font-weight: 500; }
+:where(.ux-avatar) { display: grid; flex: none; place-items: center; width: 30px; height: 30px; border-radius: 8px; background: #EDEBFD; color: #5236ED; font-size: 0.72rem; font-weight: 600; }
+:where(.ux-option-text) { flex: 1; min-width: 0; }
+:where(.ux-option-text strong) { display: block; font-weight: inherit; }
+:where(.ux-option-text small) { display: block; color: #667085; font-size: 0.72rem; }
+:where(.ux-check) { flex: none; }
+
+/* calendar */
+:where(.ux-cal) { padding: 12px; }
+:where(.ux-cal button) { border: 0; background: transparent; color: inherit; font: inherit; cursor: pointer; }
+:where(.ux-cal-presets) { display: flex; flex-wrap: wrap; gap: 6px; margin-bottom: 10px; }
+:where(.ux-cal .ux-cal-preset) { padding: 4px 10px; border-radius: 8px; background: #F6F5FE; font-size: 0.74rem; }
+:where(.ux-cal-nav) { display: flex; align-items: center; justify-content: space-between; margin-bottom: 8px; }
+:where(.ux-cal .ux-cal-arrow) { display: grid; place-items: center; width: 30px; height: 30px; padding: 0; border-radius: 8px; background: #F6F5FE; }
+:where(.ux-cal-weekdays, .ux-cal-grid) { display: grid; grid-template-columns: repeat(7, 1fr); text-align: center; }
+:where(.ux-cal-weekdays) { margin-bottom: 4px; color: #667085; font-size: 0.72rem; }
+:where(.ux-cal-cell) { display: flex; justify-content: center; padding: 2px 0; }
+:where(.ux-cal-cell.in-range, .ux-cal-cell.range-start, .ux-cal-cell.range-end) { background: #EDEBFD; }
+:where(.ux-cal-cell.range-start) { border-radius: 8px 0 0 8px; }
+:where(.ux-cal-cell.range-end) { border-radius: 0 8px 8px 0; }
+:where(.ux-cal .ux-cal-day) { width: 34px; height: 34px; padding: 0; border-radius: 8px; }
+:where(.ux-cal .ux-cal-day.is-outside) { color: #A0A4B8; }
+:where(.ux-cal .ux-cal-day.is-today) { box-shadow: inset 0 0 0 1px #5236ED; }
+:where(.ux-cal .ux-cal-day.is-start, .ux-cal .ux-cal-day.is-end) { background: #5236ED; color: #FFFFFF; }
+:where(.ux-cal-footer) { display: flex; justify-content: space-between; gap: 8px; margin-top: 10px; color: #667085; font-size: 0.76rem; }
+
+@media (max-width: 560px) {
+  :where(.ux-range-row) { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+  :where(.ux-range-dates) { grid-column: 1 / -1; }
+}

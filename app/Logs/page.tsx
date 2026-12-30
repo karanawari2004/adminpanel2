@@ -2,6 +2,8 @@
 
 import { useLayoutEffect, useMemo, useRef, useState, useSyncExternalStore, type RefObject } from "react";
 import { ChevronLeft, ChevronRight, Search, X } from "lucide-react";
+import { useAuth } from "@/Components/Auth/AuthProvider";
+import { clubsMatch } from "@/lib/clubStore";
 import "./Logs.css";
 
 /* =====================================================
@@ -10,6 +12,7 @@ import "./Logs.css";
 
    Columns : When · Who · What they did · Item · Before · After
    Filters : All · Price · Pax (guests) · Password · Login / logout · Logged in now
+   Clubs   : club users see only their own clubs' logs
    Data    : static demo data below. Replace LOGS with your API.
    File    : app/Logs/page.tsx  ->  /Logs
 ===================================================== */
@@ -39,6 +42,7 @@ type Log = {
   id: number;
   ts: string;
   type: string;
+  club: string; // "" = platform log, not tied to a club
   who: string;
   action: string;
   item: string;
@@ -47,26 +51,31 @@ type Log = {
 };
 
 /* type: price | pax | password | login | logout | failed
+   club   = club it happened in ("" for platform logs)
    who    = person's name only
    action = what they did (one short phrase)
    item   = the table / ticket / account it was done on */
 const LOGS: Log[] = [
-  { id: 1, ts: minsAgo(4), type: "login", who: "Thalaasa Employee", action: "Logged in", item: "Admin panel", from: "", to: "" },
-  { id: 2, ts: minsAgo(9), type: "pax", who: "System Admin", action: "Changed pax", item: "Table H7", from: "4", to: "6" },
-  { id: 3, ts: minsAgo(12), type: "logout", who: "Box Office", action: "Logged out", item: "Admin panel", from: "", to: "" },
-  { id: 4, ts: minsAgo(14), type: "price", who: "System Admin", action: "Changed table price", item: "Table H7", from: "₹30,000", to: "₹35,000" },
-  { id: 5, ts: minsAgo(21), type: "password", who: "Box Office", action: "Changed password", item: "Own account", from: "Hidden", to: "Hidden" },
-  { id: 6, ts: minsAgo(35), type: "price", who: "Thalaasa Employee", action: "Changed ticket price", item: "VIP ticket", from: "₹2,500", to: "₹3,000" },
-  { id: 7, ts: minsAgo(45), type: "failed", who: "Unknown", action: "Failed login", item: "admin@thalaasa.in", from: "", to: "" },
-  { id: 8, ts: minsAgo(55), type: "pax", who: "Box Office", action: "Changed pax", item: "Table D21", from: "6", to: "4" },
-  { id: 9, ts: minsAgo(70), type: "login", who: "System Admin", action: "Logged in", item: "Admin panel", from: "", to: "" },
-  { id: 10, ts: minsAgo(120), type: "login", who: "Box Office", action: "Logged in", item: "Admin panel", from: "", to: "" },
-  { id: 11, ts: minsAgo(150), type: "price", who: "System Admin", action: "Changed table price", item: "Table V3", from: "₹60,000", to: "₹72,000" },
-  { id: 12, ts: minsAgo(200), type: "pax", who: "Thalaasa Employee", action: "Changed pax", item: "Table M9", from: "2", to: "1" },
-  { id: 13, ts: minsAgo(300), type: "password", who: "System Admin", action: "Reset password", item: "Thalaasa Employee", from: "Hidden", to: "Hidden" },
-  { id: 14, ts: minsAgo(360), type: "login", who: "Door Staff", action: "Logged in", item: "Admin panel", from: "", to: "" },
-  { id: 15, ts: minsAgo(1500), type: "price", who: "System Admin", action: "Changed ticket price", item: "Early Bird ticket", from: "₹1,500", to: "₹1,800" },
-  { id: 16, ts: minsAgo(2900), type: "pax", who: "System Admin", action: "Changed pax", item: "Table H5", from: "4", to: "8" },
+  { id: 1, ts: minsAgo(4), type: "login", club: "Thalaasa", who: "Thalaasa Employee", action: "Logged in", item: "Admin panel", from: "", to: "" },
+  { id: 2, ts: minsAgo(9), type: "pax", club: "Thalaasa", who: "System Admin", action: "Changed pax", item: "Table H7", from: "4", to: "6" },
+  { id: 3, ts: minsAgo(12), type: "logout", club: "Thalaasa", who: "Box Office", action: "Logged out", item: "Admin panel", from: "", to: "" },
+  { id: 4, ts: minsAgo(14), type: "price", club: "Thalaasa", who: "System Admin", action: "Changed table price", item: "Table H7", from: "₹30,000", to: "₹35,000" },
+  { id: 5, ts: minsAgo(21), type: "password", club: "Thalaasa", who: "Box Office", action: "Changed password", item: "Own account", from: "Hidden", to: "Hidden" },
+  { id: 6, ts: minsAgo(35), type: "price", club: "Thalaasa", who: "Thalaasa Employee", action: "Changed ticket price", item: "VIP ticket", from: "₹2,500", to: "₹3,000" },
+  { id: 7, ts: minsAgo(45), type: "failed", club: "Thalaasa", who: "Unknown", action: "Failed login", item: "admin@thalaasa.in", from: "", to: "" },
+  { id: 8, ts: minsAgo(55), type: "pax", club: "Thalaasa", who: "Box Office", action: "Changed pax", item: "Table D21", from: "6", to: "4" },
+  { id: 9, ts: minsAgo(70), type: "login", club: "", who: "System Admin", action: "Logged in", item: "Admin panel", from: "", to: "" },
+  { id: 10, ts: minsAgo(120), type: "login", club: "Thalaasa", who: "Box Office", action: "Logged in", item: "Admin panel", from: "", to: "" },
+  { id: 11, ts: minsAgo(150), type: "price", club: "Goa Club", who: "System Admin", action: "Changed table price", item: "Table V3", from: "₹60,000", to: "₹72,000" },
+  { id: 12, ts: minsAgo(200), type: "pax", club: "Thalaasa", who: "Thalaasa Employee", action: "Changed pax", item: "Table M9", from: "2", to: "1" },
+  { id: 13, ts: minsAgo(300), type: "password", club: "Thalaasa", who: "System Admin", action: "Reset password", item: "Thalaasa Employee", from: "Hidden", to: "Hidden" },
+  { id: 14, ts: minsAgo(360), type: "login", club: "Goa Club", who: "Door Staff", action: "Logged in", item: "Admin panel", from: "", to: "" },
+  { id: 15, ts: minsAgo(1500), type: "price", club: "Sunset Lounge", who: "System Admin", action: "Changed ticket price", item: "Early Bird ticket", from: "₹1,500", to: "₹1,800" },
+  { id: 16, ts: minsAgo(2900), type: "pax", club: "Goa Club", who: "System Admin", action: "Changed pax", item: "Table H5", from: "4", to: "8" },
+  { id: 17, ts: minsAgo(18), type: "login", club: "Goa Club", who: "Goa Club Employee", action: "Logged in", item: "Admin panel", from: "", to: "" },
+  { id: 18, ts: minsAgo(28), type: "price", club: "Goa Club", who: "Goa Club Employee", action: "Changed ticket price", item: "General ticket", from: "₹1,000", to: "₹1,200" },
+  { id: 19, ts: minsAgo(40), type: "login", club: "Sunset Lounge", who: "Sunset Manager", action: "Logged in", item: "Admin panel", from: "", to: "" },
+  { id: 20, ts: minsAgo(65), type: "pax", club: "Sunset Lounge", who: "Sunset Manager", action: "Changed pax", item: "Table S2", from: "4", to: "6" },
 ];
 
 const FILTERS = [
@@ -133,6 +142,39 @@ function useDarkMode(rootRef: RefObject<HTMLDivElement | null>) {
 }
 
 /* =====================================================
+   CLUB ACCESS (from the logged-in user)
+   - club user with 1 club   : only that club
+   - club user with 2+ clubs : only those clubs
+   - other users             : all clubs
+   The club picked in the sidebar is applied too.
+   This only controls the screen. The API must check it too.
+===================================================== */
+function useClubFilter() {
+  const { user, accessibleClubs, isClubRestricted, selectedClub } = useAuth();
+
+  const names: string[] = (accessibleClubs || []).map((c) => c.name).filter(Boolean);
+  if (isClubRestricted && !names.length && user?.club) names.push(user.club);
+
+  const restricted = Boolean(isClubRestricted);
+  const locked = restricted && names.length === 1;
+  const picked = names.find((n) => Boolean(selectedClub) && clubsMatch(n, selectedClub));
+  const activeClub = locked ? names[0] : picked || (restricted ? "" : selectedClub || "");
+
+  const isShown = (club: string) => {
+    if (restricted && !names.some((n) => clubsMatch(n, club))) return false;
+    return !activeClub || clubsMatch(club, activeClub);
+  };
+
+  return {
+    ready: Boolean(user),
+    names,
+    restricted,
+    activeClub,
+    isShown,
+  };
+}
+
+/* =====================================================
    PAGE
 ===================================================== */
 function LogsView({ logs }: { logs: Log[] }) {
@@ -142,6 +184,17 @@ function LogsView({ logs }: { logs: Log[] }) {
   const [filter, setFilter] = useState("all");
   const [query, setQuery] = useState("");
   const [page, setPage] = useState(1);
+
+  const { ready, names, restricted, activeClub, isShown } = useClubFilter();
+
+  // the sidebar club changed: start again from page 1
+  const [shownClub, setShownClub] = useState(activeClub);
+  if (shownClub !== activeClub) {
+    setShownClub(activeClub);
+    setPage(1);
+  }
+  // the Club column is needed only when several clubs are listed together
+  const clubColumn = !activeClub && (!restricted || names.length > 1);
 
   // a new filter or search starts again from page 1
   const showFilter = (k: string) => {
@@ -153,17 +206,21 @@ function LogsView({ logs }: { logs: Log[] }) {
     setPage(1);
   };
 
-  const sorted = useMemo(() => [...logs].sort((a, b) => Date.parse(b.ts) - Date.parse(a.ts)), [logs]);
+  const all = useMemo(() => [...logs].sort((a, b) => Date.parse(b.ts) - Date.parse(a.ts)), [logs]);
+  // everything below (table, counts, search) uses only the allowed club's logs
+  const sorted = all.filter((r) => isShown(r.club));
 
   /* a person is "logged in now" when their latest login/logout entry is a login */
-  const { onlineIds, onlineNames } = useMemo(() => {
+  const live = useMemo(() => {
     const latest = new Map<string, Log>();
-    sorted.forEach((r) => {
+    all.forEach((r) => {
       if ((r.type === "login" || r.type === "logout") && !latest.has(r.who)) latest.set(r.who, r);
     });
-    const live = [...latest.values()].filter((r) => r.type === "login");
-    return { onlineIds: new Set(live.map((r) => r.id)), onlineNames: new Set(live.map((r) => r.who)) };
-  }, [sorted]);
+    return [...latest.values()].filter((r) => r.type === "login");
+  }, [all]);
+  const liveHere = live.filter((r) => isShown(r.club));
+  const onlineIds = new Set(liveHere.map((r) => r.id));
+  const onlineNames = new Set(liveHere.map((r) => r.who));
 
   const countOf = (k: string) => {
     if (k === "all") return sorted.length;
@@ -172,22 +229,21 @@ function LogsView({ logs }: { logs: Log[] }) {
     return sorted.filter((r) => r.type === k).length;
   };
 
-  const rows = useMemo(() => {
-    const needle = query.trim().toLowerCase();
-
-    return sorted.filter((r) => {
-      if (filter === "online" && !onlineIds.has(r.id)) return false;
-      if (filter === "login" && !["login", "logout", "failed"].includes(r.type)) return false;
-      if (["price", "pax", "password"].includes(filter) && r.type !== filter) return false;
-      if (needle && !`${r.who} ${r.action} ${r.item} ${r.from} ${r.to}`.toLowerCase().includes(needle)) return false;
-      return true;
-    });
-  }, [sorted, filter, query, onlineIds]);
+  const needle = query.trim().toLowerCase();
+  const rows = sorted.filter((r) => {
+    if (filter === "online" && !onlineIds.has(r.id)) return false;
+    if (filter === "login" && !["login", "logout", "failed"].includes(r.type)) return false;
+    if (["price", "pax", "password"].includes(filter) && r.type !== filter) return false;
+    if (needle && !`${r.club} ${r.who} ${r.action} ${r.item} ${r.from} ${r.to}`.toLowerCase().includes(needle)) return false;
+    return true;
+  });
 
   const pages = Math.max(1, Math.ceil(rows.length / PAGE_SIZE));
   const cur = Math.min(page, pages);
   const start = rows.length ? (cur - 1) * PAGE_SIZE : 0;
   const slice = rows.slice(start, start + PAGE_SIZE);
+
+  if (!ready) return <div ref={rootRef} className="log-page" />;
 
   return (
     <div ref={rootRef} className={`log-page${dark ? " log-dark" : ""}`}>
@@ -242,6 +298,7 @@ function LogsView({ logs }: { logs: Log[] }) {
               <colgroup>
                 <col className="c-when" />
                 <col className="c-who" />
+                {clubColumn && <col style={{ width: "13%" }} />}
                 <col className="c-what" />
                 <col className="c-item" />
                 <col className="c-val" />
@@ -252,6 +309,7 @@ function LogsView({ logs }: { logs: Log[] }) {
                 <tr>
                   <th>When</th>
                   <th>Who</th>
+                  {clubColumn && <th>Club</th>}
                   <th>What they did</th>
                   <th>Item</th>
                   <th>Before</th>
@@ -274,6 +332,8 @@ function LogsView({ logs }: { logs: Log[] }) {
                       </div>
                     </td>
 
+                    {clubColumn && <td data-label="Club">{r.club || "—"}</td>}
+
                     <td data-label="What they did" className="log-action">
                       {r.action}
                     </td>
@@ -292,7 +352,7 @@ function LogsView({ logs }: { logs: Log[] }) {
 
                 {slice.length === 0 && (
                   <tr className="log-none">
-                    <td colSpan={6}>No logs found.</td>
+                    <td colSpan={clubColumn ? 7 : 6}>No logs found.</td>
                   </tr>
                 )}
               </tbody>

@@ -1,4 +1,3 @@
-
 "use client";
 
 import {
@@ -14,6 +13,8 @@ import {
   type RefObject,
 } from "react";
 import { createPortal } from "react-dom";
+import { useAuth } from "@/Components/Auth/AuthProvider";
+import { clubsMatch } from "@/lib/clubStore";
 import "./ConformPaidBooking.css";
 
 /* =====================================
@@ -117,6 +118,7 @@ const CLUBS: ClubOption[] = [
   { v: "Thalaasa", d: "Goa", ini: "TH" },
   { v: "Goa Club", d: "North Goa", ini: "GC" },
   { v: "Rizztixx", d: "Pune", ini: "RZ" },
+  { v: "Sunset Lounge", d: "Goa", ini: "SL" },
 ];
 
 const booking = (
@@ -197,7 +199,72 @@ const EXPIRED_BOOKINGS: Booking[] = [
     72000,
     "2026-12-18T03:27:55"
   ),
+  booking(
+    "M3HJ7KA",
+    "Sunset Lounge",
+    "2026-12-17",
+    4,
+    "DECK · S2",
+    "Kabir",
+    "+91******4410",
+    18000,
+    "2026-12-17T09:15:40"
+  ),
 ];
+
+/* =====================================
+   CLUB FROM LOGIN AND SIDEBAR
+   - club user with 1 club   : that club, field is locked
+   - club user with 2+ clubs : only those clubs
+   - other users             : all clubs
+   The Clubs field follows the sidebar. This only controls
+   the screen, the API must check it too.
+===================================== */
+
+function useClubFilter() {
+  const { user, accessibleClubs, isClubRestricted, selectedClub } = useAuth();
+  const [picked, setPicked] = useState<string | null>(null); // chosen on this page
+
+  const names: string[] = (accessibleClubs || []).map((c) => c.name).filter(Boolean);
+  if (isClubRestricted && !names.length && user?.club) names.push(user.club);
+
+  const restricted = Boolean(isClubRestricted);
+  const locked = restricted && names.length === 1;
+  const allLabel = restricted ? "All my clubs" : "All clubs";
+  const sidebarClub =
+    names.find((n) => Boolean(selectedClub) && clubsMatch(n, selectedClub)) ||
+    (restricted ? "" : selectedClub || "");
+
+  const club = locked ? names[0] : picked ?? (sidebarClub || allLabel);
+
+  const isOwn = (name: string) => !restricted || names.some((n) => clubsMatch(n, name));
+
+  // does a booking belong to the club shown in the field?
+  const inClub = (name: string) =>
+    isOwn(name) && (club === allLabel || clubsMatch(name, club));
+
+  // may this user confirm it? (their clubs, and the sidebar club if one is picked)
+  const canConfirm = (name: string) =>
+    isOwn(name) && (!sidebarClub || clubsMatch(name, sidebarClub));
+
+  const toOption = (name: string): ClubOption =>
+    CLUBS.find((c) => clubsMatch(c.v, name)) || { v: name, d: "", ini: name.slice(0, 2).toUpperCase() };
+
+  const options: ClubOption[] = locked
+    ? [toOption(names[0])]
+    : [{ v: allLabel, d: "Every club you can access", ini: "AL" }, ...names.map((n) => ({ ...toOption(n), v: n }))];
+
+  return {
+    club,
+    sidebarClub,
+    locked,
+    showClubName: club === allLabel,
+    options,
+    inClub,
+    canConfirm,
+    pickClub: setPicked,
+  };
+}
 
 /* =====================================
    ICONS
@@ -399,7 +466,9 @@ function Dropdown({
   options,
   onChange,
   dark,
+  disabled = false,
 }: {
+  disabled?: boolean;
   label: string;
   icon: IconName;
   value: string;
@@ -434,6 +503,7 @@ function Dropdown({
         className="cp-dd-btn"
         aria-haspopup="listbox"
         aria-expanded={open}
+        disabled={disabled}
         onClick={() => setOpen((o) => !o)}
       >
         <span className="cp-dd-ico">
@@ -721,17 +791,35 @@ function ConfirmPaidBookings() {
   const refInput = useRef<HTMLInputElement | null>(null);
 
   const [bookingRef, setBookingRef] = useState("");
-  const [club, setClub] = useState("Thalaasa");
+  const {
+    club, sidebarClub, locked, showClubName, options, inClub, canConfirm, pickClub,
+  } = useClubFilter();
   const [serviceDate, setServiceDate] = useState("2026-12-17");
 
-  const [bookings, setBookings] = useState<Booking[]>([]);
   const [pool, setPool] = useState<Booking[]>(EXPIRED_BOOKINGS);
 
-  const [loaded, setLoaded] = useState(false);
+  const [loadedKey, setLoadedKey] = useState(""); // club and date last loaded
   const [loading, setLoading] = useState(false);
   const [confirming, setConfirming] = useState(false);
 
   const [message, setMessage] = useState<Message | null>(null);
+
+  const filterKey = `${club}|${serviceDate}`;
+  const loaded = loadedKey === filterKey;
+
+  const bookings = loaded
+    ? pool.filter((b) => inClub(b.club) && (!serviceDate || b.serviceDate === serviceDate))
+    : [];
+
+  /* the sidebar club changed: start fresh with that club */
+  const [seenClub, setSeenClub] = useState(sidebarClub);
+  if (seenClub !== sidebarClub) {
+    setSeenClub(sidebarClub);
+    pickClub(null);
+    setLoadedKey("");
+    setBookingRef("");
+    setMessage(null);
+  }
 
   /* Theme */
 
@@ -841,14 +929,7 @@ function ConfirmPaidBookings() {
     setLoading(true);
 
     setTimeout(() => {
-      const filtered = pool.filter(
-        (b) =>
-          b.club === club &&
-          (!serviceDate || b.serviceDate === serviceDate)
-      );
-
-      setBookings(filtered);
-      setLoaded(true);
+      setLoadedKey(filterKey);
       setLoading(false);
     }, 450);
   };
@@ -870,7 +951,7 @@ function ConfirmPaidBookings() {
     setConfirming(true);
 
     setTimeout(() => {
-      const found = pool.find((b) => b.ref === ref);
+      const found = pool.find((b) => b.ref === ref && canConfirm(b.club));
 
       if (!found) {
         setMessage({
@@ -879,10 +960,6 @@ function ConfirmPaidBookings() {
         });
       } else {
         setPool((p) => p.filter((b) => b.ref !== ref));
-
-        setBookings((list) =>
-          list.filter((b) => b.ref !== ref)
-        );
 
         setBookingRef("");
 
@@ -1057,11 +1134,11 @@ function ConfirmPaidBookings() {
                 label="Clubs"
                 icon="store"
                 value={club}
-                options={CLUBS}
+                options={options}
+                disabled={locked}
                 onChange={(value: string) => {
-                  setClub(value);
-                  setLoaded(false);
-                  setBookings([]);
+                  pickClub(value);
+                  setLoadedKey("");
                 }}
                 dark={dark}
               />
@@ -1071,8 +1148,7 @@ function ConfirmPaidBookings() {
                 value={serviceDate}
                 onChange={(value: string) => {
                   setServiceDate(value);
-                  setLoaded(false);
-                  setBookings([]);
+                  setLoadedKey("");
                 }}
                 dark={dark}
               />
@@ -1173,7 +1249,14 @@ function ConfirmPaidBookings() {
                             data-label="Table"
                             className="cp-tbl-table"
                           >
-                            {b.table}
+                            {showClubName ? (
+                              <div className="cp-cell2">
+                                <span>{b.table}</span>
+                                <small>{b.club}</small>
+                              </div>
+                            ) : (
+                              b.table
+                            )}
                           </td>
 
                           <td data-label="Guest">
@@ -1228,13 +1311,15 @@ function ConfirmPaidBookings() {
 const emptySubscribe = () => () => {};
 
 export default function Page() {
+  const { user } = useAuth();
   const ready = useSyncExternalStore(
     emptySubscribe,
     () => true,
     () => false
   );
 
-  if (!ready) return null;
+  // wait for the logged-in user before reading their clubs
+  if (!ready || !user) return null;
 
   return <ConfirmPaidBookings />;
 }

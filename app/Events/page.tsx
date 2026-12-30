@@ -13,6 +13,7 @@ import {
 import {
   useRouter,
 } from "next/navigation";
+import { useAuth } from "@/Components/Auth/AuthProvider";
 import "./Events.css";
 /* =====================================================
    SAMPLE DATA
@@ -1781,8 +1782,21 @@ const searchText = (item) =>
     .join(" ")
     .toLowerCase();
 
+/* Club picked in the sidebar ("" = all clubs). Same rule as Sidebar.tsx:
+   a restricted user only gets one of their own clubs. */
+function useSidebarClub() {
+  const { user, selectedClub, accessibleClubs, isClubRestricted } = useAuth();
+
+  if (!isClubRestricted) return selectedClub || "";
+
+  const allowed = accessibleClubs.find((c) => c.name === selectedClub);
+  return allowed?.name || accessibleClubs[0]?.name || user?.club || "__no-club__";
+}
+
+const sameClub = (a, b) =>
+  String(a || "").trim().toLowerCase() === String(b || "").trim().toLowerCase();
+
 function LiveEvents({ events, onOpen }) {
-  const [club, setClub] = useState("");
   const [opened, setOpened] = useState(null);
 
   const groups = {};
@@ -1798,9 +1812,9 @@ function LiveEvents({ events, onOpen }) {
   );
   const total = clubs.reduce((sum, name) => sum + groups[name].length, 0);
 
-  const picked = groups[club] ? club : "";
-  const shown = picked ? [picked] : clubs;
-  const openName = picked || (opened === null ? clubs[0] : opened);
+  // first club is open by default, also after the sidebar club changes
+  const openName =
+    opened === null || (opened && !groups[opened]) ? clubs[0] : opened;
 
   return (
     <section className="ev-panel ev-live" aria-label="Live events">
@@ -1816,24 +1830,11 @@ function LiveEvents({ events, onOpen }) {
               : "No events are live right now"}
           </p>
         </div>
-
-        {clubs.length > 1 && (
-          <div className="ev-live-filter">
-            <Select
-              ariaLabel="Club"
-              avatar={false}
-              icon={<UsersRound size={15} />}
-              onChange={setClub}
-              options={[{ value: "", title: "All clubs" }, ...clubs.map((name) => ({ value: name, title: name }))]}
-              value={picked}
-            />
-          </div>
-        )}
       </div>
 
       {total > 0 && (
         <div className="ev-live-list">
-          {shown.map((name) => {
+          {clubs.map((name) => {
             const isOpen = openName === name;
 
             return (
@@ -1843,7 +1844,6 @@ function LiveEvents({ events, onOpen }) {
                   className="ev-live-club"
                   aria-expanded={isOpen}
                   onClick={() => setOpened(isOpen ? "" : name)}
-                  disabled={Boolean(picked)}
                 >
                   {isOpen ? <ChevronDown size={16} /> : <ChevronRight size={16} />}
                   <b>{name}</b>
@@ -2226,7 +2226,13 @@ function EventsList({ theme = "auto" }) {
   const [tab, setTab] = useState("current");
   const [query, setQuery] = useState("");
   const router = useRouter();
-  const eventList = useEvents();
+  const allEvents = useEvents();
+  const club = useSidebarClub();
+  // everything on this page follows the club picked in the sidebar
+  const eventList = useMemo(
+    () => (club ? allEvents.filter((e) => sameClub(e.club, club)) : allEvents),
+    [allEvents, club]
+  );
   const setEventList = setEvents;
   const openEvent = (key) => router.push(detailsUrl(key));
 
@@ -2357,10 +2363,10 @@ function EventsList({ theme = "auto" }) {
   }, [dateRange.start]);
 
   const deleteByKey = (key) => {
-    const index = eventList.findIndex((e) => keyOf(e) === key);
+    const index = allEvents.findIndex((e) => keyOf(e) === key);
     if (index < 0) return;
 
-    setDeleted({ item: eventList[index], index });
+    setDeleted({ item: allEvents[index], index });
     setEventList((prev) => prev.filter((e) => keyOf(e) !== key));
   };
 

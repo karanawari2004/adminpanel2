@@ -3,6 +3,8 @@
 import { useCallback, useEffect, useLayoutEffect, useRef, useState, useSyncExternalStore } from "react";
 import type { CSSProperties, ReactNode, RefObject, SVGProps } from "react";
 import { createPortal } from "react-dom";
+import { useAuth } from "@/Components/Auth/AuthProvider";
+import { clubsMatch } from "@/lib/clubStore";
 import "./EventEndReport.css";
 
 /* =====================================================
@@ -156,6 +158,15 @@ const completedEvents: EventData[] = [
     summary: { onlineTicket: 32000, onlineTable: 15000, paymentLinks: 0, offlineTicket: 0, cashOnGround: 8000, linkOnGround: 0, tablesAtGate: 11000, totalByRizztix: 47000 },
     scanners: [{ name: "Door A", scans: 188, synced: true, closed: true }],
   },
+  {
+    id: "ev-259", number: 259, club: "Sunset Lounge", name: "Golden Hour", date: "2026-12-05",
+    time: "05 Dec 2026, 05:00 PM – 05 Dec 2026, 10:00 PM",
+    startTime: "17:00:00",
+    sales: { onlineTicket: 18000, onlineTable: 9000, groundTicket: 6000, groundTable: 4000 },
+    fees: { ticket: 540, table: 270 },
+    summary: { onlineTicket: 18000, onlineTable: 9000, paymentLinks: 0, offlineTicket: 0, cashOnGround: 6000, linkOnGround: 0, tablesAtGate: 4000, totalByRizztix: 27000 },
+    scanners: [{ name: "Deck Gate", scans: 120, synced: true, closed: true }],
+  },
 ];
 
 // PLACEHOLDER billing details: load the real ones from your API
@@ -179,19 +190,58 @@ const CLUB_BILLING: Record<string, Billing> = {
   Thalaasa: billing("Thalaasa", "Goa"),
   "Goa Club": billing("Goa Club", "Goa"),
   Rizztixx: billing("Rizztixx", "Maharashtra"),
+  "Sunset Lounge": billing("Sunset Lounge", "Goa"),
 };
 
-const eventCount = (club: string) => completedEvents.filter((e) => e.club === club).length;
+/* ---------- club from the sidebar and login ----------
+   - club user with 1 club   : that club opens directly, field is locked
+   - club user with 2+ clubs : only those clubs
+   - other users             : all clubs
+   The sidebar club is applied here. This only controls the screen,
+   the API must check it too.
+------------------------------------------------------ */
 
-const clubs: Option[] = [
-  { value: "All Partners", label: "All Partners", description: "Every club", initials: "AP" },
-  ...[["Thalaasa", "TH"], ["Goa Club", "GC"], ["Rizztixx", "RZ"]].map(([name, initials]) => ({
-    value: name,
-    label: name,
-    description: `${eventCount(name)} event${eventCount(name) === 1 ? "" : "s"}`,
-    initials,
-  })),
-];
+const NO_CLUB = "All Partners"; // no club chosen yet
+
+const eventCount = (club: string) => completedEvents.filter((e) => clubsMatch(e.club, club)).length;
+
+const clubOption = (name: string): Option => ({
+  value: name,
+  label: name,
+  description: `${eventCount(name)} event${eventCount(name) === 1 ? "" : "s"}`,
+  initials: name.trim().slice(0, 2).toUpperCase(),
+});
+
+function useClubAccess() {
+  const { user, accessibleClubs, isClubRestricted, selectedClub } = useAuth();
+  const [picked, setPicked] = useState<string | null>(null); // chosen on this page
+
+  const names: string[] = (accessibleClubs || []).map((c) => c.name).filter(Boolean);
+  if (isClubRestricted && !names.length && user?.club) names.push(user.club);
+
+  const restricted = Boolean(isClubRestricted);
+  const locked = restricted && names.length === 1;
+  const sideClub = names.find((n) => Boolean(selectedClub) && clubsMatch(n, selectedClub)) || NO_CLUB;
+
+  // a new sidebar club replaces whatever was chosen on this page
+  const [seen, setSeen] = useState(sideClub);
+  if (seen !== sideClub) {
+    setSeen(sideClub);
+    setPicked(null);
+  }
+
+  const allOption: Option = restricted
+    ? { value: NO_CLUB, label: "Select club", description: "Your clubs", initials: "MY" }
+    : { value: NO_CLUB, label: NO_CLUB, description: "Every club", initials: "AP" };
+
+  return {
+    ready: Boolean(user),
+    club: locked ? names[0] : picked ?? sideClub,
+    locked,
+    options: locked ? [clubOption(names[0])] : [allOption, ...names.map(clubOption)],
+    pickClub: setPicked,
+  };
+}
 
 const FORMATS: Option[] = [
   { value: "xlsx", label: "XLSX", initials: "XL" },
@@ -1596,7 +1646,7 @@ export default function EventEndReportPage() {
 }
 
 function EventEndReport() {
-  const [club, setClub] = useState("All Partners");
+  const { ready, club, locked, options: clubs, pickClub: setClub } = useClubAccess();
   const [fromDate, setFromDate] = useState(() => formatISO(quickRanges[2].get()[0]));
   const [toDate, setToDate] = useState(() => formatISO(quickRanges[2].get()[1]));
   const [selectedEvent, setSelectedEvent] = useState("");
@@ -1607,10 +1657,10 @@ function EventEndReport() {
   const [scans, setScans] = useState<Record<string, ScanResult>>({}); // scanner result by event id
   const [toast, setToast] = useState<ToastData | null>(null);
 
-  const clubSelected = club !== "All Partners";
+  const clubSelected = club !== NO_CLUB;
 
   const available = completedEvents
-    .filter((e) => e.club === club && e.date >= fromDate && e.date <= toDate)
+    .filter((e) => clubsMatch(e.club, club) && e.date >= fromDate && e.date <= toDate)
     .sort((a, b) => b.date.localeCompare(a.date));
 
   // the newest event opens automatically
@@ -1633,7 +1683,7 @@ function EventEndReport() {
   };
 
   const resetFilters = () => {
-    setClub("All Partners");
+    setClub(null); // back to the sidebar club
     setSelectedEvent("");
     applyQuickRange(quickRanges[2]);
   };
@@ -1692,6 +1742,8 @@ function EventEndReport() {
     return formatISO(s) === fromDate && formatISO(e) === toDate;
   })?.key;
 
+  if (!ready) return <div className="event-end-page" />;
+
   return (
     <div className="event-end-page">
       {/* HEADER */}
@@ -1718,7 +1770,8 @@ function EventEndReport() {
               setSelectedEvent("");
             }}
             icon={<IconClub />}
-            onClear={clubSelected ? () => setClub("All Partners") : undefined}
+            disabled={locked}
+            onClear={clubSelected && !locked ? () => setClub(NO_CLUB) : undefined}
           />
         </div>
 

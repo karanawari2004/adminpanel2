@@ -74,8 +74,8 @@
   width: 100%;
   min-width: 0;
   max-width: 100%;
-  min-height: calc(100vh - var(--admin-topbar-height, 68px));
-  min-height: calc(100dvh - var(--admin-topbar-height, 68px));
+  min-height: 100vh;
+  min-height: 100dvh;
   margin: 0;
   padding: var(--rz-gutter);
   padding-left: max(var(--rz-gutter), env(safe-area-inset-left));
@@ -91,6 +91,20 @@
   overflow-x: clip;
   -webkit-font-smoothing: antialiased;
   transition: background 0.5s, color 0.5s;
+}
+
+/* phones: the sidebar's top bar takes part of the screen */
+@media (max-width: 767.98px) {
+  :is(.admin-events-page, .add-event-page) {
+    min-height: calc(100vh - var(--admin-topbar-height, 68px));
+    min-height: calc(100dvh - var(--admin-topbar-height, 68px));
+  }
+}
+
+/* nothing dark can show around or below the page */
+html:has(:is(.admin-events-page, .add-event-page)),
+body:has(:is(.admin-events-page, .add-event-page)) {
+  background: #F8F8FD;
 }
 
 /* wrappers around the page (added automatically by useHostFlush) */
@@ -414,8 +428,6 @@
 .ev-live-head h3 { display: flex; align-items: center; gap: 10px; margin: 0; color: var(--text); font-size: 1.15rem; }
 .ev-live-head p { margin: 3px 0 0; color: var(--muted); font-size: 0.8rem; }
 .ev-live-dot { width: 9px; height: 9px; border-radius: 50%; background: currentColor; color: var(--rz-pos); animation: ev-pulse 1.6s ease-out infinite; }
-.ev-live-filter { flex: 0 1 220px; min-width: 0; }
-.ev-live-filter .ux-trigger { width: 100%; }
 
 .ev-live-list { display: flex; flex-direction: column; gap: 8px; max-height: 320px; overflow-y: auto; scrollbar-width: thin; }
 .ev-live-group { flex: none; overflow: hidden; border: 1px solid #E4E1FA; border-radius: 8px; }
@@ -435,7 +447,6 @@
   cursor: pointer;
 }
 :is(.admin-events-page, .add-event-page) .ev-live-club { background: #F6F5FE; }
-:is(.admin-events-page, .add-event-page) .ev-live-club:disabled { cursor: default; }
 .ev-live-club b { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .ev-live-club span { color: var(--rz-pos); font-size: 0.78rem; font-weight: 600; white-space: nowrap; }
 
@@ -1527,8 +1538,6 @@
   .ev-tabs { width: 100%; }
   :is(.admin-events-page, .add-event-page) .ev-tab { flex: 1; justify-content: center; padding: 9px 12px; }
   .ev-toolbar > * { flex-basis: 100% !important; }
-  .ev-live-head { flex-wrap: wrap; }
-  .ev-live-filter { flex-basis: 100%; }
   .ev-live-row .ev-progress { display: none; }
   .ev-live-row .ev-sold { flex-basis: auto; }
   :is(.admin-events-page, .add-event-page) .ev-live-row { padding-left: 14px; }
