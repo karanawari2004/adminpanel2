@@ -72,125 +72,329 @@ function useAnchoredPopover(
    TYPES
 ===================================================== */
 type Scanner = { name: string; scans: number; synced: boolean; closed: boolean };
-type SummaryKey =
-  | "onlineTicket" | "onlineTable" | "paymentLinks" | "offlineTicket"
-  | "cashOnGround" | "linkOnGround" | "tablesAtGate" | "totalByRizztix";
 type EventData = {
-  id: string; number: number; club: string; name: string; date: string; time: string; startTime: string;
-  location?: string;
-  invoiceNumber?: string;
-  links?: { amount: number; fee: number };
-  sales: { onlineTicket: number; onlineTable: number; groundTicket: number; groundTable: number };
-  fees: { ticket: number; table: number };
-  summary?: Partial<Record<SummaryKey, number>>;
-  scanners: Scanner[];
+  id: string; number: string; clubId: string; club: string; name: string;
+  date: string; time: string;
 };
+type Section = { title: string; rows: string[][]; isList: boolean };
+type Part = { text: string; x: number };
+type PdfFile = { blob: Blob; url: string; lines: Part[][] };
+type ClubRow = { id: string; name: string };
 type Format = "xlsx" | "csv";
 type Cell = string | number;
 type Option = { value: string; label: string; initials?: string; description?: string };
-type Billing = { name: string; address: string[]; state: string; gstin: string; pan: string };
 type Logo = { data: string; width: number; height: number };
 type Slip = Record<
   | "onlineTicket" | "onlineTable" | "groundTicket" | "groundTable" | "manpower" | "mdr"
   | "ticketFee" | "tableFee" | "gross" | "net" | "subTotal" | "gst" | "charges" | "payable",
   number
 >;
-type InvoiceMeta = { number: string; issued: string };
 type ScanResult = { ok: boolean; message: string; scanners: Scanner[] };
 type ToastData = { ok: boolean; message: string };
+type Json = Record<string, unknown>;
 
 // logo for the payslip PDF, for example "/logo.png" from the public folder
 const LOGO_SRC = "";
 
-// replace with your API call
-async function apiCheckScanners(event: EventData): Promise<Scanner[]> {
-  return event.scanners;
+/* =====================================================
+   API
+===================================================== */
+const API_URL = (process.env.NEXT_PUBLIC_API_URL || "").replace(/\/$/, "");
+
+// CHANGE THIS if your login page saves the token under another key or place
+const getToken = () =>
+  localStorage.getItem("accessToken") || localStorage.getItem("token") || "";
+
+async function apiFetch(path: string) {
+  if (!API_URL) throw new Error("NEXT_PUBLIC_API_URL is missing. Add it to .env and restart the dev server.");
+  const token = getToken();
+  const res = await fetch(`${API_URL}${path}`, {
+    headers: token ? { Authorization: `Bearer ${token}` } : {},
+  });
+  if (res.ok) return res;
+  if (res.status === 401) throw new Error("Your session has expired. Please log in again.");
+  const text = await res.text();
+  let message = "";
+  try {
+    message = JSON.parse(text).message;
+  } catch {
+    // the error was not JSON
+  }
+  throw new Error(message || `Request failed (${res.status})`);
 }
 
-/* =====================================================
-   DATA
-===================================================== */
+const isObject = (v: unknown): v is Json => Boolean(v) && typeof v === "object" && !Array.isArray(v);
 
-// DUMMY DATA: replace with your API responses
-// "summary" holds the Event Summary amounts. Send them from your backend.
-// Optional: "location" and "invoiceNumber".
-const completedEvents: EventData[] = [
-  {
-    id: "ev-255", number: 255, club: "Thalaasa", name: "Goa Sunsplash", date: "2026-12-01",
-    time: "01 Dec 2026, 03:05 PM – 01 Dec 2026, 04:41 PM",
-    startTime: "15:05:00",
-    links: { amount: 23000, fee: 606 }, // part of the online table figures
-    sales: { onlineTicket: 0, onlineTable: 57000, groundTicket: 0, groundTable: 33000 },
-    fees: { ticket: 0, table: 1608 },
-    summary: { onlineTicket: 0, onlineTable: 34000, paymentLinks: 23000, offlineTicket: 0, cashOnGround: 0, linkOnGround: 0, tablesAtGate: 33000, totalByRizztix: 57000 },
-    scanners: [
-      { name: "Gate 1", scans: 142, synced: true, closed: true },
-      { name: "Gate 2", scans: 97, synced: true, closed: true },
-    ],
-  },
-  {
-    id: "ev-256", number: 256, club: "Thalaasa", name: "After Dark", date: "2026-12-03",
-    time: "03 Dec 2026, 08:00 PM – 04 Dec 2026, 01:00 AM",
-    startTime: "20:00:00",
-    sales: { onlineTicket: 24500, onlineTable: 18000, groundTicket: 12000, groundTable: 9000 },
-    fees: { ticket: 735, table: 540 },
-    summary: { onlineTicket: 24500, onlineTable: 18000, paymentLinks: 0, offlineTicket: 0, cashOnGround: 12000, linkOnGround: 0, tablesAtGate: 9000, totalByRizztix: 42500 },
-    scanners: [
-      { name: "Main Entry", scans: 210, synced: true, closed: true },
-      { name: "VIP Entry", scans: 38, synced: false, closed: false },
-    ],
-  },
-  {
-    id: "ev-257", number: 257, club: "Goa Club", name: "Sunset Sessions", date: "2026-12-02",
-    time: "02 Dec 2026, 05:00 PM – 02 Dec 2026, 11:00 PM",
-    startTime: "17:00:00",
-    sales: { onlineTicket: 41000, onlineTable: 22000, groundTicket: 15500, groundTable: 0 },
-    fees: { ticket: 1230, table: 660 },
-    summary: { onlineTicket: 41000, onlineTable: 22000, paymentLinks: 0, offlineTicket: 0, cashOnGround: 15500, linkOnGround: 0, tablesAtGate: 0, totalByRizztix: 63000 },
-    scanners: [{ name: "Front Gate", scans: 305, synced: true, closed: true }],
-  },
-  {
-    id: "ev-258", number: 258, club: "Rizztixx", name: "Bass Night", date: "2026-12-03",
-    time: "03 Dec 2026, 09:00 PM – 04 Dec 2026, 02:00 AM",
-    startTime: "21:00:00",
-    sales: { onlineTicket: 32000, onlineTable: 15000, groundTicket: 8000, groundTable: 11000 },
-    fees: { ticket: 960, table: 450 },
-    summary: { onlineTicket: 32000, onlineTable: 15000, paymentLinks: 0, offlineTicket: 0, cashOnGround: 8000, linkOnGround: 0, tablesAtGate: 11000, totalByRizztix: 47000 },
-    scanners: [{ name: "Door A", scans: 188, synced: true, closed: true }],
-  },
-  {
-    id: "ev-259", number: 259, club: "Sunset Lounge", name: "Golden Hour", date: "2026-12-05",
-    time: "05 Dec 2026, 05:00 PM – 05 Dec 2026, 10:00 PM",
-    startTime: "17:00:00",
-    sales: { onlineTicket: 18000, onlineTable: 9000, groundTicket: 6000, groundTable: 4000 },
-    fees: { ticket: 540, table: 270 },
-    summary: { onlineTicket: 18000, onlineTable: 9000, paymentLinks: 0, offlineTicket: 0, cashOnGround: 6000, linkOnGround: 0, tablesAtGate: 4000, totalByRizztix: 27000 },
-    scanners: [{ name: "Deck Gate", scans: 120, synced: true, closed: true }],
-  },
-];
+async function apiGet(path: string): Promise<unknown> {
+  const text = await (await apiFetch(path)).text();
+  let body: unknown;
+  try {
+    body = JSON.parse(text);
+  } catch {
+    throw new Error(`The server did not send data for ${path}`);
+  }
+  // see the real response shape in the browser console while developing
+  if (process.env.NODE_ENV !== "production") console.log("[event-report]", path, body);
+  return isObject(body) && body.data !== undefined ? body.data : body;
+}
 
-// PLACEHOLDER billing details: load the real ones from your API
-const ISSUER = {
-  name: "TIXXRIZZ CORPORATION PRIVATE LIMITED",
-  address: ["Registered office address line 1", "Pune - 000000"],
-  state: "Maharashtra",
-  gstin: "XXXXXXXXXXXXXXX",
-  pan: "XXXXXXXXXX",
+// the invoice comes as a PDF file
+async function apiPdf(path: string): Promise<Blob> {
+  const blob = await (await apiFetch(path)).blob();
+  if ((await blob.slice(0, 5).text()) !== "%PDF-") throw new Error("The server did not send a PDF file.");
+  return new Blob([blob], { type: "application/pdf" });
+}
+
+/* ---------- Event Summary: read from the CSV the server creates ---------- */
+const parseCsv = (text: string) => {
+  const rows: string[][] = [];
+  let row: string[] = [];
+  let cell = "";
+  let quoted = false;
+  const source = text.replace(/^\uFEFF/, "").replace(/\r\n?/g, "\n");
+
+  for (let i = 0; i < source.length; i++) {
+    const c = source[i];
+    if (quoted) {
+      if (c === '"' && source[i + 1] === '"') { cell += '"'; i++; }
+      else if (c === '"') quoted = false;
+      else cell += c;
+    } else if (c === '"') quoted = true;
+    else if (c === ",") { row.push(cell); cell = ""; }
+    else if (c === "\n") { row.push(cell); rows.push(row); row = []; cell = ""; }
+    else cell += c;
+  }
+  if (cell || row.length) rows.push([...row, cell]);
+  return rows;
 };
 
-const billing = (name: string, state: string): Billing => ({
-  name,
-  address: [state],
-  state,
-  gstin: "XXXXXXXXXXXXXXX",
-  pan: "XXXXXXXXXX",
-});
+// blank lines in the CSV separate the sections
+const toSections = (rows: string[][]): Section[] => {
+  const blocks: string[][][] = [[]];
+  rows.forEach((row) => {
+    if (row.every((c) => !c.trim())) blocks.push([]);
+    else blocks[blocks.length - 1].push(row);
+  });
 
-const CLUB_BILLING: Record<string, Billing> = {
-  Thalaasa: billing("Thalaasa", "Goa"),
-  "Goa Club": billing("Goa Club", "Goa"),
-  Rizztixx: billing("Rizztixx", "Maharashtra"),
-  "Sunset Lounge": billing("Sunset Lounge", "Goa"),
+  return blocks.filter((b) => b.length).map((block) => {
+    const titled = block[0].filter(Boolean).length === 1;
+    const body = titled ? block.slice(1) : block;
+    const isList = !titled && body.every((r) => r.length === 2);
+    return {
+      title: titled ? block[0][0] : isList ? "" : "Table Bookings",
+      rows: isList ? body.filter((r) => r[0] !== "Metric") : body,
+      isList,
+    };
+  });
+};
+
+const metric = (sections: Section[], label: string) => {
+  const row = sections.filter((s) => s.isList).flatMap((s) => s.rows).find((r) => r[0] === label);
+  return row?.[1];
+};
+
+// amounts used to pre-fill the payslip
+const payslipDefaults = (sections: Section[]) => {
+  const onGround = sections
+    .find((s) => s.title === "On Ground Tickets")
+    ?.rows.find((r) => r[0] === "Total Revenue");
+  const value = (v?: string) => String(toNumber(v ?? 0));
+
+  return {
+    onlineTicket: value(metric(sections, "Total Amount From Online Ticket Sales")),
+    onlineTable: value(metric(sections, "Total Amount From Online Table Sales")),
+    groundTicket: value(onGround?.[onGround.length - 1]),
+    groundTable: value(metric(sections, "Total Amount Collected From Tables At The Gate")),
+    paymentLinks: toNumber(metric(sections, "Total Amount Collected Via Payment Links") ?? 0),
+  };
+};
+
+/* ---------- Invoice: read the text inside the PDF (no extra package) ----------
+   Works with the simple text PDFs the backend makes (PDFKit, built-in fonts).
+--------------------------------------------------------------------------- */
+const inflate = async (bytes: Uint8Array<ArrayBuffer>) => {
+  const stream = new Blob([bytes]).stream().pipeThrough(new DecompressionStream("deflate"));
+  return new TextDecoder("latin1").decode(await new Response(stream).arrayBuffer());
+};
+
+// one PDF string: <48656c6c6f> or (Hello)
+const pdfString = (token: string) =>
+  token.startsWith("<")
+    ? (token.slice(1, -1).match(/../g) ?? []).map((h) => String.fromCharCode(parseInt(h, 16))).join("")
+    : token.slice(1, -1).replace(/\\(.)/g, "$1");
+
+async function readPdfLines(blob: Blob): Promise<Part[][]> {
+  const bytes = new Uint8Array(await blob.arrayBuffer());
+  // one character per byte, so positions in the text match positions in the file
+  let raw = "";
+  for (let i = 0; i < bytes.length; i += 8192) raw += String.fromCharCode(...bytes.subarray(i, i + 8192));
+
+  const words: (Part & { y: number; page: number })[] = [];
+  let page = 0;
+
+  for (const match of raw.matchAll(/stream\r?\n([\s\S]*?)\r?\nendstream/g)) {
+    const start = (match.index ?? 0) + match[0].indexOf("\n") + 1;
+    const body = await inflate(bytes.slice(start, start + match[1].length)).catch(() => match[1]);
+    const blocks = body.match(/\bBT\b[\s\S]*?\bET\b/g);
+    if (!blocks) continue; // a picture or a font, not page text
+    page++;
+
+    blocks.forEach((block) => {
+      const at = block.match(/(-?[\d.]+)\s+(-?[\d.]+)\s+T[md]\b/);
+      const text = (block.match(/<[0-9a-fA-F]*>|\((?:\\.|[^\\)])*\)/g) ?? []).map(pdfString).join("").trim();
+      if (at && text) words.push({ text, x: Number(at[1]), y: Number(at[2]), page });
+    });
+  }
+
+  // top to bottom, and words at the same height form one line
+  words.sort((a, b) => a.page - b.page || b.y - a.y);
+  const rows: (typeof words)[] = [];
+  words.forEach((word) => {
+    const row = rows[rows.length - 1];
+    if (row && row[0].page === word.page && Math.abs(row[0].y - word.y) < 3) row.push(word);
+    else rows.push([word]);
+  });
+
+  return rows.map((row) => row.sort((a, b) => a.x - b.x).map(({ text, x }) => ({ text, x })));
+}
+
+/* ---------- read values whatever the response nesting is ----------
+   The Postman collection has no sample responses, so each field is
+   looked up by a few likely names. Once you see the real responses
+   in the console, keep only the correct name.
+------------------------------------------------------------------- */
+const pick = (source: unknown, ...paths: string[]): unknown => {
+  for (const path of paths) {
+    const value = path.split(".").reduce<unknown>((o, k) => (isObject(o) ? o[k] : undefined), source);
+    if (value !== undefined && value !== null && value !== "") return value;
+  }
+  return undefined;
+};
+
+const str = (source: unknown, ...paths: string[]) => String(pick(source, ...paths) ?? "");
+
+const num = (source: unknown, ...paths: string[]): number | undefined => {
+  const value = pick(source, ...paths);
+  const n = typeof value === "number" || typeof value === "string" ? Number(value) : NaN;
+  return Number.isFinite(n) ? n : undefined;
+};
+
+const list = (source: unknown, ...paths: string[]): Json[] => {
+  const value = Array.isArray(source) ? source : pick(source, ...paths);
+  return Array.isArray(value) ? value.filter(isObject) : [];
+};
+
+const reportPath = (id: string) => `/club/reports/event-summary/${encodeURIComponent(id)}`;
+
+const toClub = (c: Json): ClubRow => ({ id: str(c, "_id", "id"), name: str(c, "name") });
+
+const toEvent = (e: Json, clubs: ClubRow[]): EventData => {
+  const clubValue = pick(e, "clubid", "clubId", "club");
+  const clubId = isObject(clubValue) ? str(clubValue, "_id", "id") : String(clubValue ?? "");
+  const club = str(clubValue, "name") || clubs.find((c) => c.id === clubId)?.name || "";
+
+  const start = new Date(str(e, "startdatetime", "startDateTime"));
+  const end = new Date(str(e, "enddatetime", "endDateTime"));
+  const valid = !Number.isNaN(start.getTime());
+  const label = (d: Date) =>
+    Number.isNaN(d.getTime()) ? "-" : d.toLocaleString("en-IN", {
+      day: "2-digit", month: "short", year: "numeric", hour: "2-digit", minute: "2-digit", hour12: true,
+    });
+
+  return {
+    id: str(e, "_id", "id"),
+    number: str(e, "eventNumber", "eventnumber", "number"),
+    clubId, club,
+    name: str(e, "title", "name"),
+    date: valid ? formatISO(start) : "",
+    time: `${label(start)} – ${label(end)}`,
+  };
+};
+
+/* ---------- Scanner status (GET .../readiness) ---------- */
+const toScanResult = (data: unknown): ScanResult => {
+  const rows = list(data, "devices", "scanners", "logins", "operators");
+  const scanners = rows.map((d): Scanner => ({
+    name: str(d, "deviceName", "name", "email", "loginId") || "Device",
+    scans: num(d, "scans", "scanCount", "totalScans") ?? 0,
+    synced: pick(d, "synced", "isSynced") === true || num(d, "pendingScans", "pendingSync") === 0,
+    closed: pick(d, "closed", "isClosed", "loggedOut") === true || str(d, "status").toUpperCase() === "CLOSED",
+  }));
+
+  const flag = pick(data, "ready", "isReady", "canClose");
+  const pending = scanners.filter((d) => !d.synced || !d.closed);
+  // if the response cannot be read, stay "not ready"
+  const ok = typeof flag === "boolean" ? flag : scanners.length > 0 && pending.length === 0;
+
+  const message = ok
+    ? "All scanner devices are ready. You can download the report."
+    : pending.length
+      ? `Scanner devices not ready: ${pending.map((d) => d.name).join(", ")}. Sync and close them before downloading the report.`
+      : str(data, "message") || "Could not confirm that the scanner devices are ready.";
+
+  return { ok, message, scanners };
+};
+
+/* ---------- loading hooks ---------- */
+function useEventList() {
+  const [state, setState] = useState<{ loading: boolean; error: string; events: EventData[]; clubs: ClubRow[] }>(
+    { loading: true, error: "", events: [], clubs: [] }
+  );
+
+  useEffect(() => {
+    let active = true;
+    Promise.all([apiGet("/club/list"), apiGet("/event/pastEvents")])
+      .then(([clubData, eventData]) => {
+        const clubs = list(clubData, "clubs", "list", "items").map(toClub);
+        const events = list(eventData, "events", "pastEvents", "list", "items").map((e) => toEvent(e, clubs));
+        if (active) setState({ loading: false, error: "", events, clubs });
+      })
+      .catch((error: Error) => {
+        if (active) setState({ loading: false, error: error.message, events: [], clubs: [] });
+      });
+    return () => {
+      active = false;
+    };
+  }, []);
+
+  return state;
+}
+
+type Loaded<T> = { key: string; data: T | null; error: string };
+
+// loads one thing for one event: data = null and error = "" means still loading
+function useLoad<T>(key: string, load: () => Promise<T>) {
+  const [result, setResult] = useState<Loaded<T> | null>(null);
+
+  useEffect(() => {
+    if (!key) return;
+    let active = true;
+    load()
+      .then((data) => active && setResult({ key, data, error: "" }))
+      .catch((e: Error) => active && setResult({ key, data: null, error: e.message }));
+    return () => {
+      active = false;
+      setResult(null); // never reuse the old event's result
+    };
+    // "key" says which event to load
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [key]);
+
+  return result && result.key === key ? result : { key, data: null, error: "" };
+}
+
+const loadSummary = async (eventId: string) => {
+  const res = await apiFetch(`${reportPath(eventId)}/download?format=csv`);
+  return toSections(parseCsv(await res.text()));
+};
+
+const loadInvoice = async (eventId: string): Promise<PdfFile> => {
+  const blob = await apiPdf(`${reportPath(eventId)}/invoice`);
+  const lines = await readPdfLines(blob).catch((error) => {
+    console.warn("[event-report] could not read the invoice text", error);
+    return [];
+  });
+  return { blob, url: URL.createObjectURL(blob), lines };
 };
 
 /* ---------- club from the sidebar and login ----------
@@ -203,23 +407,25 @@ const CLUB_BILLING: Record<string, Billing> = {
 
 const NO_CLUB = "All Partners"; // no club chosen yet
 
-const eventCount = (club: string) => completedEvents.filter((e) => clubsMatch(e.club, club)).length;
+const clubOption = (name: string, events: EventData[]): Option => {
+  const count = events.filter((e) => clubsMatch(e.club, name)).length;
+  return {
+    value: name,
+    label: name,
+    description: `${count} event${count === 1 ? "" : "s"}`,
+    initials: name.trim().slice(0, 2).toUpperCase(),
+  };
+};
 
-const clubOption = (name: string): Option => ({
-  value: name,
-  label: name,
-  description: `${eventCount(name)} event${eventCount(name) === 1 ? "" : "s"}`,
-  initials: name.trim().slice(0, 2).toUpperCase(),
-});
-
-function useClubAccess() {
+function useClubAccess(apiClubs: ClubRow[], events: EventData[]) {
   const { user, accessibleClubs, isClubRestricted, selectedClub } = useAuth();
   const [picked, setPicked] = useState<string | null>(null); // chosen on this page
 
-  const names: string[] = (accessibleClubs || []).map((c) => c.name).filter(Boolean);
-  if (isClubRestricted && !names.length && user?.club) names.push(user.club);
-
   const restricted = Boolean(isClubRestricted);
+  const names: string[] = (accessibleClubs || []).map((c) => c.name).filter(Boolean);
+  if (restricted && !names.length && user?.club) names.push(user.club);
+  if (!restricted && !names.length) names.push(...apiClubs.map((c) => c.name));
+
   const locked = restricted && names.length === 1;
   const sideClub = names.find((n) => Boolean(selectedClub) && clubsMatch(n, selectedClub)) || NO_CLUB;
 
@@ -238,7 +444,9 @@ function useClubAccess() {
     ready: Boolean(user),
     club: locked ? names[0] : picked ?? sideClub,
     locked,
-    options: locked ? [clubOption(names[0])] : [allOption, ...names.map(clubOption)],
+    options: locked
+      ? [clubOption(names[0], events)]
+      : [allOption, ...names.map((n) => clubOption(n, events))],
     pickClub: setPicked,
   };
 }
@@ -308,53 +516,8 @@ const calculate = (text: string): number | null => {
   return i === tokens.length && Number.isFinite(result) ? round2(result) : null;
 };
 
-const SALES_FIELDS: [SummaryKey, string][] = [
-  ["onlineTicket", "Total Amount From Online Ticket Sales"],
-  ["onlineTable", "Total Amount From Online Table Sales"],
-  ["paymentLinks", "Total Amount Collected Via Payment Links"],
-  ["offlineTicket", "Total Amount From Offline Ticket Sales"],
-  ["cashOnGround", "Total Amount From On Ground Sales By Cash"],
-  ["linkOnGround", "Total Amount From On Ground Sales By Link"],
-  ["tablesAtGate", "Total Amount Collected From Tables At The Gate"],
-];
-
-// one source for both the screen and the downloaded file
-const summaryData = (ev: EventData) => {
-  const now = new Date();
-  const time = [now.getHours(), now.getMinutes(), now.getSeconds()]
-    .map((n) => String(n).padStart(2, "0"))
-    .join(":");
-  const dmy = (iso: string) => iso.split("-").reverse().join("-");
-
-  return {
-    info: [
-      ["Event Name", ev.name],
-      ["Club", ev.club],
-      ["Location", ev.location || "-"],
-      ["Event Start Date", `${dmy(ev.date)}, ${ev.startTime}`],
-      ["Report Download Date", `${dmy(formatISO(now))}, ${time}`],
-    ] as [string, Cell][],
-    devices: [
-      ["Total Scanner Devices Added", ev.scanners.length],
-      ["Devices Used During Event", ev.scanners.filter((d) => d.scans > 0).length],
-    ] as [string, Cell][],
-    sales: SALES_FIELDS.map(([key, label]): [string, Cell] => [label, ev.summary?.[key] ?? "-"]),
-    total: ["Total Sale Amount Collected By Rizztix", ev.summary?.totalByRizztix ?? "-"] as [string, Cell],
-  };
-};
-
-const summaryRows = (ev: EventData): Cell[][] => {
-  const d = summaryData(ev);
-  return [
-    ["Summary Of Event"], [],
-    ["Metric", "Value"], ...d.info, [],
-    ...d.devices, [],
-    ...d.sales, d.total,
-  ];
-};
-
 /* =====================================================
-   DOWNLOADS: CSV, XLSX and PDF (no extra packages)
+   DOWNLOADS: API files and PDF (no extra packages)
 ===================================================== */
 
 const save = (data: BlobPart | BlobPart[], name: string, type: string) => {
@@ -371,86 +534,13 @@ const save = (data: BlobPart | BlobPart[], name: string, type: string) => {
 const fileName = (text: string) =>
   String(text).trim().replace(/[^a-z0-9]+/gi, "-").replace(/^-|-$/g, "").toLowerCase();
 
-/* ---------- CSV ---------- */
-function downloadCsv(name: string, rows: Cell[][]) {
-  // text starting with = + - @ would run as a formula in Excel ("-" alone is fine)
-  const safe = (v: Cell) => (typeof v === "string" && /^[=+\-@]./.test(v) ? `'${v}` : String(v));
-  const cell = (v: Cell) => `"${safe(v).replace(/"/g, '""')}"`;
-  save("\uFEFF" + rows.map((r) => r.map(cell).join(",")).join("\r\n"), name, "text/csv;charset=utf-8");
-}
-
-/* ---------- XLSX (one sheet, zipped without compression) ---------- */
-const crc32 = (bytes: Uint8Array) => {
-  let c = ~0;
-  for (const b of bytes) {
-    c ^= b;
-    for (let k = 0; k < 8; k++) c = (c >>> 1) ^ (0xedb88320 & -(c & 1));
+/* ---------- file sent by the backend ---------- */
+async function downloadFromApi(path: string, name: string) {
+  const res = await apiFetch(path);
+  if ((res.headers.get("content-type") || "").includes("application/json")) {
+    throw new Error("The server returned data, not a file. Check the format value this API accepts.");
   }
-  return ~c >>> 0;
-};
-
-const zip = (files: Record<string, string>) => {
-  const enc = new TextEncoder();
-  const le = (n: number, size: number) => Array.from({ length: size }, (_, i) => (n >>> (8 * i)) & 255);
-  const parts: Uint8Array<ArrayBuffer>[] = [];
-  const central: Uint8Array<ArrayBuffer>[] = [];
-  let offset = 0;
-
-  Object.entries(files).forEach(([path, text]) => {
-    const name = enc.encode(path);
-    const data = enc.encode(text);
-    const meta = [...le(0, 2), ...le(0, 2), ...le(0, 2), ...le(33, 2), ...le(crc32(data), 4),
-      ...le(data.length, 4), ...le(data.length, 4), ...le(name.length, 2), ...le(0, 2)];
-    const local = new Uint8Array([...le(0x04034b50, 4), ...le(20, 2), ...meta]);
-
-    parts.push(local, name, data);
-    central.push(
-      new Uint8Array([...le(0x02014b50, 4), ...le(20, 2), ...le(20, 2), ...meta,
-        ...le(0, 2), ...le(0, 2), ...le(0, 2), ...le(0, 4), ...le(offset, 4)]),
-      name
-    );
-    offset += local.length + name.length + data.length;
-  });
-
-  const count = Object.keys(files).length;
-  const size = central.reduce((sum, p) => sum + p.length, 0);
-  const end = new Uint8Array([...le(0x06054b50, 4), ...le(0, 4), ...le(count, 2), ...le(count, 2),
-    ...le(size, 4), ...le(offset, 4), ...le(0, 2)]);
-
-  return [...parts, ...central, end];
-};
-
-function downloadXlsx(name: string, rows: Cell[][]) {
-  const esc = (v: Cell) => String(v).replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/>/g, "&gt;");
-  const sheet = rows
-    .map(
-      (r) =>
-        `<row>${r
-          .map((v) =>
-            typeof v === "number"
-              ? `<c><v>${v}</v></c>`
-              : `<c t="inlineStr"><is><t>${esc(v)}</t></is></c>`
-          )
-          .join("")}</row>`
-    )
-    .join("");
-
-  const head = '<?xml version="1.0" encoding="UTF-8" standalone="yes"?>';
-  const rel = "http://schemas.openxmlformats.org/officeDocument/2006/relationships";
-  const pkg = "http://schemas.openxmlformats.org/package/2006";
-  const main = "http://schemas.openxmlformats.org/spreadsheetml/2006/main";
-  const type = "application/vnd.openxmlformats-officedocument.spreadsheetml";
-
-  const parts = zip({
-    "[Content_Types].xml": `${head}<Types xmlns="${pkg}/content-types"><Default Extension="rels" ContentType="application/vnd.openxmlformats-package.relationships+xml"/><Default Extension="xml" ContentType="application/xml"/><Override PartName="/xl/workbook.xml" ContentType="${type}.sheet.main+xml"/><Override PartName="/xl/worksheets/sheet1.xml" ContentType="${type}.worksheet+xml"/></Types>`,
-    "_rels/.rels": `${head}<Relationships xmlns="${pkg}/relationships"><Relationship Id="rId1" Type="${rel}/officeDocument" Target="xl/workbook.xml"/></Relationships>`,
-    "xl/workbook.xml": `${head}<workbook xmlns="${main}" xmlns:r="${rel}"><sheets><sheet name="Summary" sheetId="1" r:id="rId1"/></sheets></workbook>`,
-    "xl/_rels/workbook.xml.rels": `${head}<Relationships xmlns="${pkg}/relationships"><Relationship Id="rId1" Type="${rel}/worksheet" Target="worksheets/sheet1.xml"/></Relationships>`,
-    "xl/worksheets/sheet1.xml": `${head}<worksheet xmlns="${main}"><cols><col min="1" max="1" width="50" customWidth="1"/><col min="2" max="2" width="40" customWidth="1"/></cols><sheetData>${sheet}</sheetData></worksheet>`,
-  });
-
-  const blob = new Blob(parts);
-  save(blob, name, `${type}.sheet`);
+  save(await res.blob(), name, res.headers.get("content-type") || "application/octet-stream");
 }
 
 /* ---------- small PDF writer (A4, y is measured from the top) ---------- */
@@ -578,8 +668,6 @@ function createPdf() {
 const PDF_LOCALE = "en-IN";
 const pdfMoney = (n: number) =>
   Number(n).toLocaleString(PDF_LOCALE, { minimumFractionDigits: 2, maximumFractionDigits: 2 });
-const pdfDate = (iso: string) =>
-  parseDate(iso).toLocaleDateString(PDF_LOCALE, { day: "2-digit", month: "2-digit", year: "numeric" });
 
 const pad = (n: number) => String(n).padStart(2, "0");
 
@@ -594,137 +682,6 @@ const stamp = (d: Date, seconds?: boolean) => {
 
 const randomHex = (length: number) =>
   Array.from({ length }, () => Math.floor(Math.random() * 16).toString(16)).join("");
-
-const inWords = (amount: number) => {
-  const ones = ["", "One", "Two", "Three", "Four", "Five", "Six", "Seven", "Eight", "Nine", "Ten",
-    "Eleven", "Twelve", "Thirteen", "Fourteen", "Fifteen", "Sixteen", "Seventeen", "Eighteen", "Nineteen"];
-  const tens = ["", "", "Twenty", "Thirty", "Forty", "Fifty", "Sixty", "Seventy", "Eighty", "Ninety"];
-
-  const words = (n: number): string => {
-    if (n < 20) return ones[n];
-    if (n < 100) return `${tens[Math.floor(n / 10)]} ${ones[n % 10]}`.trim();
-    const [size, name]: [number, string] =
-      n >= 10000000 ? [10000000, "Crore"] : n >= 100000 ? [100000, "Lakh"]
-        : n >= 1000 ? [1000, "Thousand"] : [100, "Hundred"];
-    return `${words(Math.floor(n / size))} ${name} ${words(n % size)}`.trim();
-  };
-
-  const total = Math.round(amount * 100);
-  const rupee = Math.floor(total / 100);
-  const paisa = total % 100;
-  return `${words(rupee) || "Zero"} Rupee(s)${paisa ? ` And ${words(paisa)} Paisa` : ""} Only.`;
-};
-
-/* ---------- TAX INVOICE ---------- */
-
-const rs = (n: number) => `Rs.${n.toFixed(2)}`;
-
-const invoiceMeta = (ev: EventData): InvoiceMeta => {
-  const now = new Date();
-  return {
-    number:
-      ev.invoiceNumber ||
-      `TINV-${randomHex(8).toUpperCase()}-${formatISO(now).replace(/-/g, "")}`,
-    issued: stamp(now, true),
-  };
-};
-
-const invoiceData = (ev: EventData) => {
-  const club = CLUB_BILLING[ev.club];
-  if (!club) throw new Error(`Billing details are missing for ${ev.club}`);
-
-  const links = ev.links || { amount: 0, fee: 0 };
-  const items: [string, number, number][] = [
-    ["Online Ticket Booking", ev.sales.onlineTicket, ev.fees.ticket],
-    ["Online Table Booking", ev.sales.onlineTable - links.amount, ev.fees.table - links.fee],
-    ["Payment Links (Ticket+Table)", links.amount, links.fee],
-  ];
-
-  const sales = round2(items.reduce((sum, i) => sum + i[1], 0));
-  const fee = round2(items.reduce((sum, i) => sum + i[2], 0));
-
-  const taxes: [string, number][] =
-    club.state === ISSUER.state
-      ? [["CGST @ 9%", round2(fee * 0.09)], ["SGST @ 9%", round2(fee * 0.09)]]
-      : [["IGST @ 18%", round2(fee * 0.18)]];
-  const netPayable = round2(taxes.reduce((sum, t) => sum + t[1], sales + fee));
-
-  return {
-    club, items, fee, taxes, netPayable,
-    eventDate: `${pdfDate(ev.date)}, ${ev.startTime}`,
-  };
-};
-
-const GST_NOTE =
-  "GST applies to the booking fees only. Offline and on-ground cash, UPI, and card collections are not included.";
-
-function invoicePdf(ev: EventData, meta: InvoiceMeta) {
-  const pdf = createPdf();
-  const { club, items, fee, taxes, netPayable, eventDate } = invoiceData(ev);
-
-  pdf.text("Tax Invoice", 40, 46, { size: 20, bold: true });
-  pdf.text("RizzTix", 555, 42, { size: 12, bold: true, color: "#1d5fbf", align: "right" });
-
-  [
-    ["Invoice Number:", meta.number],
-    ["Date and time of issue:", meta.issued],
-    ["Event:", ev.name],
-    ["Event date:", eventDate],
-  ].forEach(([label, value], i) => {
-    const y = 72 + i * 11;
-    pdf.text(label, 40, y, { size: 7.5, bold: true });
-    pdf.text(value, 135, y, { size: 7.5 });
-  });
-
-  const party = (x: number, heading: string, p: Billing) => {
-    pdf.text(heading, x, 123, { size: 7.5, bold: true, color: "#666666" });
-    pdf.text(p.name, x, 135, { size: 8.5, bold: true });
-    let y = 147;
-    [
-      ...p.address.flatMap((line) => pdf.wrap(line, 240, 7.5)),
-      `State: ${p.state}`,
-      `GSTIN: ${p.gstin}`,
-      `PAN: ${p.pan}`,
-    ].forEach((line) => {
-      pdf.text(line, x, y, { size: 7.5, color: "#333333" });
-      y += 11;
-    });
-  };
-
-  party(40, "Invoice issued by", ISSUER);
-  party(305, "Billed to", club);
-
-  let y = 209;
-  const row = (label: string, value: string, { head = false, bold = false } = {}) => {
-    const h = head ? 24 : 22;
-    pdf.rect(40, y, 515, h, head ? "#f1f2f4" : null);
-    const style = { size: 7.5, bold: head || bold };
-    pdf.text(label, 45, y + 13, style);
-    pdf.text(value, 550, y + 13, { ...style, align: "right" });
-    y += h;
-  };
-
-  row("Description", "Amount", { head: true });
-  items.forEach(([label, amount]) => row(label, rs(amount)));
-
-  y += 18;
-  pdf.text("Taxable amount (booking fee only)", 40, y, { size: 8.5, bold: true });
-  y += 9;
-  row("Description", "Amount", { head: true });
-  items.forEach(([label, , bookingFee]) => row(`${label} (Booking fee)`, rs(bookingFee)));
-  row("Total", rs(fee), { bold: true });
-  taxes.forEach(([label, value]) => row(label, rs(value)));
-
-  y += 10;
-  row("", "", { head: true });
-  row("Net Payable", rs(netPayable), { bold: true });
-
-  pdf.text(inWords(netPayable), 555, y + 17, { size: 7.5, color: "#333333", align: "right" });
-  pdf.text(GST_NOTE, 40, y + 40, { size: 6.5, color: "#777777" });
-  pdf.text("SAMPLE - dummy data, not a valid tax invoice", 40, y + 54, { size: 7, bold: true, color: "#c0392b" });
-
-  pdf.download(`tax_invoice_${fileName(ev.name)}.pdf`);
-}
 
 /* ---------- PAYSLIP ---------- */
 
@@ -1288,19 +1245,21 @@ function Row({ title, note, total, children, highlight }: {
   );
 }
 
-function PayslipPanel({ event, onDownload }: {
+function PayslipPanel({ event, sections, onDownload }: {
   event: EventData;
+  sections: Section[];
   onDownload: (event: EventData, slip: Slip) => Promise<void>;
 }) {
+  const [defaults] = useState(() => payslipDefaults(sections));
   const [values, setValues] = useState(() => ({
-    onlineTicket: String(event.sales.onlineTicket),
-    onlineTable: String(event.sales.onlineTable),
-    groundTicket: String(event.sales.groundTicket),
-    groundTable: String(event.sales.groundTable),
+    onlineTicket: defaults.onlineTicket,
+    onlineTable: defaults.onlineTable,
+    groundTicket: defaults.groundTicket,
+    groundTable: defaults.groundTable,
     manpower: "0",
     mdr: "0",
-    ticketFee: String(event.fees.ticket),
-    tableFee: String(event.fees.table),
+    ticketFee: "0",
+    tableFee: "0",
   }));
   const [formula, setFormula] = useState({ manpower: "", mdr: "" });
   type ValueKey = keyof typeof values;
@@ -1364,6 +1323,11 @@ function PayslipPanel({ event, onDownload }: {
         <h3>Payslip</h3>
         {downloadButton}
       </div>
+
+      <p className="er-scan">
+        Sales amounts are filled from the event summary. Enter manpower, MDR and booking fees before you download.
+        {defaults.paymentLinks > 0 && ` Payment links (${rupees(defaults.paymentLinks)}) are not added to the sales lines.`}
+      </p>
 
       <div className="er-panel er-event-info">
         <b>{event.name}</b>
@@ -1452,16 +1416,42 @@ function PayslipPanel({ event, onDownload }: {
    EVENT SUMMARY + INVOICE VIEWS
 ===================================================== */
 
-const Lines = ({ rows }: { rows: [string, Cell][] }) =>
-  rows.map(([label, value]) => (
-    <div className="er-line" key={label}>
+const Lines = ({ rows }: { rows: string[][] }) =>
+  rows.map(([label, value], i) => (
+    <div className="er-line" key={`${label}-${i}`}>
       <span>{label}</span>
-      <b>{value}</b>
+      <b>{value || "-"}</b>
     </div>
   ));
 
-function SummaryView({ event, format, onFormat, scan, checking, onCheck, onDownload, busy }: {
-  event: EventData;
+// inline styles only, so EventEndReport.css stays as it is
+const cellStyle: CSSProperties = {
+  padding: "8px 10px", textAlign: "left", whiteSpace: "nowrap", borderBottom: "1px solid rgba(128,128,128,.25)",
+};
+
+function DataTable({ rows }: { rows: string[][] }) {
+  const [head = [], ...body] = rows;
+  return (
+    <div style={{ overflowX: "auto", maxWidth: "100%" }}>
+      <table style={{ width: "100%", borderCollapse: "collapse", fontSize: 13 }}>
+        <thead>
+          <tr>{head.map((h, i) => <th key={i} style={cellStyle}>{h}</th>)}</tr>
+        </thead>
+        <tbody>
+          {body.map((r, i) => (
+            <tr key={i}>{head.map((_, j) => <td key={j} style={cellStyle}>{r[j] ?? ""}</td>)}</tr>
+          ))}
+          {body.length === 0 && (
+            <tr><td style={cellStyle} colSpan={head.length}>No records</td></tr>
+          )}
+        </tbody>
+      </table>
+    </div>
+  );
+}
+
+function SummaryView({ sections, format, onFormat, scan, checking, onCheck, onDownload, busy }: {
+  sections: Section[];
   format: Format;
   onFormat: (v: Format) => void;
   scan?: ScanResult;
@@ -1470,10 +1460,8 @@ function SummaryView({ event, format, onFormat, scan, checking, onCheck, onDownl
   onDownload: () => void;
   busy: boolean;
 }) {
-  const data = summaryData(event);
-
   return (
-    <div className="er-view">
+    <div className="er-view" style={{ minWidth: 0 }}>
       <div className="er-view-head">
         <h3>Summary Of Event</h3>
         <div className="er-view-actions">
@@ -1497,93 +1485,97 @@ function SummaryView({ event, format, onFormat, scan, checking, onCheck, onDownl
           : 'Press "Check Scanner Status" first. Download opens when all scanner devices are ready.'}
       </p>
 
-      <div className="er-panel">
-        <Lines rows={[...data.info, ...data.devices]} />
-      </div>
-
-      <div className="er-panel">
-        <Lines rows={data.sales} />
-        <div className="er-line is-total">
-          <span>{data.total[0]}</span>
-          <b>{data.total[1]}</b>
+      {sections.map((s, i) => (
+        <div className="er-panel" key={i} style={{ minWidth: 0 }}>
+          {s.title && <h4>{s.title}</h4>}
+          {s.isList ? <Lines rows={s.rows} /> : <DataTable rows={s.rows} />}
         </div>
-      </div>
+      ))}
     </div>
   );
 }
 
-function InvoiceView({ event, meta, onDownload, busy }: {
-  event: EventData;
-  meta: InvoiceMeta;
-  onDownload: () => void;
-  busy: boolean;
-}) {
-  if (!CLUB_BILLING[event.club]) {
-    return <p className="er-scan is-bad">Billing details are missing for {event.club}.</p>;
-  }
+/* splits the invoice lines into panels, the same way the PDF is laid out */
+function InvoiceContent({ lines }: { lines: Part[][] }) {
+  const blocks: { type: "lines" | "party"; lines: Part[][] }[] = [{ type: "lines", lines: [] }];
 
-  const { club, items, fee, taxes, netPayable, eventDate } = invoiceData(event);
+  // the panel already has its own "Tax Invoice" heading
+  lines.filter((l) => !(l.length === 1 && /^(tax invoice|rizztix)$/i.test(l[0].text))).forEach((line) => {
+    const first = line[0]?.text ?? "";
+    if (/^invoice issued by/i.test(first)) blocks.push({ type: "party", lines: [] });
+    else if (/^(description|taxable amount)/i.test(first)) {
+      const last = blocks[blocks.length - 1];
+      // the "Taxable amount" heading and its table stay together
+      if (!(last.lines.length === 1 && /^taxable/i.test(last.lines[0][0].text))) {
+        blocks.push({ type: "lines", lines: [] });
+      }
+    }
+    blocks[blocks.length - 1].lines.push(line);
+  });
 
-  const party = (heading: string, p: Billing) => (
-    <div className="er-panel er-party">
-      <small>{heading}</small>
-      <b>{p.name}</b>
-      {p.address.map((line) => (
-        <span key={line}>{line}</span>
-      ))}
-      <span>State: {p.state}</span>
-      <span>GSTIN: {p.gstin}</span>
-      <span>PAN: {p.pan}</span>
-    </div>
-  );
+  return blocks.filter((b) => b.lines.length).map((block, i) => {
+    if (block.type === "party") {
+      const split = (block.lines[0][1]?.x ?? 300) - 5;
+      return (
+        <div className="er-parties" key={i}>
+          {[false, true].map((right) => (
+            <div className="er-panel er-party" key={String(right)}>
+              {block.lines.flatMap((l) => l.filter((p) => (p.x >= split) === right)).map((p, j) =>
+                j === 0 ? <small key={j}>{p.text}</small>
+                  : j === 1 ? <b key={j}>{p.text}</b>
+                  : <span key={j}>{p.text}</span>
+              )}
+            </div>
+          ))}
+        </div>
+      );
+    }
 
+    return (
+      <div className="er-panel" key={i}>
+        {block.lines.map((line, j) => {
+          // "Label: value" is shown like the other rows
+          const single = line.length === 1 ? line[0].text.match(/^([^:]+):\s+(.+)$/) : null;
+          const cells = single ? [single[1], single[2]] : line.map((p) => p.text);
+          const total = /^(total|net payable)/i.test(cells[0]);
+
+          return cells.length === 1 ? (
+            <h4 key={j}>{cells[0]}</h4>
+          ) : (
+            <div className={`er-line${total ? " is-total" : ""}`} key={j}>
+              <span>{cells[0]}</span>
+              <b>{cells.slice(1).join(" ")}</b>
+            </div>
+          );
+        })}
+      </div>
+    );
+  });
+}
+
+function InvoiceView({ invoice, onDownload }: { invoice: PdfFile; onDownload: () => void }) {
   return (
-    <div className="er-view">
+    <div className="er-view" style={{ minWidth: 0 }}>
       <div className="er-view-head">
         <h3>Tax Invoice</h3>
-        <button type="button" className="er-download-button" onClick={onDownload} disabled={busy}>
-          <IconDownload />
-          Download Invoice
-        </button>
-      </div>
-
-      <div className="er-parties">
-        {party("Invoice issued by", ISSUER)}
-        {party("Billed to", club)}
-      </div>
-
-      <div className="er-panel">
-        <Lines
-          rows={[
-            ["Invoice Number", meta.number],
-            ["Date and time of issue", meta.issued],
-            ["Event", event.name],
-            ["Event date", eventDate],
-          ]}
-        />
-      </div>
-
-      <div className="er-panel">
-        <h4>Description / Amount</h4>
-        <Lines rows={items.map(([label, amount]): [string, Cell] => [label, rs(amount)])} />
-      </div>
-
-      <div className="er-panel">
-        <h4>Taxable amount (booking fee only)</h4>
-        <Lines rows={items.map(([label, , f]): [string, Cell] => [`${label} (Booking fee)`, rs(f)])} />
-        <div className="er-line is-total">
-          <span>Total</span>
-          <b>{rs(fee)}</b>
+        <div className="er-view-actions">
+          <a className="er-action" href={invoice.url} target="_blank" rel="noreferrer">
+            Open PDF
+          </a>
+          <button type="button" className="er-download-button" onClick={onDownload}>
+            <IconDownload />
+            Download Invoice
+          </button>
         </div>
-        <Lines rows={taxes.map(([label, value]): [string, Cell] => [label, rs(value)])} />
       </div>
 
-      <div className="er-netpay">
-        <span>Net Payable</span>
-        <b>{rs(netPayable)}</b>
-      </div>
-      <p className="er-words">{inWords(netPayable)}</p>
-      <p className="er-note">{GST_NOTE}</p>
+      {invoice.lines.length ? (
+        <InvoiceContent lines={invoice.lines} />
+      ) : (
+        <p className="er-scan is-bad">
+          The invoice details could not be read from this PDF. Use Open PDF or Download Invoice.
+        </p>
+      )}
     </div>
   );
 }
@@ -1595,21 +1587,8 @@ const TABS = [
 ];
 
 /* =====================================================
-   SCANNER STATUS + ERROR TOAST (top centre)
+   TOAST (top centre)
 ===================================================== */
-
-const scannerResult = (event: EventData) => {
-  const pending = event.scanners.filter((d) => !d.synced || !d.closed);
-
-  return pending.length
-    ? {
-        ok: false,
-        message: `Scanner devices not ready: ${pending
-          .map((d) => d.name)
-          .join(", ")}. Sync and close them before downloading the report.`,
-      }
-    : { ok: true, message: "All scanner devices are ready. You can download the report." };
-};
 
 function Toast({ toast, onClose }: { toast: ToastData; onClose: () => void }) {
   return (
@@ -1625,14 +1604,6 @@ function Toast({ toast, onClose }: { toast: ToastData; onClose: () => void }) {
   );
 }
 
-// one invoice number per event, kept while the page is open
-const invoiceMetas = new Map<string, InvoiceMeta>();
-const metaFor = (ev: EventData) => {
-  let meta = invoiceMetas.get(ev.id);
-  if (!meta) invoiceMetas.set(ev.id, (meta = invoiceMeta(ev)));
-  return meta;
-};
-
 /* =====================================================
    PAGE
    The report uses today's date, so it is drawn in the
@@ -1646,7 +1617,8 @@ export default function EventEndReportPage() {
 }
 
 function EventEndReport() {
-  const { ready, club, locked, options: clubs, pickClub: setClub } = useClubAccess();
+  const { loading, error: listError, events, clubs: apiClubs } = useEventList();
+  const { ready, club, locked, options: clubs, pickClub: setClub } = useClubAccess(apiClubs, events);
   const [fromDate, setFromDate] = useState(() => formatISO(quickRanges[2].get()[0]));
   const [toDate, setToDate] = useState(() => formatISO(quickRanges[2].get()[1]));
   const [selectedEvent, setSelectedEvent] = useState("");
@@ -1659,12 +1631,23 @@ function EventEndReport() {
 
   const clubSelected = club !== NO_CLUB;
 
-  const available = completedEvents
+  const available = events
     .filter((e) => clubsMatch(e.club, club) && e.date >= fromDate && e.date <= toDate)
     .sort((a, b) => b.date.localeCompare(a.date));
 
   // the newest event opens automatically
   const current = available.find((e) => e.id === selectedEvent) || available[0];
+  const eventId = current?.id ?? "";
+  const summary = useLoad(eventId, () => loadSummary(eventId));
+  const [invoiceTry, setInvoiceTry] = useState(0); // "Try again" reloads the invoice
+  const invoice = useLoad(eventId && `${eventId}:${invoiceTry}`, () => loadInvoice(eventId));
+
+  // free the old PDF when another one is loaded
+  const invoiceUrl = invoice.data?.url;
+  useEffect(() => {
+    if (!invoiceUrl) return;
+    return () => URL.revokeObjectURL(invoiceUrl);
+  }, [invoiceUrl]);
 
   const changeFrom = (date: string) => {
     setFromDate(date);
@@ -1712,8 +1695,8 @@ function EventEndReport() {
     const ev = current;
     setCheckingId(ev.id);
     try {
-      const scanners = await apiCheckScanners(ev);
-      setScans((all) => ({ ...all, [ev.id]: { ...scannerResult({ ...ev, scanners }), scanners } }));
+      const result = toScanResult(await apiGet(`${reportPath(ev.id)}/readiness`));
+      setScans((all) => ({ ...all, [ev.id]: result }));
     } catch (error) {
       setToast({ ok: false, message: error instanceof Error ? error.message : "Could not check the scanners." });
     } finally {
@@ -1721,19 +1704,18 @@ function EventEndReport() {
     }
   };
 
-  // after a check, the summary uses the latest scanner list
-  const shown = current && { ...current, scanners: scans[current.id]?.scanners || current.scanners };
-
   const handleDownload = () =>
-    runAction(() => {
-      const write = format === "xlsx" ? downloadXlsx : downloadCsv;
-      write(`${fileName(shown.name)}-summary.${format}`, summaryRows(shown));
-    });
+    runAction(() =>
+      downloadFromApi(
+        `${reportPath(current.id)}/download?format=${format}`,
+        `${fileName(current.name)}-summary.${format}`
+      )
+    );
 
-  const handleInvoice = () =>
-    runAction(() => {
-      invoicePdf(shown, metaFor(shown));
-    });
+  // the same file that is shown on screen, so the invoice number stays the same
+  const handleInvoice = () => {
+    if (invoice.data) save(invoice.data.blob, `tax_invoice_${fileName(current.name)}.pdf`, "application/pdf");
+  };
 
   const handlePayslip = (ev: EventData, slip: Slip) => runAction(() => payslipPdf(ev, slip, LOGO_SRC));
 
@@ -1834,13 +1816,15 @@ function EventEndReport() {
             ))}
 
             {available.length === 0 && (
-              <p className="er-note">No completed events in this date range.</p>
+              <p className="er-note">
+                {loading ? "Loading events..." : listError || "No completed events in this date range."}
+              </p>
             )}
           </section>
 
           {/* REPORT */}
           {current && (
-            <section className="er-card er-report" aria-label="Reports">
+            <section className="er-card er-report" aria-label="Reports" style={{ minWidth: 0 }}>
               <div className="er-tabs" role="group" aria-label="Choose report">
                 {TABS.map(([key, label]) => (
                   <button key={key} type="button" aria-pressed={tab === key} onClick={() => setTab(key)}>
@@ -1849,9 +1833,15 @@ function EventEndReport() {
                 ))}
               </div>
 
-              {tab === "summary" && (
+              {tab === "summary" && !summary.data && (
+                <p className={`er-scan${summary.error ? " is-bad" : ""}`} role="status">
+                  {summary.error || "Loading summary..."}
+                </p>
+              )}
+
+              {tab === "summary" && summary.data && (
                 <SummaryView
-                  event={shown}
+                  sections={summary.data}
                   format={format}
                   onFormat={setFormat}
                   scan={scans[current.id]}
@@ -1862,14 +1852,34 @@ function EventEndReport() {
                 />
               )}
 
-              {tab === "invoice" && (
-                <InvoiceView event={shown} meta={metaFor(shown)} onDownload={handleInvoice} busy={busy} />
+              {tab === "invoice" && !invoice.data && (
+                <div className="er-view">
+                  <p className={`er-scan${invoice.error ? " is-bad" : ""}`} role="status">
+                    {invoice.error ? `Invoice not loaded: ${invoice.error}` : "Loading invoice..."}
+                  </p>
+                  {invoice.error && (
+                    <button type="button" className="er-action" onClick={() => setInvoiceTry((t) => t + 1)}>
+                      Try again
+                    </button>
+                  )}
+                </div>
+              )}
+
+              {tab === "invoice" && invoice.data && (
+                <InvoiceView invoice={invoice.data} onDownload={handleInvoice} />
               )}
 
               {/* stays mounted, so typed amounts are kept when you switch tabs */}
-              <div hidden={tab !== "payslip"}>
-                <PayslipPanel key={current.id} event={current} onDownload={handlePayslip} />
-              </div>
+              {(summary.data || summary.error) && (
+                <div hidden={tab !== "payslip"}>
+                  <PayslipPanel
+                    key={current.id}
+                    event={current}
+                    sections={summary.data ?? []}
+                    onDownload={handlePayslip}
+                  />
+                </div>
+              )}
             </section>
           )}
         </div>

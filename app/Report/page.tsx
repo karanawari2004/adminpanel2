@@ -6,50 +6,100 @@ import { useAuth } from "@/Components/Auth/AuthProvider";
 import { clubsMatch } from "@/lib/clubStore";
 import "./Report.css";
 
-/* SAMPLE DATA: replace with your API data */
-const FILTERS: [string, string[]][] = [
-  ["Club (admin)", []], // options come from the login, see useClubFilter
-  ["Event type", ["All Types", "Ongoing", "Upcoming", "Past"]],
-  ["Event", ["GOA SUNSPLASH", "Starly", "After Dark"]],
-  ["Sale channel", ["All Channels", "Online", "Offline", "On Ground", "Guestlist"]],
-  ["Sold by (employee)", ["All Employees", "System Admin", "Thalaasa Employee", "Box Office"]],
-];
-const DEFAULTS = FILTERS.map((f) => f[1][0] ?? "");
-/* DEMO ONLY: each club's part of the sample figures, so a club change is visible.
-   Remove this when the API returns real figures for the selected club. */
-const CLUB_SHARE: [string, number][] = [["Thalaasa", 0.5], ["Goa Club", 0.3], ["Sunset Lounge", 0.2]];
-const CHANNELS: [string, string, number, string][] = [
-  ["Online", "Website and app", 16, "#d9a3d6"], ["On Ground", "Sold at venue", 8, "#f4bb92"],
-  ["Guestlist", "Complimentary", 5, "#a8a2f5"], ["Offline (Paid)", "Counter payments", 0, "#f2a0b8"],
-];
-// month, sales, online, offline, on ground, guestlist
-const TREND: [string, number, number, number, number, number][] = [
-  ["Jan",18000,12000,3000,2000,1000],["Feb",24000,16000,4000,3000,1000],["Mar",21000,13000,4000,3000,1000],
-  ["Apr",32000,22000,4000,4000,2000],["May",39000,27000,5000,5000,2000],["Jun",46000,32000,6000,6000,2000],
-  ["Jul",54890,38000,7000,7500,2390],["Aug",42000,29000,5000,6000,2000],["Sep",48000,33000,6000,7000,2000],
-  ["Oct",36000,24000,5000,5000,2000],["Nov",51000,35000,7000,7000,2000],["Dec",57000,39000,8000,8000,2000],
-];
-// name, price, sold, revenue, online, offline, guestlist
-const CATS: [string, number, number, number, number, number, number][] = [
-  ["GA",0,6,0,6,10,0],["VVIP",1000,17,6000,6,20,5],["Couple Entry",2000,6,8000,4,15,0],
-  ["Regular",500,24,12000,16,8,0],["Female",300,12,3600,8,4,2],["Stag",1500,9,13500,5,4,0],
-];
-const ADDONS: [string, number, string][] = [
-  ["Ticket Add-On",10,"#d9a3d6"],["Table Add-On",20,"#f2a0b8"],["Preorder",30,"#f4bb92"],["Preorder Extra (Online)",40,"#a8a2f5"],
-];
-// ref, guest, party, deposit, min spend, table, channel, staff
-const BOOKINGS = [
-  ["XNW7JZK","Prerana",1,50000,50000,"Dance Floor H10","Online","—","Thalaasa"],
-  ["10K93J3","Rohit",4,0,30000,"Dance Floor H7, H6","Offline","—","Goa Club"],
-  ["P201FLV","Rohit Jorvekar",4,0,40000,"Cubana D21, D20","Offline","—","Goa Club"],
-  ["JHXW5JT","Rohit Jorvekar",4,0,1000,"Cubana D8, D7","Offline","THEM1594","Thalaasa"],
-  ["4BEEAP2","Rohit Jorvekar",4,0,50000,"Sunset c2, c1","Offline","—","Sunset Lounge"],
-  ["TMTE2FG","Rohit Jorvekar",4,0,30000,"Cubana D2, D1","Offline","—","Sunset Lounge"],
-  ["T727JDW","Rohit Jorvekar",4,0,30000,"Dance Floor H5, H4","Offline","THEM1594","Thalaasa"],
-];
+/* =====================================================
+   SALES REPORT (live data)
+   Env : NEXT_PUBLIC_API_URL (.env.local)
+   A value the API does not send is shown as "—".
+===================================================== */
+const API_URL = (process.env.NEXT_PUBLIC_API_URL || "").replace(/\/+$/, "");
+const TOKEN_KEY = "accessToken"; // change if your app saves the token under another name
 
-const inr = (n: number, d = 0) =>
-  "₹" + n.toLocaleString("en-IN", { minimumFractionDigits: d, maximumFractionDigits: d });
+/* change the right side if your backend expects other values */
+const EVENT_TYPE_PARAM: Record<string, string> = { Ongoing: "ONGOING", Upcoming: "UPCOMING", Past: "PAST" };
+const CHANNEL_PARAM: Record<string, string> = {
+  Online: "ONLINE", Offline: "OFFLINE", "On Ground": "ON_GROUND", Guestlist: "GUESTLIST",
+};
+
+const EVENT_TYPES = ["All Types", "Ongoing", "Upcoming", "Past"];
+const CHANNEL_LIST = ["All Channels", "Online", "Offline", "On Ground", "Guestlist"];
+const ALL_EVENTS = "All Events";
+const ALL_STAFF = "All Employees";
+const COLORS = ["#d9a3d6", "#f4bb92", "#a8a2f5", "#f2a0b8"];
+
+/* ---------- reading API responses ---------- */
+type Rec = Record<string, unknown>;
+const isRec = (v: unknown): v is Rec => Boolean(v) && typeof v === "object" && !Array.isArray(v);
+const rec = (v: unknown): Rec => (isRec(v) ? v : {});
+const norm = (k: string) => k.replace(/[_\s-]/g, "").toLowerCase();
+
+/* looks for the first matching key, nearest level first (does not go inside lists) */
+const find = (json: unknown, keys: string[], ok: (v: unknown) => boolean): unknown => {
+  const queue: unknown[] = [json];
+  while (queue.length) {
+    const node = rec(queue.shift());
+    for (const key of keys) {
+      const hit = Object.keys(node).find((k) => norm(k) === norm(key));
+      if (hit && ok(node[hit])) return node[hit];
+    }
+    queue.push(...Object.values(node).filter(isRec));
+  }
+  return undefined;
+};
+
+const isNum = (v: unknown) => (typeof v === "number" || (typeof v === "string" && v.trim() !== "")) && Number.isFinite(Number(v));
+const isText = (v: unknown) => (typeof v === "string" && v.trim() !== "") || typeof v === "number";
+const num = (json: unknown, ...keys: string[]): number | null => {
+  const v = find(json, keys, isNum);
+  return v === undefined ? null : Number(v);
+};
+const str = (json: unknown, ...keys: string[]) => String(find(json, keys, isText) ?? "");
+
+/* a list, or an object such as { online: {...}, offline: {...} } turned into a list */
+const list = (json: unknown, ...keys: string[]): Rec[] => {
+  const v = find(json, keys, (x) => Array.isArray(x) || isRec(x));
+  if (Array.isArray(v)) return v.filter(isRec);
+  return Object.entries(rec(v)).map(([name, x]) => (isRec(x) ? { name, ...x } : { name, count: x }));
+};
+/* the main list of a response */
+const rowsOf = (json: unknown, ...keys: string[]): Rec[] => {
+  if (Array.isArray(json)) return json.filter(isRec);
+  const v = find(json, [...keys, "items", "docs", "results", "data"], Array.isArray);
+  return Array.isArray(v) ? v.filter(isRec) : [];
+};
+
+/* ---------- requests ---------- */
+async function apiGet(path: string, params: Record<string, string> = {}, signal?: AbortSignal): Promise<unknown> {
+  if (!API_URL) throw new Error("NEXT_PUBLIC_API_URL is missing in .env.local");
+  const token = localStorage.getItem(TOKEN_KEY);
+  const search = new URLSearchParams(Object.entries(params).filter(([, v]) => v)).toString();
+  const res = await fetch(`${API_URL}${path}${search ? `?${search}` : ""}`, {
+    headers: token ? { Authorization: `Bearer ${token}` } : {},
+    cache: "no-store",
+    signal,
+  });
+  if (res.status === 401) throw new Error("Session expired. Please log in again.");
+  if (res.status === 403) throw new Error("You do not have access to this report.");
+  if (!res.ok) throw new Error(`Could not load data (${res.status}).`);
+  return res.json();
+}
+
+async function getLines(params: Record<string, string>, signal: AbortSignal) {
+  const all = new Map<string, Rec>();
+  for (let page = 1; page <= 20; page++) {
+    const json = await apiGet("/club/reports/table-bookings/lines", { ...params, page: String(page), limit: "100" }, signal);
+    const before = all.size;
+    rowsOf(json, "lines", "bookings").forEach((r) => all.set(str(r, "_id", "id", "bookingRef") || JSON.stringify(r), r));
+    if (all.size === before) break;
+  }
+  return [...all.values()];
+}
+
+type Report = { key: string; error: string; sales: unknown; tables: unknown; lines: Rec[]; ticketStatus: unknown; warn: string };
+type Query = { id: number; params: Record<string, string> };
+
+const inr = (n: number | null, d = 0) =>
+  n === null ? "—" : "₹" + n.toLocaleString("en-IN", { minimumFractionDigits: d, maximumFractionDigits: d });
+const show = (n: number | null) => (n === null ? "—" : n.toLocaleString("en-IN"));
 const iso = (d: Date) => new Date(d.getTime() - d.getTimezoneOffset() * 60000).toISOString().slice(0, 10);
 
 const MONTHS = ["January", "February", "March", "April", "May", "June",
@@ -108,18 +158,29 @@ function usePlacement() {
 }
 
 /* ---------- club from the sidebar and login ----------
-   - club user with 1 club   : that club, field is locked
-   - club user with 2+ clubs : only those clubs
-   - other users             : all clubs
-   The Club filter follows the sidebar. This only controls the screen,
-   the API must check it too.
+   This only controls the screen, the API must check it too.
 ------------------------------------------------------ */
+type Club = { id: string; name: string };
 
 function useClubFilter() {
   const { user, accessibleClubs, isClubRestricted, selectedClub } = useAuth();
-  const [picked, setPicked] = useState<string | null>(null); // chosen on this page
+  const [picked, setPicked] = useState<string | null>(null);
+  const [fetched, setFetched] = useState<Club[]>([]);
+  const ready = Boolean(user);
 
-  const names: string[] = (accessibleClubs || []).map((c) => c.name).filter(Boolean);
+  const toClub = (c: unknown): Club => ({ id: str(rec(c), "_id", "id"), name: str(rec(c), "name") });
+
+  useEffect(() => {
+    if (!ready) return;
+    const controller = new AbortController();
+    apiGet("/club/list", {}, controller.signal)
+      .then((json) => setFetched(rowsOf(json, "clubs").map(toClub).filter((c) => c.id && c.name)))
+      .catch(() => {});
+    return () => controller.abort();
+  }, [ready]);
+
+  const own = ((accessibleClubs || []) as unknown[]).map(toClub).filter((c) => c.name);
+  const names = own.length ? own.map((c) => c.name) : isClubRestricted ? [] : fetched.map((c) => c.name);
   if (isClubRestricted && !names.length && user?.club) names.push(user.club);
 
   const restricted = Boolean(isClubRestricted);
@@ -129,7 +190,6 @@ function useClubFilter() {
     names.find((n) => Boolean(selectedClub) && clubsMatch(n, selectedClub)) ||
     (restricted ? "" : selectedClub) || allLabel;
 
-  // a new sidebar club replaces whatever was chosen on this page
   const [seen, setSeen] = useState(sideClub);
   if (seen !== sideClub) {
     setSeen(sideClub);
@@ -137,23 +197,107 @@ function useClubFilter() {
   }
 
   const club = locked ? names[0] : picked ?? sideClub;
-  const shareOf = (name: string) => CLUB_SHARE.find(([c]) => clubsMatch(c, name))?.[1] ?? 0;
-  const share = club !== allLabel ? shareOf(club)
-    : restricted ? names.reduce((sum, n) => sum + shareOf(n), 0) : 1;
+  const clubId =
+    club === allLabel ? "" : [...own, ...fetched].find((c) => c.id && clubsMatch(c.name, club))?.id ?? "";
 
   return {
-    ready: Boolean(user),
+    ready,
     club,
-    share,
+    clubId,
+    /* a club is chosen but its id is not known yet: do not load every club by mistake */
+    idMissing: club !== allLabel && !clubId,
     locked,
     allLabel,
     options: locked ? names : [allLabel, ...names],
-    includes: (name: string) =>
-      club === allLabel
-        ? !restricted || names.some((n) => clubsMatch(n, name))
-        : clubsMatch(name, club),
     pickClub: setPicked,
   };
+}
+
+type Option = { label: string; id: string };
+
+/* two entries with the same name must still be separate options */
+const unique = (options: Option[]) => {
+  const seen = new Map<string, number>();
+  return options.map((o) => {
+    const n = (seen.get(o.label) ?? 0) + 1;
+    seen.set(o.label, n);
+    return n > 1 ? { ...o, label: `${o.label} (${n})` } : o;
+  });
+};
+
+function useEvents(ready: boolean, clubId: string, type: string): Option[] {
+  const [events, setEvents] = useState<Rec[]>([]);
+
+  useEffect(() => {
+    if (!ready) return;
+    const controller = new AbortController();
+    Promise.allSettled(
+      ["/event/currentEvents", "/event/pastEvents"].map((p) => apiGet(p, {}, controller.signal))
+    ).then((results) => {
+      if (controller.signal.aborted) return;
+      setEvents(
+        results.flatMap((r, i) =>
+          r.status === "fulfilled" ? rowsOf(r.value, "events").map((e): Rec => ({ ...e, isPast: i === 1 })) : []
+        )
+      );
+    });
+    return () => controller.abort();
+  }, [ready]);
+
+  const now = Date.now();
+  return unique(
+    events
+      .filter((e) => {
+        const eventClub = str(rec(e.clubid), "_id") || (typeof e.clubid === "string" ? e.clubid : "");
+        if (clubId && eventClub && eventClub !== clubId) return false;
+        if (type === "Past") return Boolean(e.isPast);
+        if (type === "Upcoming") return !e.isPast && Date.parse(String(e.startdatetime)) > now;
+        if (type === "Ongoing") return !e.isPast && !(Date.parse(String(e.startdatetime)) > now);
+        return true;
+      })
+      .map((e) => {
+        const start = new Date(String(e.startdatetime));
+        const title = String(e.title ?? e.name ?? "Event");
+        return {
+          id: String(e._id ?? e.id ?? ""),
+          label: Number.isNaN(start.getTime()) ? title : `${title} (${shortDate(iso(start))})`,
+        };
+      })
+      .filter((o) => o.id)
+  );
+}
+
+function useStaff(clubId: string): Option[] {
+  const [data, setData] = useState<{ clubId: string; staff: Option[] }>({ clubId: "", staff: [] });
+
+  useEffect(() => {
+    if (!clubId) return;
+    const controller = new AbortController();
+    Promise.allSettled(
+      ["employee", "cashier", "operator"].map((role) =>
+        apiGet(`/club/${role}/club/${clubId}/${role}s`, {}, controller.signal)
+      )
+    ).then((results) => {
+      if (controller.signal.aborted) return;
+      const people = new Map<string, string>();
+      results.forEach((r) => {
+        if (r.status !== "fulfilled") return;
+        rowsOf(r.value, "employees", "cashiers", "operators", "users").forEach((p) => {
+          const person = isRec(p.user) ? p.user : p;
+          const id = str(person, "_id", "id");
+          const name =
+            str(person, "fullname", "name") ||
+            `${str(person, "firstname")} ${str(person, "lastname")}`.trim() ||
+            str(person, "email");
+          if (id && name) people.set(id, name);
+        });
+      });
+      setData({ clubId, staff: unique([...people].map(([id, label]) => ({ id, label }))) });
+    });
+    return () => controller.abort();
+  }, [clubId]);
+
+  return clubId && data.clubId === clubId ? data.staff : [];
 }
 
 /* ---------- dropdown ---------- */
@@ -284,73 +428,82 @@ function Table({ head, rows }: { head: string[]; rows: ReactNode[][] }) {
   );
 }
 
-function Trend({ share }: { share: number }) {
+type Point = { label: string; total: number; parts: (number | null)[] };
+
+function Trend({ data }: { data: Point[] }) {
   const [span, setSpan] = useState(12);
-  const [act, setAct] = useState(6);
-  const data = TREND.slice(-span).map(
-    (r) => r.map((v) => (typeof v === "number" ? Math.round(v * share) : v)) as (typeof TREND)[number]
-  );
-  const a = Math.min(act, data.length - 1);
-  const x = (i: number) => 60 + (i / (data.length - 1)) * 1120;
-  const y = (v: number) => 250 - (v / 60000) * 230;
-  const line = data.map((r, i) => {
-    if (!i) return `M${x(0)} ${y(r[1])}`;
+  const [act, setAct] = useState<number | null>(null);
+  const shown = data.slice(-span);
+  const a = Math.min(act ?? shown.length - 1, shown.length - 1);
+  const step = Math.max(1, Math.ceil(Math.max(...shown.map((d) => d.total), 0) / 6));
+  const x = (i: number) => (shown.length < 2 ? 620 : 60 + (i / (shown.length - 1)) * 1120);
+  const y = (v: number) => 250 - (v / (step * 6)) * 230;
+  const line = shown.map((d, i) => {
+    if (!i) return `M${x(0)} ${y(d.total)}`;
     const c = (x(i - 1) + x(i)) / 2;
-    return `C${c} ${y(data[i - 1][1])},${c} ${y(r[1])},${x(i)} ${y(r[1])}`;
+    return `C${c} ${y(shown[i - 1].total)},${c} ${y(d.total)},${x(i)} ${y(d.total)}`;
   }).join(" ");
-  const cur = data[a];
+  const cur = shown[a];
+  const band = 1120 / Math.max(1, shown.length - 1);
 
   return (
     <Card title="Yearly Sales Trends" side={
       <div className="rp-pills">
         {[3, 6, 12].map((n) => (
-          <button key={n} className={span === n ? "on" : ""} onClick={() => { setSpan(n); setAct(n - 1); }}>
+          <button key={n} className={span === n ? "on" : ""} onClick={() => { setSpan(n); setAct(null); }}>
             {n === 12 ? "1Y" : `${n}M`}
           </button>
         ))}
       </div>
     }>
-      <div className="rp-chart">
-        <svg viewBox="0 0 1200 280">
-          {[0, 1, 2, 3, 4, 5, 6].map((n) => (
-            <g key={n}>
-              <line x1="60" x2="1180" y1={y(n * 10000)} y2={y(n * 10000)} />
-              <text x="48" y={y(n * 10000) + 4} textAnchor="end">₹{n * 10}k</text>
-            </g>
-          ))}
-          <path className="area" d={`${line} L1180 250 L60 250Z`} />
-          <path className="line" d={line} />
-          {data.map((r, i) => (
-            <g key={r[0]} onMouseEnter={() => setAct(i)} onClick={() => setAct(i)}>
-              <rect x={x(i) - 560 / (data.length - 1)} y="0" width={1120 / (data.length - 1)} height="280" />
-              <text x={x(i)} y="272" textAnchor="middle">{r[0]}</text>
-            </g>
-          ))}
-          <circle cx={x(a)} cy={y(cur[1])} r="7" />
-        </svg>
-        <div className="rp-tip" style={{ left: `${Math.min(82, Math.max(2, x(a) / 12 - 8))}%` }}>
-          <small>{cur[0]} 2026</small>
-          <strong>{inr(cur[1])}</strong>
-          {["Online", "Offline", "On Ground", "Guestlist"].map((l, i) => (
-            <p key={l}><span>{l}</span><b>{inr(cur[i + 2] as number)}</b></p>
-          ))}
+      {!cur ? (
+        <small>No monthly data was returned by the API.</small>
+      ) : (
+        <div className="rp-chart">
+          <svg viewBox="0 0 1200 280">
+            {[0, 1, 2, 3, 4, 5, 6].map((n) => (
+              <g key={n}>
+                <line x1="60" x2="1180" y1={y(n * step)} y2={y(n * step)} />
+                <text x="48" y={y(n * step) + 4} textAnchor="end">₹{Intl.NumberFormat("en", { notation: "compact" }).format(n * step)}</text>
+              </g>
+            ))}
+            <path className="area" d={`${line} L${x(shown.length - 1)} 250 L${x(0)} 250Z`} />
+            <path className="line" d={line} />
+            {shown.map((d, i) => (
+              <g key={`${d.label}-${i}`} onMouseEnter={() => setAct(i)} onClick={() => setAct(i)}>
+                <rect x={x(i) - band / 2} y="0" width={band} height="280" />
+                <text x={x(i)} y="272" textAnchor="middle">{d.label}</text>
+              </g>
+            ))}
+            <circle cx={x(a)} cy={y(cur.total)} r="7" />
+          </svg>
+          <div className="rp-tip" style={{ left: `${Math.min(82, Math.max(2, x(a) / 12 - 8))}%` }}>
+            <small>{cur.label}</small>
+            <strong>{inr(cur.total)}</strong>
+            {["Online", "Offline", "On Ground", "Guestlist"].map((l, i) => (
+              <p key={l}><span>{l}</span><b>{inr(cur.parts[i])}</b></p>
+            ))}
+          </div>
         </div>
-      </div>
+      )}
     </Card>
   );
 }
 
 export default function ReportPage() {
-  const [filters, setFilters] = useState(DEFAULTS);
-  const [from, setFrom] = useState("2026-11-15");
-  const [to, setTo] = useState("2026-11-19");
-  const [loaded, setLoaded] = useState(false);
+  const [eventType, setEventType] = useState(EVENT_TYPES[0]);
+  const [eventPick, setEventPick] = useState(ALL_EVENTS);
+  const [channel, setChannel] = useState(CHANNEL_LIST[0]);
+  const [staffPick, setStaffPick] = useState(ALL_STAFF);
+  const [from, setFrom] = useState(() => presetRange("This month")[0]);
+  const [to, setTo] = useState(() => presetRange("This month")[1]);
+  const [query, setQuery] = useState<Query | null>(null);
+  const [report, setReport] = useState<Report | null>(null);
   const [tab, setTab] = useState("Overview");
   const [q, setQ] = useState("");
   const [popup, setPopup] = useState(false);
-  const [open, setOpen] = useState<string | null>(null); // which dropdown or calendar is open
+  const [open, setOpen] = useState<string | null>(null);
 
-  /* clicking anywhere else closes the open popup */
   useEffect(() => {
     if (!open) return;
     const away = (e: PointerEvent) => {
@@ -360,11 +513,81 @@ export default function ReportPage() {
     return () => document.removeEventListener("pointerdown", away);
   }, [open]);
 
-  const { ready, club, share, locked, allLabel, options: clubOptions, includes, pickClub } = useClubFilter();
-  const count = (v: number) => Math.round(v * share);
-  const money = (v: number, d = 2) => inr(Math.round(v * share * 100) / 100, d);
-  const sold = count(200);
-  const capacity = count(300);
+  const { ready, club, clubId, idMissing, locked, allLabel, options: clubOptions, pickClub } = useClubFilter();
+  const events = useEvents(ready, clubId, eventType);
+  const staff = useStaff(clubId);
+
+  /* a choice that no longer exists falls back to "All" */
+  const eventOption = events.find((e) => e.label === eventPick);
+  const staffOption = staff.find((s) => s.label === staffPick);
+  const eventLabel = eventOption?.label ?? ALL_EVENTS;
+  const staffLabel = staffOption?.label ?? ALL_STAFF;
+
+  /* the sidebar club changed: the loaded report belongs to the old club */
+  const [shownClub, setShownClub] = useState(club);
+  if (shownClub !== club) {
+    setShownClub(club);
+    setQuery(null);
+    setPopup(false);
+  }
+
+  useEffect(() => {
+    if (!query) return;
+    const controller = new AbortController();
+    const { signal } = controller;
+    const key = String(query.id);
+    const p = query.params;
+
+    Promise.allSettled([
+      apiGet("/club/reports/sales", p, signal),
+      apiGet("/club/reports/table-bookings", p, signal),
+      getLines(p, signal),
+      p.eventId ? apiGet(`/event/ticketStatusByEvent/${p.eventId}`, {}, signal) : Promise.resolve(null),
+    ]).then(([sales, tables, lines, ticketStatus]) => {
+      if (signal.aborted) return;
+      const failed = [sales, tables, lines].find((r) => r.status === "rejected") as PromiseRejectedResult | undefined;
+      const message = failed?.reason instanceof Error ? failed.reason.message : "";
+      setReport({
+        key,
+        error: sales.status === "rejected" && tables.status === "rejected" ? message || "Could not load the report." : "",
+        warn: message,
+        sales: sales.status === "fulfilled" ? sales.value : null,
+        tables: tables.status === "fulfilled" ? tables.value : null,
+        lines: lines.status === "fulfilled" ? lines.value : [],
+        ticketStatus: ticketStatus.status === "fulfilled" ? ticketStatus.value : null,
+      });
+    });
+    return () => controller.abort();
+  }, [query]);
+
+  const load = () => {
+    setOpen(null);
+    setQuery({
+      id: (query?.id ?? 0) + 1 + Date.now(),
+      params: {
+        clubId,
+        eventId: eventOption?.id ?? "",
+        eventType: EVENT_TYPE_PARAM[eventType] ?? "",
+        saleChannel: CHANNEL_PARAM[channel] ?? "",
+        soldByUserId: staffOption?.id ?? "",
+        dateFrom: from,
+        dateTo: to,
+      },
+    });
+  };
+
+  const reset = () => {
+    const [a, b] = presetRange("This month");
+    setEventType(EVENT_TYPES[0]);
+    setEventPick(ALL_EVENTS);
+    setChannel(CHANNEL_LIST[0]);
+    setStaffPick(ALL_STAFF);
+    pickClub(null);
+    setFrom(a);
+    setTo(b);
+    setQuery(null);
+    setOpen(null);
+  };
 
   const escape = (e: KeyboardEvent<HTMLDivElement>) => {
     if (e.key !== "Escape") return;
@@ -372,25 +595,132 @@ export default function ReportPage() {
     e.currentTarget.querySelector("button")?.focus();
   };
 
+  const fields = [
+    { label: "Club (admin)", value: club, options: clubOptions, pick: pickClub },
+    { label: "Event type", value: eventType, options: EVENT_TYPES, pick: setEventType },
+    { label: "Event", value: eventLabel, options: [ALL_EVENTS, ...events.map((e) => e.label)], pick: setEventPick },
+    { label: "Sale channel", value: channel, options: CHANNEL_LIST, pick: setChannel },
+    { label: "Sold by (employee)", value: staffLabel, options: [ALL_STAFF, ...staff.map((s) => s.label)], pick: setStaffPick },
+  ];
+  const applied = [
+    club !== allLabel,
+    eventType !== EVENT_TYPES[0],
+    eventLabel !== ALL_EVENTS,
+    channel !== CHANNEL_LIST[0],
+    staffLabel !== ALL_STAFF,
+  ].filter(Boolean).length;
+
+  /* ---------- numbers from the loaded report ---------- */
+  const loading = Boolean(query) && report?.key !== String(query?.id);
+  const data = query && !loading && report && !report.error ? report : null;
+  const sales = data?.sales;
+  const tableData = data?.tables;
   const match = (s: string) => s.toLowerCase().includes(q.trim().toLowerCase());
   const tickets = tab !== "Tables";
   const tables = tab !== "Tickets";
-  const applied = filters.filter((v, i) => i > 0 && v !== DEFAULTS[i]).length + (club !== allLabel ? 1 : 0);
+
+  const revenue = num(sales, "totalRevenue", "revenue", "totalSales", "totalAmount");
+  const commission = num(sales, "commission", "totalCommission");
+  const cgst = num(sales, "cgst", "totalCgst");
+  const sgst = num(sales, "sgst", "totalSgst");
+  const sold = num(sales, "ticketsSold", "totalTicketsSold", "totalTickets", "ticketCount");
+  const capacity =
+    num(sales, "capacity", "totalCapacity") ?? num(data?.ticketStatus, "capacity", "totalCapacity", "totalTickets");
+  const filled = sold !== null && capacity ? (sold / capacity) * 100 : null;
+
+  const channels = list(sales, "channels", "byChannel", "saleChannels", "channelBreakdown").map((c) => ({
+    name: str(c, "label", "name", "channel", "saleChannel", "_id") || "Other",
+    count: num(c, "tickets", "ticketsSold", "quantity", "count"),
+  }));
+  const maxChannel = Math.max(1, ...channels.map((c) => c.count ?? 0));
+
+  const categories = list(sales, "categories", "categoryBreakdown", "byTicketType", "ticketTypes", "byCategory").map((c) => ({
+    name: str(c, "name", "tickettype", "ticketType", "category", "_id") || "Ticket",
+    price: num(c, "price", "ticketprice", "unitPrice"),
+    sold: num(c, "ticketsSold", "sold", "quantity", "count"),
+    capacity: num(c, "capacity", "total", "totalTickets"),
+    revenue: num(c, "onlineRevenue", "revenue", "totalRevenue", "amount"),
+    online: num(c, "online", "onlineSold", "onlineTickets"),
+    offline: num(c, "offline", "offlineSold", "offlineTickets"),
+    guest: num(c, "guestlist", "guestlistSold", "guestlistTickets"),
+  }));
+  const top = [...categories].sort((a, b) => (b.sold ?? 0) - (a.sold ?? 0))[0];
+
+  const eventRows = list(sales, "events", "byEvent", "eventBreakdown", "salesByEvent")
+    .map((e) => {
+      const when = new Date(str(e, "startdatetime", "eventDate", "date"));
+      return {
+        name: str(e, "title", "eventName", "name") || "Event",
+        when: Number.isNaN(when.getTime()) ? "—" : shortDate(iso(when)),
+        orders: num(e, "orders", "ticketOrders", "orderCount"),
+        sold: num(e, "ticketsSold", "sold", "tickets"),
+        revenue: num(e, "onlineRevenue", "revenue", "totalRevenue"),
+        commission: num(e, "commission"),
+        cgst: num(e, "cgst"),
+        sgst: num(e, "sgst"),
+        status: str(e, "status", "eventStatus") || "—",
+      };
+    })
+    .filter((e) => match(`${e.name} ${e.when} ${e.status}`));
+
+  const addons = list(sales, "addons", "addOns", "catalog", "catalogBreakdown", "catalogItems").map((a) => ({
+    name: str(a, "name", "label", "title", "kind", "_id") || "Item",
+    amount: num(a, "revenue", "amount", "totalRevenue", "total"),
+  }));
+  const addonTotal = addons.length ? addons.reduce((s, a) => s + (a.amount ?? 0), 0) : null;
+
+  const guestRow = channels.find((c) => /guest/i.test(c.name));
+  const guestTickets = guestRow?.count ?? num(sales, "guestlistTickets", "guestlistCount");
+
+  const trend: Point[] = list(sales, "trend", "monthly", "monthlyTrend", "salesTrend")
+    .map((t) => ({
+      label: str(t, "month", "label", "date", "_id"),
+      total: num(t, "total", "sales", "revenue", "amount") ?? 0,
+      parts: [num(t, "online"), num(t, "offline"), num(t, "onGround"), num(t, "guestlist")],
+    }))
+    .filter((t) => t.label);
+
+  const bookingCount = num(tableData, "bookings", "totalBookings", "bookingCount", "count");
+  const guests = num(tableData, "guests", "totalGuests", "pax", "partySize");
+  const collected = num(tableData, "collected", "totalCollected", "paidAmount", "totalRevenue", "revenue");
+  const minSpend = num(tableData, "minimumSpend", "minSpend", "totalMinimumSpend");
+  const tCommission = num(tableData, "commission", "totalCommission");
+  const tCgst = num(tableData, "cgst", "totalCgst");
+  const tSgst = num(tableData, "sgst", "totalSgst");
+
+  const bookings = (data?.lines ?? []).map((b) => [
+    str(b, "bookingRef", "ref") || "—",
+    str(b, "buyername", "buyerName", "guestName", "customerName") || str(rec(b.buyer), "name", "fullname") || "—",
+    num(b, "partySize", "party_size", "pax"),
+    num(b, "deposit", "depositAmount", "paidAmount"),
+    num(b, "minimumSpend", "minSpend"),
+    str(b, "tableLabel", "tableName", "tableCode", "table") || "—",
+    str(b, "saleChannel", "channel") || "—",
+    str(b, "empref", "employeeRef", "empRef") || "—",
+  ] as const);
+
+  const staffRows = list(tableData, "byStaff", "staff", "byEmployee", "byReferrer", "staffReferences").map((s) => [
+    str(s, "name", "staffName", "fullname", "employeeName") || "—",
+    str(s, "empref", "employeeRef", "empRef") || "—",
+    show(num(s, "bookings", "bookingCount", "count")),
+    show(num(s, "guests", "pax", "partySize")),
+    inr(num(s, "totalRevenue", "revenue", "collected"), 2),
+    inr(num(s, "minimumSpend", "minSpend"), 2),
+  ]).filter((r) => match(r.join(" ")));
+
+  const days = Math.round((toDate(to).getTime() - toDate(from).getTime()) / 86400000) + 1;
 
   if (!ready) return <div className="rp" />;
   return (
     <div className="rp">
       <header>
         <h1>Sales Report</h1>
-        <p>{filters[2]} · {shortDate(from)} to {shortDate(to)} · {club}</p>
+        <p>{eventLabel} · {shortDate(from)} to {shortDate(to)} · {club}</p>
       </header>
 
       <Card title="Filters" className="rp-filter-card" side={<small>{applied ? `${applied} applied` : "No filters applied"}</small>}>
         <div className="rp-filters">
-          {FILTERS.map(([label, list], i) => {
-            const value = i === 0 ? club : filters[i];
-            const options = i === 0 ? clubOptions : list;
-            return (
+          {fields.map(({ label, value, options, pick }, i) => (
             <div className="rp-field" data-field key={label} onKeyDown={escape}>
               <span>{label}</span>
               <button type="button" className={`rp-control${open === label ? " open" : ""}`}
@@ -401,15 +731,10 @@ export default function ReportPage() {
                 <em className="rp-chevron"><ChevronDown size={15} strokeWidth={2.5} /></em>
               </button>
               {open === label && (
-                <Menu label={label} options={options} value={value} onPick={(picked) => {
-                  if (i === 0) pickClub(picked);
-                  else setFilters(filters.map((v, j) => (j === i ? picked : v)));
-                  setOpen(null);
-                }} />
+                <Menu label={label} options={options} value={value} onPick={(picked) => { pick(picked); setOpen(null); }} />
               )}
             </div>
-            );
-          })}
+          ))}
 
           {(["from", "to"] as const).map((side) => {
             const name = side === "from" ? "From" : "To";
@@ -437,19 +762,26 @@ export default function ReportPage() {
         </div>
         <div className="rp-foot">
           <div className="rp-pills">
-            <button onClick={() => { setFilters(DEFAULTS); pickClub(null); setFrom("2026-11-15"); setTo("2026-11-19"); setOpen(null); }}>Reset filters</button>
-            <button className="on" onClick={() => { setLoaded(true); setOpen(null); }}>Load report →</button>
+            <button onClick={reset}>Reset filters</button>
+            <button className="on" disabled={loading || idMissing} onClick={load}>
+              {loading ? "Loading..." : "Load report →"}
+            </button>
           </div>
         </div>
       </Card>
 
-      {!loaded ? (
+      {!data ? (
         <Card className="rp-empty">
-          <h3>No report loaded yet</h3>
-          <small>Choose your filters above and click Load report to see the sales data.</small>
+          <h3>{loading ? "Loading report..." : query && report?.error ? "Could not load report" : "No report loaded yet"}</h3>
+          <small>
+            {query && !loading && report?.error
+              ? report.error
+              : "Choose your filters above and click Load report to see the sales data."}
+          </small>
         </Card>
       ) : (
         <>
+          {data.warn && <small>Some data could not be loaded: {data.warn}</small>}
           <div className="rp-bar">
             <div className="rp-pills">
               {["Overview", "Tickets", "Tables"].map((t) => <button key={t} className={tab === t ? "on" : ""} onClick={() => setTab(t)}>{t}</button>)}
@@ -461,61 +793,70 @@ export default function ReportPage() {
             {tickets && (
               <>
                 <div className="rp-stack">
-                  <Card title="Total Revenue" side={<small>5 days</small>}>
-                    <div className="rp-big">{money(14000, 0)}</div>
-                    <small>Commission (2%) {money(495.6)} · CGST {money(37.8)} · SGST {money(37.8)}</small>
+                  <Card title="Total Revenue" side={<small>{days} {days === 1 ? "day" : "days"}</small>}>
+                    <div className="rp-big">{inr(revenue)}</div>
+                    <small>Commission {inr(commission, 2)} · CGST {inr(cgst, 2)} · SGST {inr(sgst, 2)}</small>
                   </Card>
                   <Card className="rp-sold">
                     <small>TICKETS SOLD</small>
-                    <div className="rp-ring"><div><strong>{sold}</strong><small>{sold} of {capacity}</small></div></div>
-                    <small>{capacity ? ((sold / capacity) * 100).toFixed(1) : 0}% of capacity filled. VVIP is the top-selling category.</small>
+                    <div className="rp-ring"><div><strong>{show(sold)}</strong><small>{show(sold)} of {show(capacity)}</small></div></div>
+                    <small>
+                      {filled === null ? "Capacity not available." : `${filled.toFixed(1)}% of capacity filled.`}
+                      {top?.sold ? ` ${top.name} is the top-selling category.` : ""}
+                    </small>
                     <div className="rp-pills"><button className="on" onClick={() => setTab("Tickets")}>View ticket breakdown</button></div>
                   </Card>
                 </div>
                 <Card title="Tickets By Channel">
-                  {CHANNELS.map(([n, sub, t, c]) => (
-                    <div className="rp-row" key={n}>
-                      <div>{n}<small>{sub}</small></div>
-                      <div>{count(t)} tickets<i><b style={{ width: `${share ? (t / 16) * 100 : 0}%`, background: c }} /></i></div>
+                  {channels.map((c, i) => (
+                    <div className="rp-row" key={c.name}>
+                      <div>{c.name}</div>
+                      <div>{show(c.count)} tickets<i><b style={{ width: `${((c.count ?? 0) / maxChannel) * 100}%`, background: COLORS[i % 4] }} /></i></div>
                     </div>
                   ))}
+                  {!channels.length && <small>No channel data.</small>}
                 </Card>
               </>
             )}
             {tables && (
               <Card title="Table Bookings" side={<div className="rp-pills"><button onClick={() => setTab("Tables")}>See all</button></div>}>
                 <div className="rp-minis">
-                  {[[count(3), "Bookings"], [count(24), "Guests"], [money(340000, 0), "Collected"], [money(340000, 0), "Min. spend"]].map(([v, l]) => (
+                  {[[show(bookingCount), "Bookings"], [show(guests), "Guests"], [inr(collected), "Collected"], [inr(minSpend), "Min. spend"]].map(([v, l]) => (
                     <div key={l}><strong>{v}</strong><small>{l}</small></div>
                   ))}
                 </div>
-                {[["Commission", money(7741.39)], ["CGST (9%)", money(590.44)], ["SGST (9%)", money(590.45)]].map(([l, v]) => (
+                {[["Commission", inr(tCommission, 2)], ["CGST (9%)", inr(tCgst, 2)], ["SGST (9%)", inr(tSgst, 2)]].map(([l, v]) => (
                   <div className="rp-row" key={l}><span>{l}</span><span>{v}</span></div>
                 ))}
               </Card>
             )}
           </div>
 
-          {tickets && <Trend share={share} />}
+          {tickets && <Trend data={trend} />}
 
           {tables && (
             <div className="rp-two">
               <Card title="Add-Ons & Preorder" side={<small>Booking snapshots</small>}>
                 <div className="rp-addon">
-                  <div className="rp-donut"><div><strong>{money(100, 0)}</strong><small>Total revenue</small></div></div>
+                  <div className="rp-donut"><div><strong>{inr(addonTotal)}</strong><small>Total revenue</small></div></div>
                   <div>
-                    {ADDONS.map(([n, v, c]) => (
-                      <div className="rp-row" key={n}>
-                        <div><span style={{ color: c }}>● </span>{n}<small>{v}%</small></div><span>{money(v, 0)}</span>
+                    {addons.map((a, i) => (
+                      <div className="rp-row" key={`${a.name}-${i}`}>
+                        <div>
+                          <span style={{ color: COLORS[i % 4] }}>● </span>{a.name}
+                          <small>{addonTotal && a.amount !== null ? `${((a.amount / addonTotal) * 100).toFixed(0)}%` : "—"}</small>
+                        </div>
+                        <span>{inr(a.amount)}</span>
                       </div>
                     ))}
+                    {!addons.length && <small>No add-on data.</small>}
                   </div>
                 </div>
               </Card>
               <Card title="Guestlist">
                 <div className="rp-big">₹0</div>
-                <small>{count(5)} tickets · Complimentary</small>
-                <i><b style={{ width: "55%", background: "#a8a2f5" }} /></i>
+                <small>{show(guestTickets)} tickets · Complimentary</small>
+                <i><b style={{ width: sold && guestTickets ? `${Math.min(100, (guestTickets / sold) * 100)}%` : "0%", background: "#a8a2f5" }} /></i>
               </Card>
             </div>
           )}
@@ -524,23 +865,24 @@ export default function ReportPage() {
             <>
               <Card title="Sales By Event" side={<small>Ticket sales for the selected event</small>}>
                 <Table head={["Event", "When", "Ticket orders", "Tickets sold", "Online revenue", "Commission (2%)", "CGST (9%)", "SGST (9%)", "Status"]}
-                  rows={match("GOA SUNSPLASH 17 Nov 2026 Ended") ? [["GOA SUNSPLASH", "17 Nov 2026", count(29), `${sold} / ${capacity}`, money(14000), money(495.6), money(37.8), money(37.8), <span className="rp-tag" key="s">● ENDED</span>]] : []} />
+                  rows={eventRows.map((e) => [e.name, e.when, show(e.orders), show(e.sold), inr(e.revenue, 2), inr(e.commission, 2), inr(e.cgst, 2), inr(e.sgst, 2), <span className="rp-tag" key="s">● {e.status.toUpperCase()}</span>])} />
               </Card>
               <Card title="Category Breakdown" side={<small>All tiers, even with zero sales</small>}>
                 <div className="rp-cats">
-                  {CATS.filter((c) => match(c[0])).map(([n, price, sold, rev, on, off, g]) => (
-                    <article key={n}>
-                      <div className="rp-title"><h3>{n}</h3><span className="rp-tag">{inr(price)}</span></div>
+                  {categories.filter((c) => match(c.name)).map((c, i) => (
+                    <article key={`${c.name}-${i}`}>
+                      <div className="rp-title"><h3>{c.name}</h3><span className="rp-tag">{inr(c.price)}</span></div>
                       <div className="rp-title">
-                        <div><small>TICKETS SOLD</small><strong>{count(sold)}</strong> / {count(100)}</div>
-                        <div><small>ONLINE REVENUE</small>{money(rev)}</div>
+                        <div><small>TICKETS SOLD</small><strong>{show(c.sold)}</strong> / {show(c.capacity)}</div>
+                        <div><small>ONLINE REVENUE</small>{inr(c.revenue, 2)}</div>
                       </div>
-                      <i><b style={{ width: `${share ? sold : 0}%` }} /></i>
+                      <i><b style={{ width: c.capacity && c.sold ? `${Math.min(100, (c.sold / c.capacity) * 100)}%` : "0%" }} /></i>
                       <div className="rp-three">
-                        {[[count(on), "Online"], [count(off), "Offline"], [count(g) || "—", "Guestlist"]].map(([v, l]) => <div key={l}>{v}<small>{l}</small></div>)}
+                        {[[show(c.online), "Online"], [show(c.offline), "Offline"], [show(c.guest), "Guestlist"]].map(([v, l]) => <div key={l}>{v}<small>{l}</small></div>)}
                       </div>
                     </article>
                   ))}
+                  {!categories.length && <small>No category data.</small>}
                 </div>
               </Card>
             </>
@@ -550,24 +892,23 @@ export default function ReportPage() {
             <>
               <Card title="Table Booking Details">
                 <Table head={["Bookings", "Guests", "Table revenue", "Min. spend", "Commission", "CGST (9%)", "SGST (9%)", "Action"]}
-                  rows={[[count(3), count(24), money(340000), money(340000), money(7741.39), money(590.44), money(590.45),
+                  rows={[[show(bookingCount), show(guests), inr(collected, 2), inr(minSpend, 2), inr(tCommission, 2), inr(tCgst, 2), inr(tSgst, 2),
                     <div className="rp-pills" key="a"><button onClick={() => setPopup(true)}>View table bookings</button></div>]]} />
               </Card>
               <Card title="Bookings By Staff Reference" side={<small>Referred table bookings only</small>}>
-                <Table head={["Staff", "Emp ref", "Bookings", "Guests", "Total revenue", "Min. spend"]}
-                  rows={includes("Thalaasa") && match("Thalaasa Employee THEM1594") ? [["Thalaasa Employee", "THEM1594", 2, 14, inr(140000, 2), inr(140000, 2)], ["Total", "—", 2, 14, inr(140000, 2), inr(140000, 2)]] : []} />
+                <Table head={["Staff", "Emp ref", "Bookings", "Guests", "Total revenue", "Min. spend"]} rows={staffRows} />
               </Card>
             </>
           )}
         </>
       )}
 
-      {popup && (
+      {popup && data && (
         <div className="rp-back" onClick={() => setPopup(false)}>
           <div onClick={(e) => e.stopPropagation()}>
             <Card title="Table Booking Details" side={<div className="rp-pills"><button onClick={() => setPopup(false)}>Close</button></div>}>
               <Table head={["Ref", "Guest", "Party", "Deposit", "Min. spend", "Table", "Channel", "Staff ref"]}
-                rows={BOOKINGS.filter((b) => includes(b[8] as string)).map((b) => b.slice(0, 8).map((v, i) => (i === 3 || i === 4 ? inr(v as number, 2) : v)))} />
+                rows={bookings.map((b) => [b[0], b[1], show(b[2]), inr(b[3], 2), inr(b[4], 2), b[5], b[6], b[7]])} />
             </Card>
           </div>
         </div>

@@ -1,33 +1,34 @@
 "use client";
 
-import { useLayoutEffect, useMemo, useRef, useState, useSyncExternalStore, type RefObject } from "react";
-import { ChevronLeft, ChevronRight, Search, X } from "lucide-react";
+import { useEffect, useLayoutEffect, useMemo, useRef, useState, useSyncExternalStore, type RefObject } from "react";
+import { Search, X } from "lucide-react";
 import { useAuth } from "@/Components/Auth/AuthProvider";
 import { clubsMatch } from "@/lib/clubStore";
 import "./Logs.css";
 
 /* =====================================================
-   SIMPLE LOGS PAGE
-   One table. Every column holds ONE value only.
-
-   Columns : When · Who · What they did · Item · Before · After
-   Filters : All · Price · Pax (guests) · Password · Login / logout · Logged in now
-   Clubs   : club users see only their own clubs' logs
-   Data    : static demo data below. Replace LOGS with your API.
-   File    : app/Logs/page.tsx  ->  /Logs
+   LOGS PAGE (live data)
+   API : GET /club/manager/activity?clubId=&page=&limit=
+   Env : NEXT_PUBLIC_API_URL (set it in .env.local)
 ===================================================== */
 
+const API_URL = (process.env.NEXT_PUBLIC_API_URL || "").replace(/\/+$/, "");
+const TOKEN_KEY = "accessToken"; // change if your app saves the token under another name
+const API_LIMIT = 100;
+const MAX_API_PAGES = 10;
 const LOCALE = "en-IN";
-const minsAgo = (m: number) => new Date(Date.now() - m * 60000).toISOString();
 
-const fmtTime = (iso: string) =>
-  new Intl.DateTimeFormat(LOCALE, {
+const fmtTime = (iso: string) => {
+  const d = new Date(iso);
+  if (Number.isNaN(d.getTime())) return "—";
+  return new Intl.DateTimeFormat(LOCALE, {
     day: "2-digit",
     month: "short",
     hour: "numeric",
     minute: "2-digit",
     hour12: true,
-  }).format(new Date(iso));
+  }).format(d);
+};
 
 const initials = (name: string) =>
   String(name)
@@ -39,44 +40,142 @@ const initials = (name: string) =>
     .toUpperCase() || "?";
 
 type Log = {
-  id: number;
+  id: string;
   ts: string;
   type: string;
-  club: string; // "" = platform log, not tied to a club
+  club: string;
   who: string;
+  userKey: string;
   action: string;
   item: string;
   from: string;
   to: string;
 };
 
-/* type: price | pax | password | login | logout | failed
-   club   = club it happened in ("" for platform logs)
-   who    = person's name only
-   action = what they did (one short phrase)
-   item   = the table / ticket / account it was done on */
-const LOGS: Log[] = [
-  { id: 1, ts: minsAgo(4), type: "login", club: "Thalaasa", who: "Thalaasa Employee", action: "Logged in", item: "Admin panel", from: "", to: "" },
-  { id: 2, ts: minsAgo(9), type: "pax", club: "Thalaasa", who: "System Admin", action: "Changed pax", item: "Table H7", from: "4", to: "6" },
-  { id: 3, ts: minsAgo(12), type: "logout", club: "Thalaasa", who: "Box Office", action: "Logged out", item: "Admin panel", from: "", to: "" },
-  { id: 4, ts: minsAgo(14), type: "price", club: "Thalaasa", who: "System Admin", action: "Changed table price", item: "Table H7", from: "₹30,000", to: "₹35,000" },
-  { id: 5, ts: minsAgo(21), type: "password", club: "Thalaasa", who: "Box Office", action: "Changed password", item: "Own account", from: "Hidden", to: "Hidden" },
-  { id: 6, ts: minsAgo(35), type: "price", club: "Thalaasa", who: "Thalaasa Employee", action: "Changed ticket price", item: "VIP ticket", from: "₹2,500", to: "₹3,000" },
-  { id: 7, ts: minsAgo(45), type: "failed", club: "Thalaasa", who: "Unknown", action: "Failed login", item: "admin@thalaasa.in", from: "", to: "" },
-  { id: 8, ts: minsAgo(55), type: "pax", club: "Thalaasa", who: "Box Office", action: "Changed pax", item: "Table D21", from: "6", to: "4" },
-  { id: 9, ts: minsAgo(70), type: "login", club: "", who: "System Admin", action: "Logged in", item: "Admin panel", from: "", to: "" },
-  { id: 10, ts: minsAgo(120), type: "login", club: "Thalaasa", who: "Box Office", action: "Logged in", item: "Admin panel", from: "", to: "" },
-  { id: 11, ts: minsAgo(150), type: "price", club: "Goa Club", who: "System Admin", action: "Changed table price", item: "Table V3", from: "₹60,000", to: "₹72,000" },
-  { id: 12, ts: minsAgo(200), type: "pax", club: "Thalaasa", who: "Thalaasa Employee", action: "Changed pax", item: "Table M9", from: "2", to: "1" },
-  { id: 13, ts: minsAgo(300), type: "password", club: "Thalaasa", who: "System Admin", action: "Reset password", item: "Thalaasa Employee", from: "Hidden", to: "Hidden" },
-  { id: 14, ts: minsAgo(360), type: "login", club: "Goa Club", who: "Door Staff", action: "Logged in", item: "Admin panel", from: "", to: "" },
-  { id: 15, ts: minsAgo(1500), type: "price", club: "Sunset Lounge", who: "System Admin", action: "Changed ticket price", item: "Early Bird ticket", from: "₹1,500", to: "₹1,800" },
-  { id: 16, ts: minsAgo(2900), type: "pax", club: "Goa Club", who: "System Admin", action: "Changed pax", item: "Table H5", from: "4", to: "8" },
-  { id: 17, ts: minsAgo(18), type: "login", club: "Goa Club", who: "Goa Club Employee", action: "Logged in", item: "Admin panel", from: "", to: "" },
-  { id: 18, ts: minsAgo(28), type: "price", club: "Goa Club", who: "Goa Club Employee", action: "Changed ticket price", item: "General ticket", from: "₹1,000", to: "₹1,200" },
-  { id: 19, ts: minsAgo(40), type: "login", club: "Sunset Lounge", who: "Sunset Manager", action: "Logged in", item: "Admin panel", from: "", to: "" },
-  { id: 20, ts: minsAgo(65), type: "pax", club: "Sunset Lounge", who: "Sunset Manager", action: "Changed pax", item: "Table S2", from: "4", to: "6" },
-];
+/* =====================================================
+   API -> TABLE ROW
+   Adjust the field names here to match your response.
+===================================================== */
+type Rec = Record<string, unknown>;
+
+const obj = (v: unknown): Rec => (v && typeof v === "object" && !Array.isArray(v) ? (v as Rec) : {});
+
+const text = (...values: unknown[]) => {
+  for (const v of values) {
+    if (typeof v === "number" || typeof v === "boolean") return String(v);
+    if (typeof v === "string" && v.trim()) return v.trim();
+  }
+  return "";
+};
+
+const findList = (json: unknown): unknown[] => {
+  if (Array.isArray(json)) return json;
+  const o = obj(json);
+  for (const key of ["data", "activity", "activities", "logs", "items", "docs", "results"]) {
+    const list = key in o ? findList(o[key]) : [];
+    if (list.length) return list;
+  }
+  return [];
+};
+
+const typeOf = (words: string) => {
+  const w = words.toLowerCase();
+  if (/password/.test(w)) return "password";
+  if (/fail/.test(w) && /log.?in/.test(w)) return "failed";
+  if (/log.?out/.test(w)) return "logout";
+  if (/log.?in/.test(w)) return "login";
+  if (/price|amount/.test(w)) return "price";
+  if (/pax|party.?size|guest.?count/.test(w)) return "pax";
+  return "other";
+};
+
+const toLog = (raw: unknown, clubName: string, clubNames: Map<string, string>): Log => {
+  const r = obj(raw);
+  const user = obj(r.user || r.actor || r.performedBy || r.userId);
+  const club = obj(r.club || r.clubId);
+  const meta = obj(r.meta || r.metadata || r.details);
+
+  const message = text(r.action, r.message, r.description, r.title, r.type) || "Activity";
+  const type = typeOf(`${text(r.type)} ${message}`);
+
+  /* keep ONE value per column */
+  // "Changed price of Table H7 from 30000 to 35000" -> action | item | before | after
+  const found = type === "price" || type === "pax" ? message.match(/\s+from\s+(\S+)\s+to\s+(\S+?)[.,]?(?=\s|$)/i) : null;
+  const change = found && /\d/.test(found[1]) && /\d/.test(found[2]) ? found : null;
+  const table = message.match(/\btable\s+[A-Z]*-?\d+\b/i);
+
+  let action = change ? message.slice(0, change.index) : message;
+  if (/^[A-Z0-9_.]+$/.test(action) || /^[a-z0-9]+(_[a-z0-9]+)+$/.test(action)) {
+    const words = action.replace(/[_.]+/g, " ").toLowerCase();
+    action = words.charAt(0).toUpperCase() + words.slice(1);
+  }
+
+  const changes = obj(Array.isArray(r.changes) ? r.changes[0] : r.changes);
+  const value = (...values: unknown[]) =>
+    text(...values.map((v) => text(v, obj(v).price, obj(v).unitPrice, obj(v).amount, obj(v).partySize, obj(v).pax)));
+
+  const item = text(
+    r.item,
+    r.target,
+    r.entityName,
+    meta.item,
+    meta.tableLabel,
+    meta.ticketType,
+    table?.[0],
+    r.entityType
+  );
+  const who =
+    text(user.fullname, user.name, r.userName, r.actorName, r.performedByName, user.email) || "Unknown";
+  const ts = text(r.createdAt, r.timestamp, r.ts, r.date);
+  const clubId = text(club._id, r.clubId, r.clubid);
+
+  return {
+    id: text(r._id, r.id) || `${ts}|${who}|${action}|${item}`,
+    ts,
+    type,
+    club: text(club.name, r.clubName, clubNames.get(clubId), clubName),
+    who,
+    userKey: text(user._id, r.userId, r.actorId, who),
+    action,
+    item: item || "—",
+    from: value(r.from, r.before, r.oldValue, meta.from, meta.before, meta.oldValue, changes.from, changes.before, change?.[1]),
+    to: value(r.to, r.after, r.newValue, meta.to, meta.after, meta.newValue, changes.to, changes.after, change?.[2]),
+  };
+};
+
+type ClubRef = { id: string; name: string };
+
+async function fetchLogs(targets: ClubRef[], clubNames: Map<string, string>, signal: AbortSignal) {
+  if (!API_URL) throw new Error("NEXT_PUBLIC_API_URL is missing in .env.local");
+
+  const token = localStorage.getItem(TOKEN_KEY);
+  const found = new Map<string, Log>();
+
+  for (const target of targets) {
+    for (let page = 1; page <= MAX_API_PAGES; page++) {
+      const params = new URLSearchParams({ page: String(page), limit: String(API_LIMIT) });
+      if (target.id) params.set("clubId", target.id);
+
+      const res = await fetch(`${API_URL}/club/manager/activity?${params}`, {
+        headers: token ? { Authorization: `Bearer ${token}` } : {},
+        signal,
+        cache: "no-store",
+      });
+      if (res.status === 401) throw new Error("Session expired. Please log in again.");
+      if (res.status === 403) throw new Error("You do not have access to these logs.");
+      if (!res.ok) throw new Error(`Could not load logs (${res.status}).`);
+
+      const before = found.size;
+      findList(await res.json()).forEach((raw) => {
+        const log = toLog(raw, target.name, clubNames);
+        found.set(log.id, log);
+      });
+      if (found.size === before) break; // no more new records
+    }
+  }
+
+  return [...found.values()];
+}
 
 const FILTERS = [
   { k: "all", t: "All" },
@@ -86,8 +185,6 @@ const FILTERS = [
   { k: "login", t: "Login / logout" },
   { k: "online", t: "Logged in now" },
 ];
-
-const PAGE_SIZE = 10;
 
 /* =====================================================
    THEME HELPERS (light / dark)
@@ -143,16 +240,19 @@ function useDarkMode(rootRef: RefObject<HTMLDivElement | null>) {
 
 /* =====================================================
    CLUB ACCESS (from the logged-in user)
-   - club user with 1 club   : only that club
-   - club user with 2+ clubs : only those clubs
-   - other users             : all clubs
-   The club picked in the sidebar is applied too.
    This only controls the screen. The API must check it too.
 ===================================================== */
 function useClubFilter() {
   const { user, accessibleClubs, isClubRestricted, selectedClub } = useAuth();
 
-  const names: string[] = (accessibleClubs || []).map((c) => c.name).filter(Boolean);
+  const clubs: ClubRef[] = (accessibleClubs || [])
+    .map((c) => {
+      const o = c as unknown as Rec;
+      return { id: text(o._id, o.id), name: text(o.name) };
+    })
+    .filter((c) => c.name);
+
+  const names = clubs.map((c) => c.name);
   if (isClubRestricted && !names.length && user?.club) names.push(user.club);
 
   const restricted = Boolean(isClubRestricted);
@@ -165,62 +265,66 @@ function useClubFilter() {
     return !activeClub || clubsMatch(club, activeClub);
   };
 
-  return {
-    ready: Boolean(user),
-    names,
-    restricted,
-    activeClub,
-    isShown,
-  };
+  return { ready: Boolean(user), clubs, names, restricted, activeClub, isShown };
 }
 
 /* =====================================================
    PAGE
 ===================================================== */
-function LogsView({ logs }: { logs: Log[] }) {
+function LogsView() {
   const rootRef = useRef<HTMLDivElement>(null);
   const dark = useDarkMode(rootRef);
 
   const [filter, setFilter] = useState("all");
   const [query, setQuery] = useState("");
-  const [page, setPage] = useState(1);
 
-  const { ready, names, restricted, activeClub, isShown } = useClubFilter();
+  const { ready, clubs, names, restricted, activeClub, isShown } = useClubFilter();
 
-  // the sidebar club changed: start again from page 1
-  const [shownClub, setShownClub] = useState(activeClub);
-  if (shownClub !== activeClub) {
-    setShownClub(activeClub);
-    setPage(1);
-  }
-  // the Club column is needed only when several clubs are listed together
+  /* ---------- load from backend ---------- */
+  const wanted = activeClub ? clubs.filter((c) => clubsMatch(c.name, activeClub)) : restricted ? clubs : [];
+  const targets = wanted.length ? wanted : [{ id: "", name: restricted ? activeClub || names[0] || "" : activeClub }];
+  const requestKey = JSON.stringify({ targets, clubs });
+
+  const [result, setResult] = useState<{ key: string; logs: Log[]; error: string }>({
+    key: "",
+    logs: [],
+    error: "",
+  });
+
+  useEffect(() => {
+    if (!ready) return;
+    const controller = new AbortController();
+    const request = JSON.parse(requestKey) as { targets: ClubRef[]; clubs: ClubRef[] };
+    const clubNames = new Map(request.clubs.map((c) => [c.id, c.name]));
+
+    fetchLogs(request.targets, clubNames, controller.signal)
+      .then((logs) => setResult({ key: requestKey, logs, error: "" }))
+      .catch((e: unknown) => {
+        if (controller.signal.aborted) return;
+        setResult({ key: requestKey, logs: [], error: e instanceof Error ? e.message : "Could not load logs." });
+      });
+
+    return () => controller.abort();
+  }, [ready, requestKey]);
+
+  const loading = result.key !== requestKey;
+
   const clubColumn = !activeClub && (!restricted || names.length > 1);
 
-  // a new filter or search starts again from page 1
-  const showFilter = (k: string) => {
-    setFilter(k);
-    setPage(1);
-  };
-  const search = (text: string) => {
-    setQuery(text);
-    setPage(1);
-  };
-
-  const all = useMemo(() => [...logs].sort((a, b) => Date.parse(b.ts) - Date.parse(a.ts)), [logs]);
-  // everything below (table, counts, search) uses only the allowed club's logs
-  const sorted = all.filter((r) => isShown(r.club));
+  const all = useMemo(
+    () => [...result.logs].sort((a, b) => (Date.parse(b.ts) || 0) - (Date.parse(a.ts) || 0)),
+    [result.logs]
+  );
+  const sorted = loading ? [] : all.filter((r) => isShown(r.club));
 
   /* a person is "logged in now" when their latest login/logout entry is a login */
-  const live = useMemo(() => {
-    const latest = new Map<string, Log>();
-    all.forEach((r) => {
-      if ((r.type === "login" || r.type === "logout") && !latest.has(r.who)) latest.set(r.who, r);
-    });
-    return [...latest.values()].filter((r) => r.type === "login");
-  }, [all]);
-  const liveHere = live.filter((r) => isShown(r.club));
+  const latest = new Map<string, Log>();
+  (loading ? [] : all).forEach((r) => {
+    if ((r.type === "login" || r.type === "logout") && !latest.has(r.userKey)) latest.set(r.userKey, r);
+  });
+  const liveHere = [...latest.values()].filter((r) => r.type === "login" && isShown(r.club));
   const onlineIds = new Set(liveHere.map((r) => r.id));
-  const onlineNames = new Set(liveHere.map((r) => r.who));
+  const onlineUsers = new Set(liveHere.map((r) => r.userKey));
 
   const countOf = (k: string) => {
     if (k === "all") return sorted.length;
@@ -238,11 +342,6 @@ function LogsView({ logs }: { logs: Log[] }) {
     return true;
   });
 
-  const pages = Math.max(1, Math.ceil(rows.length / PAGE_SIZE));
-  const cur = Math.min(page, pages);
-  const start = rows.length ? (cur - 1) * PAGE_SIZE : 0;
-  const slice = rows.slice(start, start + PAGE_SIZE);
-
   if (!ready) return <div ref={rootRef} className="log-page" />;
 
   return (
@@ -255,7 +354,7 @@ function LogsView({ logs }: { logs: Log[] }) {
           <p>
             Who changed what, and when.{" "}
             <span className="log-now">
-              <i /> {onlineNames.size} {onlineNames.size === 1 ? "person is" : "people are"} logged in now
+              <i /> {onlineUsers.size} {onlineUsers.size === 1 ? "person is" : "people are"} logged in now
             </span>
           </p>
         </header>
@@ -268,7 +367,7 @@ function LogsView({ logs }: { logs: Log[] }) {
                 type="button"
                 aria-pressed={filter === f.k}
                 className={`log-pill${filter === f.k ? " is-on" : ""}`}
-                onClick={() => showFilter(f.k)}
+                onClick={() => setFilter(f.k)}
               >
                 {f.t}
                 <span>{countOf(f.k)}</span>
@@ -282,10 +381,10 @@ function LogsView({ logs }: { logs: Log[] }) {
               aria-label="Search logs"
               placeholder="Search name or item"
               value={query}
-              onChange={(e) => search(e.target.value)}
+              onChange={(e) => setQuery(e.target.value)}
             />
             {query && (
-              <button type="button" aria-label="Clear search" onClick={() => search("")}>
+              <button type="button" aria-label="Clear search" onClick={() => setQuery("")}>
                 <X size={14} />
               </button>
             )}
@@ -293,7 +392,12 @@ function LogsView({ logs }: { logs: Log[] }) {
         </div>
 
         <section className="log-card">
-          <div className="log-wrap">
+          {/* all rows in one scrolling box; it jumps to the top when the view changes */}
+          <div
+            key={`${filter}|${query}|${activeClub}`}
+            className="log-wrap"
+            style={{ maxHeight: "65vh", overflowY: "auto" }}
+          >
             <table className="log-table">
               <colgroup>
                 <col className="c-when" />
@@ -318,7 +422,7 @@ function LogsView({ logs }: { logs: Log[] }) {
               </thead>
 
               <tbody>
-                {slice.map((r) => (
+                {rows.map((r) => (
                   <tr key={r.id} className={`log-row t-${r.type}`}>
                     <td data-label="When">{fmtTime(r.ts)}</td>
 
@@ -326,7 +430,7 @@ function LogsView({ logs }: { logs: Log[] }) {
                       <div className="log-who">
                         <span className="log-avatar">
                           {initials(r.who)}
-                          {onlineNames.has(r.who) && <i title="Logged in now" />}
+                          {onlineUsers.has(r.userKey) && <i title="Logged in now" />}
                         </span>
                         <span className="log-name">{r.who}</span>
                       </div>
@@ -350,9 +454,11 @@ function LogsView({ logs }: { logs: Log[] }) {
                   </tr>
                 ))}
 
-                {slice.length === 0 && (
+                {rows.length === 0 && (
                   <tr className="log-none">
-                    <td colSpan={clubColumn ? 7 : 6}>No logs found.</td>
+                    <td colSpan={clubColumn ? 7 : 6}>
+                      {loading ? "Loading logs..." : result.error || "No logs found."}
+                    </td>
                   </tr>
                 )}
               </tbody>
@@ -360,29 +466,20 @@ function LogsView({ logs }: { logs: Log[] }) {
           </div>
 
           <footer className="log-foot">
-            <span>{rows.length ? `Showing ${start + 1}–${start + slice.length} of ${rows.length}` : "0 logs"}</span>
-
-            <div className="log-pager">
-              <button type="button" aria-label="Previous page" disabled={cur <= 1} onClick={() => setPage(cur - 1)}>
-                <ChevronLeft size={16} />
-              </button>
-              <span>
-                Page {cur} of {pages}
-              </span>
-              <button type="button" aria-label="Next page" disabled={cur >= pages} onClick={() => setPage(cur + 1)}>
-                <ChevronRight size={16} />
-              </button>
-            </div>
+            <span>
+              {rows.length} {rows.length === 1 ? "log" : "logs"}
+            </span>
           </footer>
         </section>
       </div>
     </div>
   );
 }
-/* The times depend on "now", so draw the page only in the browser */
+
+/* Draw the page only in the browser (token and theme live there) */
 const noSubscribe = () => () => {};
 
 export default function LogsPage() {
   const mounted = useSyncExternalStore(noSubscribe, () => true, () => false);
-  return mounted ? <LogsView logs={LOGS} /> : null;
+  return mounted ? <LogsView /> : null;
 }

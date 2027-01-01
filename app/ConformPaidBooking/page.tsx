@@ -22,6 +22,8 @@ import "./ConformPaidBooking.css";
 ===================================== */
 
 type Booking = {
+  id: string;
+  clubId: string;
   ref: string;
   club: string;
   serviceDate: string;
@@ -38,6 +40,8 @@ type ClubOption = {
   d: string;
   ini: string;
 };
+
+type Club = { id: string; name: string };
 
 type Message = {
   type: "success" | "error";
@@ -77,7 +81,7 @@ const parseISO = (iso: string): Date => {
 };
 
 const fmtDate = (iso: string) =>
-  iso
+  /^\d{4}-\d{2}-\d{2}$/.test(iso)
     ? new Intl.DateTimeFormat(getLocale(), {
         day: "2-digit",
         month: "2-digit",
@@ -86,7 +90,7 @@ const fmtDate = (iso: string) =>
     : "";
 
 const fmtCreated = (iso: string) =>
-  new Intl.DateTimeFormat(getLocale(), {
+  Number.isNaN(Date.parse(iso)) ? "—" : new Intl.DateTimeFormat(getLocale(), {
     day: "2-digit",
     month: "2-digit",
     year: "numeric",
@@ -111,106 +115,126 @@ const sameDay = (a: Date | null, b: Date | null) =>
   !!a && !!b && toISO(a) === toISO(b);
 
 /* =====================================
-   STATIC DATA
+   API
 ===================================== */
 
-const CLUBS: ClubOption[] = [
-  { v: "Thalaasa", d: "Goa", ini: "TH" },
-  { v: "Goa Club", d: "North Goa", ini: "GC" },
-  { v: "Rizztixx", d: "Pune", ini: "RZ" },
-  { v: "Sunset Lounge", d: "Goa", ini: "SL" },
-];
+const API_URL = (process.env.NEXT_PUBLIC_API_URL || "").replace(/\/+$/, "");
 
-const booking = (
-  ref: string,
-  club: string,
-  serviceDate: string,
-  guests: number,
-  table: string,
-  guestName: string,
-  phone: string,
-  amount: number,
-  createdAt: string
-): Booking => ({
-  ref,
-  club,
-  serviceDate,
-  guests,
-  table,
-  guestName,
-  phone,
-  amount,
-  createdAt,
-});
+// Must return the token saved by your login. Change the key if yours is different.
+const getToken = () =>
+  ["accessToken", "token", "authToken"]
+    .map((key) => localStorage.getItem(key) || sessionStorage.getItem(key))
+    .find(Boolean) ?? "";
 
-const EXPIRED_BOOKINGS: Booking[] = [
-  booking(
-    "YL8IROJ",
-    "Thalaasa",
-    "2026-12-17",
-    1,
-    "FAMILY SECTION · M9",
-    "Gaurav",
-    "+91******4945",
-    16570.53,
-    "2026-12-17T06:38:47"
-  ),
-  booking(
-    "K4P9XQ2",
-    "Thalaasa",
-    "2026-12-17",
-    4,
-    "DANCE FLOOR AREA · H7",
-    "Rohit",
-    "+91******2734",
-    30000,
-    "2026-12-17T08:12:09"
-  ),
-  booking(
-    "B7TQ31M",
-    "Thalaasa",
-    "2026-12-19",
-    6,
-    "CUBANA SECTION · D21",
-    "Prerana",
-    "+91******9732",
-    50000,
-    "2026-12-18T05:02:31"
-  ),
-  booking(
-    "ZC58WLD",
-    "Goa Club",
-    "2026-12-17",
-    2,
-    "SUNSET SECTION · C2",
-    "Aman",
-    "+91******1120",
-    12500,
-    "2026-12-17T10:44:18"
-  ),
-  booking(
-    "R2D6NHV",
-    "Rizztixx",
-    "2026-12-20",
-    8,
-    "VIP LOUNGE · V3",
-    "Sneha",
-    "+91******6603",
-    72000,
-    "2026-12-18T03:27:55"
-  ),
-  booking(
-    "M3HJ7KA",
-    "Sunset Lounge",
-    "2026-12-17",
-    4,
-    "DECK · S2",
-    "Kabir",
-    "+91******4410",
-    18000,
-    "2026-12-17T09:15:40"
-  ),
-];
+type Json = Record<string, unknown>;
+
+async function api(path: string, options: RequestInit = {}): Promise<unknown> {
+  if (!API_URL) throw new Error("NEXT_PUBLIC_API_URL is missing. Add it to .env and restart the app.");
+  const token = getToken();
+  const headers = new Headers(options.headers);
+  if (token) headers.set("Authorization", `Bearer ${token}`);
+  if (options.body) headers.set("Content-Type", "application/json");
+
+  const res = await fetch(`${API_URL}${path}`, {
+    ...options,
+    headers,
+    signal: AbortSignal.timeout(90000),
+  });
+  const body = (await res.json().catch(() => null)) as Json | null;
+
+  if (!res.ok || body?.success === false) {
+    throw new Error(
+      String(
+        body?.message ||
+          body?.error ||
+          (res.status === 401 ? "Not logged in or session expired." : `Request failed (${res.status})`)
+      )
+    );
+  }
+  return body;
+}
+
+const errorText = (err: unknown) =>
+  err instanceof Error && err.name === "TimeoutError"
+    ? "The server did not answer in time. Please try again."
+    : err instanceof TypeError
+      ? "Could not reach the server. Check your internet or the backend CORS settings."
+      : err instanceof Error
+        ? err.message
+        : "Something went wrong.";
+
+const obj = (value: unknown): Json => (value && typeof value === "object" ? (value as Json) : {});
+
+const first = (...values: unknown[]) => {
+  const found = values.find((v) => (typeof v === "string" && v) || typeof v === "number");
+  return found === undefined ? "" : String(found);
+};
+
+/* finds the array in replies like [..], {data: [..]} or {data: {bookings: [..]}} */
+const findList = (body: unknown, depth = 0): Json[] => {
+  if (Array.isArray(body)) return body as Json[];
+  if (!body || typeof body !== "object" || depth > 2) return [];
+  for (const key of ["data", "bookings", "clubs", "items", "results", "docs"]) {
+    const list = findList((body as Json)[key], depth + 1);
+    if (list.length) return list;
+  }
+  return [];
+};
+
+const fetchClubs = async (): Promise<Club[]> =>
+  findList(await api("/club/list"))
+    .map((c) => ({ id: first(c._id, c.id, c.clubId), name: first(c.name, c.clubName) }))
+    .filter((c) => c.id && c.name);
+
+const tableName = (raw: Json) => {
+  const tables = (Array.isArray(raw.tables) ? raw.tables : [raw.table])
+    .map((t) => (typeof t === "string" ? t : first(obj(t).label, obj(t).code, obj(t).name, obj(t).tableNo)))
+    .filter(Boolean)
+    .join(", ");
+  const area = first(raw.areaName, obj(raw.area).name);
+  return [area, tables || first(raw.tableCode, raw.tableLabel, raw.tableNo)].filter(Boolean).join(" · ") || "—";
+};
+
+const toBooking = (raw: Json, club: Club): Booking => {
+  const guest = obj(raw.guest ?? raw.customer ?? raw.user ?? raw.userId);
+  return {
+    id: first(raw._id, raw.id, raw.bookingId),
+    clubId: club.id,
+    club: club.name,
+    ref: first(raw.bookingRef, raw.booking_ref, raw.bookingref, raw.ref).toUpperCase(),
+    serviceDate: first(raw.serviceDate, raw.service_date).slice(0, 10),
+    guests: Number(first(raw.partySize, raw.party_size, raw.pax, raw.guests) || 0),
+    table: tableName(raw),
+    guestName: first(raw.guestName, raw.customerName, guest.name, guest.fullname, guest.fullName) || "—",
+    phone: first(raw.guestPhone, raw.customerPhone, raw.phone, guest.phone, guest.phoneNumber, guest.mobile),
+    amount: Number(first(raw.totalAmount, raw.amount, raw.payableAmount, raw.depositAmount) || 0),
+    createdAt: first(raw.createdAt, raw.created_at),
+  };
+};
+
+/* GET expired (HOLD_EXPIRED) bookings of one club, for one service date or any date */
+const fetchExpired = async (club: Club, date: string): Promise<Booking[]> => {
+  const query = new URLSearchParams({ status: "HOLD_EXPIRED" });
+  if (date) {
+    query.set("from", date);
+    query.set("to", date);
+    query.set("dateField", "serviceDate");
+  }
+  const body = await api(
+    `/club/table-booking/manager/club/${encodeURIComponent(club.id)}/bookings?${query}`
+  );
+  return findList(body)
+    .filter((raw) => !raw.status || raw.status === "HOLD_EXPIRED")
+    .map((raw) => toBooking(raw, club))
+    .filter((b) => b.ref && (!date || !b.serviceDate || b.serviceDate === date));
+};
+
+/* the server checks the payment and confirms the booking */
+const confirmPayment = (clubId: string, bookingRef: string, bookingId?: string) =>
+  api(
+    `/club/table-booking/manager/club/${encodeURIComponent(clubId)}/bookings/payment-link/confirm`,
+    { method: "POST", body: JSON.stringify({ bookingRef, ...(bookingId ? { bookingId } : {}) }) }
+  ) as Promise<Json | null>;
 
 /* =====================================
    CLUB FROM LOGIN AND SIDEBAR
@@ -247,12 +271,15 @@ function useClubFilter() {
   const canConfirm = (name: string) =>
     isOwn(name) && (!sidebarClub || clubsMatch(name, sidebarClub));
 
-  const toOption = (name: string): ClubOption =>
-    CLUBS.find((c) => clubsMatch(c.v, name)) || { v: name, d: "", ini: name.slice(0, 2).toUpperCase() };
+  const toOption = (name: string): ClubOption => ({
+    v: name,
+    d: "",
+    ini: name.slice(0, 2).toUpperCase(),
+  });
 
   const options: ClubOption[] = locked
     ? [toOption(names[0])]
-    : [{ v: allLabel, d: "Every club you can access", ini: "AL" }, ...names.map((n) => ({ ...toOption(n), v: n }))];
+    : [{ v: allLabel, d: "Every club you can access", ini: "AL" }, ...names.map(toOption)];
 
   return {
     club,
@@ -794,9 +821,9 @@ function ConfirmPaidBookings() {
   const {
     club, sidebarClub, locked, showClubName, options, inClub, canConfirm, pickClub,
   } = useClubFilter();
-  const [serviceDate, setServiceDate] = useState("2026-12-17");
+  const [serviceDate, setServiceDate] = useState(() => toISO(new Date()));
 
-  const [pool, setPool] = useState<Booking[]>(EXPIRED_BOOKINGS);
+  const [pool, setPool] = useState<Booking[]>([]);
 
   const [loadedKey, setLoadedKey] = useState(""); // club and date last loaded
   const [loading, setLoading] = useState(false);
@@ -808,7 +835,7 @@ function ConfirmPaidBookings() {
   const loaded = loadedKey === filterKey;
 
   const bookings = loaded
-    ? pool.filter((b) => inClub(b.club) && (!serviceDate || b.serviceDate === serviceDate))
+    ? pool
     : [];
 
   /* the sidebar club changed: start fresh with that club */
@@ -922,55 +949,75 @@ function ConfirmPaidBookings() {
     };
   }, []);
 
-  /* Load static bookings */
+  /* Load bookings from the backend */
 
-  const loadBookings = () => {
+  const loadBookings = async () => {
     setMessage(null);
     setLoading(true);
 
-    setTimeout(() => {
+    try {
+      const targets = (await fetchClubs()).filter((c) => inClub(c.name));
+      if (!targets.length) throw new Error("This club was not found on the server.");
+
+      const lists = await Promise.all(targets.map((c) => fetchExpired(c, serviceDate)));
+      setPool(lists.flat());
       setLoadedKey(filterKey);
+    } catch (err) {
+      setLoadedKey("");
+      setMessage({ type: "error", text: errorText(err) });
+    } finally {
       setLoading(false);
-    }, 450);
+    }
   };
 
-  /* Confirm booking - Static simulation only */
+  /* Confirm booking */
 
-  const confirmBooking = () => {
+  const confirmBooking = async () => {
     const ref = bookingRef.trim().toUpperCase();
+    if (confirming) return;
 
     if (!ref) {
-      setMessage({
-        type: "error",
-        text: "Enter a booking reference first.",
-      });
+      setMessage({ type: "error", text: "Enter a booking reference first." });
       return;
     }
 
     setMessage(null);
     setConfirming(true);
 
-    setTimeout(() => {
-      const found = pool.find((b) => b.ref === ref && canConfirm(b.club));
+    try {
+      const found = bookings.find((b) => b.ref === ref);
+      let clubId = found?.clubId ?? "";
 
-      if (!found) {
-        setMessage({
-          type: "error",
-          text: `No HOLD_EXPIRED booking found for ${ref}, or the Cashfree order is not PAID.`,
-        });
-      } else {
-        setPool((p) => p.filter((b) => b.ref !== ref));
-
-        setBookingRef("");
-
-        setMessage({
-          type: "success",
-          text: `Booking ${ref} confirmed successfully (static simulation).`,
-        });
+      // a typed reference needs one club
+      if (!clubId) {
+        const matches = (await fetchClubs()).filter((c) => inClub(c.name) && canConfirm(c.name));
+        if (matches.length !== 1) throw new Error("Select one club in the Clubs field, then confirm.");
+        clubId = matches[0].id;
+      } else if (found && !canConfirm(found.club)) {
+        throw new Error("You cannot confirm bookings of this club.");
       }
 
+      if (!window.confirm(`Confirm paid booking ${ref}?`)) return;
+
+      const body = await confirmPayment(clubId, ref, found?.id);
+      const data = obj(body?.data ?? body);
+      const status = first(obj(data.booking).status, data.bookingStatus, data.status).toUpperCase();
+
+      if (["HOLD_EXPIRED", "PENDING", "HOLD", "FAILED", "UNPAID"].includes(status)) {
+        throw new Error(first(body?.message) || `Booking ${ref} is not confirmed (status ${status}).`);
+      }
+
+      setPool((p) => p.filter((b) => b.ref !== ref));
+      setBookingRef("");
+      setMessage({
+        type: "success",
+        text: first(body?.message) || `Booking ${ref} confirmed successfully.`,
+      });
+    } catch (err) {
+      setMessage({ type: "error", text: errorText(err) });
+    } finally {
       setConfirming(false);
-    }, 600);
+    }
   };
 
   /* Select booking */
@@ -1234,7 +1281,7 @@ function ConfirmPaidBookings() {
 
                           <td data-label="Service date">
                             <div className="cp-cell2">
-                              <span>{b.serviceDate}</span>
+                              <span>{b.serviceDate || "—"}</span>
 
                               <small>
                                 {formatNumber(b.guests)}{" "}
@@ -1267,7 +1314,7 @@ function ConfirmPaidBookings() {
                           </td>
 
                           <td data-label="Amount">
-                            {inr(b.amount)} INR
+                            {inr(b.amount)}
                           </td>
 
                           <td data-label="Created">

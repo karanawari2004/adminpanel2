@@ -17,80 +17,6 @@ import "./Add.css";
 const PAGE_THEME = "light";
 
 /* =====================================================
-   SAMPLE DATA
-   Change it as you like. Later, replace it with your API.
-===================================================== */
-
-const poster = (title, from, to) =>
-  `data:image/svg+xml;utf8,${encodeURIComponent(
-    `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 400 500">
-      <defs><linearGradient id="g" x1="0" y1="0" x2="1" y2="1">
-        <stop offset="0" stop-color="${from}"/><stop offset="1" stop-color="${to}"/>
-      </linearGradient></defs>
-      <rect width="400" height="500" fill="url(#g)"/>
-      <text x="200" y="260" text-anchor="middle" font-family="Georgia,serif" font-size="32" fill="#fff">${title}</text>
-    </svg>`
-  )}`;
-
-// Values that are the same for every sample event.
-const common = {
-  organiser: "System Admin",
-  venue: "Thalassa, Siolim, Goa",
-  location: "Thalassa, Vaddy, Siolim, Goa, India",
-  language: ["Hindi", "English"],
-  genres: ["BollyTech"],
-  categories: ["Music"],
-  description:
-    "**Champagne Showers** is a late-night open-air party by the beach.\n- Live music\n- Premium bar and lounge seating\n- Entry is by QR ticket only",
-  terms:
-    "- Entry is allowed only with a valid ticket and photo ID\n- Tickets are non-transferable\n- Outside food and drinks are not allowed",
-  layoutDescription:
-    "Main stage faces the beach. VVIP lounge is on the left of the stage.",
-  ticketDetails: [
-    { id: 1, type: "VVIP", price: 3000, total: 100, description: "Lounge seating and premium bar" },
-    { id: 2, type: "Choose On Spot", price: 1500, total: 100, description: "General entry" },
-  ],
-};
-
-const make = (id, name, artist, status, eventStart, eventEnd, sold, colors, club = "Thalaasa", type = "Music") => ({
-  ...common,
-  id,
-  number: 260 + id,
-  name,
-  artist,
-  artists: [{ name: artist, image: "" }],
-  club,
-  venue: VENUES[club] || common.venue,
-  type,
-  categories: [type],
-  status,
-  eventStart,
-  eventEnd,
-  sold,
-  bookingPercentage: Math.round(sold / 2), // capacity is 200
-  image: poster(name, ...colors),
-});
-
-const VENUES = {
-  Thalaasa: "Thalassa, Siolim, Goa",
-  "Goa Club": "Goa Club, Baga, Goa",
-  Rizztixx: "Rizztixx Arena, Anjuna, Goa",
-};
-
-const SAMPLE_EVENTS = [
-  make(1, "Test Event", "AP Dhillon", "Ongoing", "2026-12-28T12:00", "2026-12-28T23:00", 10, ["#2c1a3a", "#d9788f"]),
-  make(7, "Pool Splash", "DJ Chetas", "Ongoing", "2026-12-28T13:00", "2026-12-28T19:00", 142, ["#14304a", "#3fa7a0"], "Goa Club", "Pool Party"),
-  make(8, "Indie Live", "Prateek Kuhad", "Ongoing", "2026-12-28T14:00", "2026-12-28T22:00", 96, ["#5a2a14", "#e8a14a"], "Rizztixx", "Concert"),
-  make(9, "Day Groove", "Lost Stories", "Ongoing", "2026-12-28T11:00", "2026-12-28T18:00", 64, ["#1f2a1c", "#7ca864"], "Thalaasa", "Day Party"),
-  make(10, "Winter Carnival", "Nikhil Chinapa", "Ongoing", "2026-12-27T16:00", "2026-12-29T02:00", 171, ["#3a1430", "#b04a8a"], "Goa Club", "Festival"),
-  make(2, "New Year Bash", "DJ Snake", "Upcoming", "2026-12-31T20:00", "2027-01-01T03:00", 120, ["#14304a", "#3fa7a0"], "Rizztixx", "Nightlife"),
-  make(3, "Sunset Sessions", "ARGY", "Upcoming", "2027-01-10T17:00", "2027-01-10T23:00", 45, ["#5a2a14", "#e8a14a"], "Thalaasa", "Music"),
-  make(4, "Beach Techno", "&Me", "Draft", "2027-01-24T21:00", "2027-01-25T03:00", 0, ["#1f2a1c", "#7ca864"], "Goa Club", "Nightlife"),
-  make(5, "Bollywood Night", "Nucleya", "Completed", "2026-12-05T20:00", "2026-12-06T02:00", 186, ["#3a1430", "#b04a8a"], "Rizztixx", "Nightlife"),
-  make(6, "Monsoon Party", "Ritviz", "Cancelled", "2026-11-14T19:00", "2026-11-15T01:00", 30, ["#20262e", "#6b7a90"], "Thalaasa", "Festival"),
-];
-
-/* =====================================================
    NUMBER AND MONEY FORMAT
 ===================================================== */
 
@@ -113,38 +39,7 @@ const useLocaleChange = () => {};
    OPTIONS
 ===================================================== */
 
-const LANGUAGES = [
-  "English",
-  "Hindi",
-  "Marathi",
-  "Punjabi",
-  "Multiple Languages",
-];
-
-const GENRES = [
-  "EDM",
-  "House",
-  "Techno",
-  "Bollywood",
-  "Commercial",
-  "Hip-Hop",
-  "Live Music",
-  "Other",
-];
-
-const CATEGORIES = [
-  "Music",
-  "Nightlife",
-  "Festival",
-  "Concert",
-  "Day Party",
-  "Pool Party",
-];
-
-const ORGANISERS = ["Admin", "Event Manager", "System Admin"];
-const NO_CLUB = "None / Platform-Wide"; // real club names come from the login
-const EMPLOYEES = ["Employee 1", "Employee 2", "Box Office", "Door Staff"];
-const ARTIST_SUGGESTIONS = ["ARGY", "&Me", "DJ Snake"];
+const NO_CLUB = "None / Platform-Wide";
 
 const TICKET_TYPES = [
   "Early Bird",
@@ -1765,8 +1660,7 @@ function PageTop({ title, accent, subtitle }) {
 ===================================================== */
 
 const EVENT_FORM_DATA = {
-  SECTIONS, LANGUAGES, GENRES, CATEGORIES, ORGANISERS, EMPLOYEES,
-  ARTIST_SUGGESTIONS, TICKET_TYPES, GST_OPTIONS, num, money, formatWhen,
+  SECTIONS, TICKET_TYPES, GST_OPTIONS, num, money, formatWhen,
   makeTicket, scrollToId,
 };
 
@@ -1817,92 +1711,335 @@ function useMounted() {
   return mounted;
 }
 
-/* =====================================================
-   EVENT LIST STORE
-===================================================== */
-
-// Event list shared by /Events, /Events/Add and /Events/Details.
-// Swap these functions for API calls when the backend is ready.
-
-const LIST_KEY = "rz-list"; // the list after you add, edit or delete
-const SEED_KEY = "rz-seed"; // the sample events from page.tsx
-const LATE_KEY = "rz-late"; // set if a change was made before the samples loaded
-
-const EMPTY = [];
-let seed = null;
-let cache = null; // the changed list
-let cacheRaw = null;
-const listeners = new Set();
-
-const load = (key) => {
-  try {
-    return JSON.parse(sessionStorage.getItem(key));
-  } catch {
-    return null;
-  }
-};
-
-const save = (key, value) => {
-  try {
-    sessionStorage.setItem(key, JSON.stringify(value));
-  } catch {
-    /* no storage (server, or blocked): the list stays in memory */
-  }
-};
-
-const read = () => {
-  let raw = null;
-  try {
-    raw = sessionStorage.getItem(LIST_KEY);
-  } catch {
-    /* no storage */
-  }
-  if (raw && raw !== cacheRaw) {
-    cache = JSON.parse(raw);
-    cacheRaw = raw;
-  }
-  if (cache) return cache;
-  if (!seed) seed = load(SEED_KEY) || EMPTY;
-  return seed;
-};
-
-const seedEvents = (events) => {
-  seed = events;
-  save(SEED_KEY, events);
-
-  /* "Create Event" was used first: add the samples after that new event */
-  if (load(LATE_KEY)) {
-    save(LIST_KEY, [...(load(LIST_KEY) || []), ...events]);
-    save(LATE_KEY, false);
-  }
-};
-
-const setEvents = (next) => {
-  const current = read();
-  if (!cache && current === EMPTY) save(LATE_KEY, true);
-  cache = typeof next === "function" ? next(current) : next;
-  cacheRaw = JSON.stringify(cache);
-  save(LIST_KEY, cache);
-  listeners.forEach((fn) => fn());
-};
-
-const subscribe = (fn) => {
-  listeners.add(fn);
-  return () => listeners.delete(fn);
-};
-
-const useEvents = () =>
-  useSyncExternalStore(subscribe, read, () => EMPTY);
-
-/* ids arrive from the URL as text, so compare as text */
-const findEvent = (events, id) =>
-  id == null ? undefined : events.find((e) => String(keyOf(e)) === id);
-
 const detailsUrl = (key) =>
   `/Events/Details?id=${encodeURIComponent(key)}`;
 
-// Gives the sample events to the list (Add and Details read them too)
-seedEvents(SAMPLE_EVENTS);
+/* =====================================================
+   API
+===================================================== */
+
+const API_URL = (process.env.NEXT_PUBLIC_API_URL || "").replace(/\/+$/, "");
+
+async function api(path, { method = "GET", body } = {}) {
+  if (!API_URL) throw new Error("NEXT_PUBLIC_API_URL is missing in .env.local");
+
+  const token = localStorage.getItem("accessToken");
+  const isFile = body instanceof FormData;
+
+  let res;
+  try {
+    res = await fetch(`${API_URL}${path}`, {
+      method,
+      headers: {
+        ...(token ? { Authorization: `Bearer ${token}` } : {}),
+        ...(body && !isFile ? { "Content-Type": "application/json" } : {}),
+      },
+      body: isFile ? body : body ? JSON.stringify(body) : undefined,
+      cache: "no-store",
+    });
+  } catch {
+    throw new Error("Could not reach the server. Please try again.");
+  }
+
+  const json = await res.json().catch(() => null);
+
+  if (!res.ok || json?.success === false) {
+    throw new Error(
+      json?.message || json?.error || `Request failed (${res.status})`
+    );
+  }
+
+  return json;
+}
+
+/* the list can be the response itself or sit inside data / result */
+const rowsOf = (json) => {
+  const boxes = [json, json?.data, json?.result, json?.data?.data];
+  const direct = boxes.find(Array.isArray);
+  if (direct) return direct;
+
+  for (const box of boxes) {
+    const inner = box && Object.values(box).find(Array.isArray);
+    if (inner) return inner;
+  }
+
+  return [];
+};
+
+const idOf = (x) => String((typeof x === "object" && x ? x._id ?? x.id : x) ?? "");
+
+const nameOf = (x) => {
+  if (typeof x !== "object" || !x) return String(x ?? "").trim();
+
+  const full = [x.firstname, x.lastname].filter(Boolean).join(" ");
+
+  return String(
+    x.name || x.title || x.genre || x.genrename || x.category ||
+    x.categoryname || x.language || x.lan || x.lanname || x.artistname ||
+    x.clubname || x.organizername || x.fullname || full || x.username ||
+    x.email || ""
+  ).trim();
+};
+
+/* [{ id, name }] with unique names */
+const toOptions = (rows) => {
+  const seen = new Set();
+
+  return rows
+    .map((row) => ({ id: idOf(row), name: nameOf(row), row }))
+    .filter((o) => o.name && o.row?.isactive !== false && o.row?.active !== false)
+    .map((o) => {
+      const name = seen.has(o.name) ? `${o.name} (${o.id.slice(-4)})` : o.name;
+      seen.add(name);
+      return { ...o, name };
+    });
+};
+
+const EMPTY_OPTIONS = {
+  languages: [], genres: [], categories: [], artists: [], organisers: [], clubs: [],
+};
+
+const OPTION_APIS = [
+  ["languages", "/lan/list"],
+  ["genres", "/genre/list"],
+  ["categories", "/category/list"],
+  ["artists", "/artist/getAllArtist"],
+  ["organisers", "/organiser/list"], // ADMIN only
+  ["clubs", "/club/list"],
+];
+
+async function loadOptions() {
+  const results = await Promise.allSettled(OPTION_APIS.map(([, path]) => api(path)));
+  const options = { ...EMPTY_OPTIONS };
+  const failed = [];
+
+  results.forEach((result, i) => {
+    const [key] = OPTION_APIS[i];
+
+    if (result.status === "fulfilled") {
+      options[key] = toOptions(rowsOf(result.value));
+    } else {
+      failed.push(`${key}: ${result.reason?.message}`);
+    }
+  });
+
+  return { options, failed };
+}
+
+/* employees + operators of one club */
+async function loadStaff(clubId) {
+  if (!clubId) return [];
+
+  const id = encodeURIComponent(clubId);
+  const results = await Promise.allSettled([
+    api(`/club/employee/club/${id}/employees`),
+    api(`/club/operator/club/${id}/operators`),
+  ]);
+
+  const seen = new Set();
+
+  return results.flatMap((result, i) => {
+    if (result.status !== "fulfilled") return [];
+
+    return rowsOf(result.value)
+      .map((row) => {
+        const person = typeof row?.userId === "object" ? row.userId : row?.user || row;
+        const userId = idOf(row?.userId ?? row?.user ?? row);
+        let name = nameOf(person);
+        if (seen.has(name)) name = `${name} (${userId.slice(-4)})`;
+        seen.add(name);
+        return { id: userId, name, kind: i === 0 ? "employee" : "operator" };
+      })
+      .filter((p) => p.id && p.name);
+  });
+}
+
+/* ---------- API event -> the shape this form uses ---------- */
+
+const first = (obj, keys) => keys.map((k) => obj?.[k]).find((v) => v !== undefined && v !== null);
+
+/* name of an option from an id, an object or a plain name */
+const labelFrom = (list, value) => {
+  if (value === undefined || value === null || value === "") return "";
+  const id = idOf(value);
+  return list.find((o) => o.id === id)?.name || nameOf(value) || id;
+};
+
+const labelsFrom = (list, value) =>
+  [].concat(value ?? []).map((v) => labelFrom(list, v)).filter(Boolean);
+
+/* ticket field names the server may use; the first one is used for new tickets */
+const TICKET_API_KEYS = {
+  type: ["tickettype", "type", "name", "ticketname"],
+  price: ["ticketprice", "price"],
+  total: ["noofticket", "total", "quantity", "totaltickets"],
+  gst: ["gst"],
+  passes: ["passesPerUnit", "passes"],
+  cover: ["coverAmount", "cover"],
+  CatagoryDescription: ["description", "CatagoryDescription", "categorydescription"],
+  online: ["onlineSoldOut", "soldout"],
+  offline: ["offlineSoldOut"],
+};
+
+const ticketFromApi = (t, i) => ({
+  raw: t,
+  id: idOf(t) || `ticket-${i}`,
+  type: String(first(t, TICKET_API_KEYS.type) ?? ""),
+  price: first(t, TICKET_API_KEYS.price) ?? "",
+  total: first(t, TICKET_API_KEYS.total) ?? "",
+  gst: String(first(t, TICKET_API_KEYS.gst) ?? "0"),
+  passes: first(t, TICKET_API_KEYS.passes) ?? 1,
+  cover: first(t, TICKET_API_KEYS.cover) ?? 0,
+  CatagoryDescription: String(first(t, TICKET_API_KEYS.CatagoryDescription) ?? ""),
+  online: !!first(t, TICKET_API_KEYS.online),
+  offline: !!first(t, TICKET_API_KEYS.offline),
+  sold: first(t, ["sold", "soldtickets", "ticketsold"]),
+});
+
+/* keeps the saved ticket (and its _id) and writes the form values on it */
+const ticketToApi = (t) => {
+  const out = { ...(t.raw || {}) };
+  const values = {
+    type: t.type,
+    price: num(t.price),
+    total: num(t.total),
+    gst: num(t.gst),
+    passes: num(t.passes),
+    cover: num(t.cover),
+    CatagoryDescription: t.CatagoryDescription || "",
+    online: !!t.online,
+    offline: !!t.offline,
+  };
+
+  Object.entries(values).forEach(([field, value]) => {
+    const names = TICKET_API_KEYS[field];
+    out[names.find((n) => t.raw && n in t.raw) || names[0]] = value;
+  });
+
+  return out;
+};
+
+const eventFromApi = (raw, options, staff) => {
+  const club = raw.clubid ?? raw.clubId ?? raw.club;
+  const staffIds = [
+    ...[].concat(raw.offlineAssignedUserIds ?? []),
+    ...[].concat(raw.onGroundAssignedUserIds ?? []),
+  ].map(idOf);
+  const tickets = Array.isArray(raw.tickets) ? raw.tickets : [];
+
+  return {
+    _id: idOf(raw),
+    id: idOf(raw),
+    number: raw.number ?? raw.eventnumber,
+    status: raw.status || "",
+    sold: raw.sold ?? raw.ticketsold,
+    name: raw.title ?? raw.name ?? "",
+    location: raw.location || "",
+    eventStart: raw.startdatetime || "",
+    eventEnd: raw.enddatetime || "",
+    bookingStart: raw.bookingstart || "",
+    bookingEnd: raw.bookingend || "",
+    language: labelsFrom(options.languages, raw.language),
+    genres: labelsFrom(options.genres, raw.genreid ?? raw.genre),
+    categories: labelsFrom(options.categories, raw.categoryid ?? raw.category),
+    artists: labelsFrom(options.artists, raw.artists),
+    organiser: labelFrom(options.organisers, raw.organizerid ?? raw.organizer),
+    club: labelFrom(options.clubs, club),
+    employees: dedupe(staffIds.map((id) => staff.find((p) => p.id === id)?.name).filter(Boolean)),
+    description: raw.aboutevent || "",
+    terms: raw.terms || "",
+    bookingPercentage: raw.bookingpercentage ?? "",
+    fixedTableFee: raw.tableBookingFixedFee,
+    venueAnnouncement: !!raw.venuetobeanounced,
+    sponsored: !!raw.sponsored,
+    eighteenthEvent: !!raw.is18plus,
+    clubTableBooking: !!(raw.tableBookingEnabled ?? raw.table_booking_enabled),
+    layoutDescription: raw.layoutdesc || "",
+    ticketDetails: tickets.filter((t) => t && typeof t === "object").map(ticketFromApi),
+    image: raw.image || null,
+    layoutImage: raw.layoutimage || null,
+  };
+};
+
+/* ---------- form -> API body ---------- */
+
+async function uploadImage(file) {
+  const data = new FormData();
+  data.append("image", file);
+
+  const json = await api("/event/uploadImage", { method: "POST", body: data });
+
+  const url = [
+    json?.url, json?.imageUrl, json?.image, json?.location, json?.data,
+    json?.data?.url, json?.data?.imageUrl, json?.data?.image, json?.data?.location,
+  ].find((v) => typeof v === "string" && /^https?:\/\//.test(v));
+
+  if (!url) throw new Error("Image uploaded, but the server did not return its URL.");
+
+  return url;
+}
+
+/* Only the keys present in `fields` are sent, so an update sends only changes */
+async function toBody(fields, files, options, staff) {
+  const body = {};
+  const has = (key) => fields[key] !== undefined;
+  const idFor = (list, name) => {
+    const hit = list.find((o) => o.name === name);
+    if (hit) return hit.id;
+    if (/^[a-f\d]{24}$/i.test(name)) return name;
+    throw new Error(`"${name}" was not found on the server. Reload the page.`);
+  };
+  const iso = (value) => (value ? new Date(value).toISOString() : "");
+
+  const copy = {
+    title: "title",
+    location: "location",
+    description: "aboutevent",
+    terms: "terms",
+    language: "language",
+    artists: "artists",
+    venueAnnouncement: "venuetobeanounced",
+    sponsored: "sponsored",
+    eighteenthEvent: "is18plus",
+    layoutDescription: "layoutdesc",
+  };
+
+  Object.entries(copy).forEach(([from, to]) => {
+    if (has(from)) body[to] = fields[from];
+  });
+
+  if (has("eventStart")) body.startdatetime = iso(fields.eventStart);
+  if (has("eventEnd")) body.enddatetime = iso(fields.eventEnd);
+  if (has("bookingStart")) body.bookingstart = iso(fields.bookingStart);
+  if (has("bookingEnd")) body.bookingend = iso(fields.bookingEnd);
+  if (has("genres")) body.genreid = fields.genres.map((n) => idFor(options.genres, n));
+  if (has("categories")) body.categoryid = fields.categories.map((n) => idFor(options.categories, n));
+  if (has("organiser") && fields.organiser) body.organizerid = idFor(options.organisers, fields.organiser);
+  if (has("club")) {
+    body.clubid = !fields.club || fields.club === NO_CLUB ? null : idFor(options.clubs, fields.club);
+  }
+  if (has("employees")) {
+    const picked = staff.filter((p) => fields.employees.includes(p.name));
+    body.offlineAssignedUserIds = picked.filter((p) => p.kind === "employee").map((p) => p.id);
+    body.onGroundAssignedUserIds = picked.filter((p) => p.kind === "operator").map((p) => p.id);
+  }
+  if (has("bookingPercentage")) body.bookingpercentage = num(fields.bookingPercentage);
+  if (has("fixedTableFee")) body.tableBookingFixedFee = num(fields.fixedTableFee);
+  if (has("clubTableBooking")) {
+    body.tableBookingEnabled = fields.clubTableBooking;
+    body.table_booking_enabled = fields.clubTableBooking;
+  }
+  if (has("ticketDetails")) body.tickets = fields.ticketDetails.map(ticketToApi);
+
+  // picked files are uploaded first; the event stores the returned URL
+  if (files.imageFile) body.image = await uploadImage(files.imageFile);
+  else if (fields.image === null) body.image = "";
+
+  if (files.layoutImageFile) body.layoutimage = await uploadImage(files.layoutImageFile);
+  else if (fields.layoutImage === null) body.layoutimage = "";
+
+  return body;
+}
 
 
 /* =====================================================
@@ -2244,13 +2381,18 @@ const sameClub = (a, b) =>
 const clubNameOf = (club) =>
   String((typeof club === "object" && club ? club.name : club) || "").trim();
 
-function useClubAccess() {
+function useClubAccess(apiClubs) {
   const { user, accessibleClubs, isClubRestricted, selectedClub } = useAuth();
 
-  const names = (accessibleClubs || []).map(clubNameOf).filter(Boolean);
-  if (isClubRestricted && !names.length && user?.club) {
-    names.push(clubNameOf(user.club));
+  const own = (accessibleClubs || []).map(clubNameOf).filter(Boolean);
+  if (isClubRestricted && !own.length && user?.club) {
+    own.push(clubNameOf(user.club));
   }
+
+  // names come from GET /club/list; club users only get their own
+  const names = isClubRestricted
+    ? apiClubs.filter((n) => own.some((o) => sameClub(o, n)))
+    : apiClubs;
 
   const restricted = !!isClubRestricted;
   const locked = restricted && names.length === 1;
@@ -2281,6 +2423,7 @@ function AddEventForm({
   onBack,
   onSave,
   onUpdate,
+  onClubChange,
   event,
   theme = "auto",
   data,
@@ -2397,6 +2540,11 @@ function AddEventForm({
     if (isEdit) return;
     setForm((prev) => ({ ...prev, club: clubAccess.defaultClub }));
   }, [isEdit, clubAccess.defaultClub]);
+
+  /* employees / operators depend on the club */
+  useEffect(() => {
+    onClubChange?.(form.club);
+  }, [form.club, onClubChange]);
 
   /* warn before closing the tab with unsaved edits */
   useEffect(() => {
@@ -2564,7 +2712,7 @@ function AddEventForm({
     ),
     "ae-venue": form.venueAnnouncement || !!form.location.trim(),
     "ae-details": !!(form.description.trim() && form.terms.trim()),
-    "ae-team": !!form.organiser,
+    "ae-team": !!form.organiser || !ORGANISERS.length,
     "ae-fees": form.bookingPercentage !== "" && form.fixedTableFee !== "",
     "ae-tickets": ticketsValid,
   };
@@ -2606,7 +2754,9 @@ function AddEventForm({
     description:
       show("ae-details", !form.description.trim()) && "This field is required.",
     terms: show("ae-details", !form.terms.trim()) && "This field is required.",
-    organiser: show("ae-team", !form.organiser) && "Select an organiser.",
+    organiser:
+      show("ae-team", !form.organiser && ORGANISERS.length > 0) &&
+      "Select an organiser.",
     bookingPercentage:
       show("ae-fees", form.bookingPercentage === "") && "Enter a booking percentage.",
     fixedTableFee:
@@ -2761,7 +2911,7 @@ function AddEventForm({
 
   const flash = (message) => {
     setNotice(message);
-    setTimeout(() => setNotice(""), 2600);
+    setTimeout(() => setNotice(""), 5000);
   };
 
   const commit = async (payload, changes) => {
@@ -3773,9 +3923,91 @@ function AddEventForm({
 function AddEventRoute() {
   const router = useRouter();
   const id = useSearchParams().get("id");
-  const events = useEvents();
-  const event = findEvent(events, id);
-  const clubAccess = useClubAccess();
+
+  const [options, setOptions] = useState(null);
+  const [rawEvent, setRawEvent] = useState(null);
+  const [warning, setWarning] = useState("");
+  const [loadError, setLoadError] = useState("");
+  const [picked, setPicked] = useState(null); // club chosen in the form
+  const [staffState, setStaffState] = useState({ clubId: null, list: [] });
+
+  /* dropdown lists + (in edit mode) the event */
+  useEffect(() => {
+    let alive = true;
+
+    setOptions(null);
+    setRawEvent(null);
+    setLoadError("");
+    setPicked(null);
+
+    Promise.all([
+      loadOptions(),
+      id ? api(`/event/event/${encodeURIComponent(id)}`) : null,
+    ])
+      .then(([loaded, json]) => {
+        if (!alive) return;
+
+        if (id) {
+          const found = [json?.data?.event, json?.event, json?.data, json]
+            .map((x) => (Array.isArray(x) ? x[0] : x))
+            .find((x) => x && (x._id || x.id));
+
+          if (!found) throw new Error("Event not found.");
+          setRawEvent(found);
+        }
+
+        setWarning(loaded.failed.join(" · "));
+        setOptions(loaded.options);
+      })
+      .catch((error) => alive && setLoadError(error.message));
+
+    return () => {
+      alive = false;
+    };
+  }, [id]);
+
+  const lists = options || EMPTY_OPTIONS;
+  const clubAccess = useClubAccess(lists.clubs.map((c) => c.name));
+
+  const eventClubId = idOf(rawEvent?.clubid ?? rawEvent?.clubId ?? rawEvent?.club);
+  const activeClub = picked ?? (rawEvent ? eventClubId : clubAccess.defaultClub);
+  const clubId =
+    lists.clubs.find((c) => c.name === activeClub || c.id === activeClub)?.id || "";
+
+  useEffect(() => {
+    if (!options) return undefined;
+
+    let alive = true;
+    loadStaff(clubId).then((list) => alive && setStaffState({ clubId, list }));
+
+    return () => {
+      alive = false;
+    };
+  }, [options, clubId]);
+
+  const staff = staffState.clubId === clubId ? staffState.list : [];
+  const staffReady = staffState.clubId !== null;
+
+  /* built once the first staff list is in, so saved employees show as selected */
+  const event = useMemo(
+    () => (rawEvent && options && staffReady ? eventFromApi(rawEvent, options, staffState.list) : undefined),
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+    [rawEvent, options, staffReady]
+  );
+
+  const data = useMemo(
+    () => ({
+      ...EVENT_FORM_DATA,
+      LANGUAGES: lists.languages.map((o) => o.name),
+      GENRES: lists.genres.map((o) => o.name),
+      CATEGORIES: lists.categories.map((o) => o.name),
+      ORGANISERS: lists.organisers.map((o) => o.name),
+      ARTIST_SUGGESTIONS: lists.artists.map((o) => o.name),
+      EMPLOYEES: staff.map((p) => p.name),
+    }),
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+    [options, staffState]
+  );
 
   // a club user opened another club's event by its URL
   const blocked = clubAccess.ready && !!event && !clubAccess.canOpen(event.club);
@@ -3787,32 +4019,66 @@ function AddEventRoute() {
   const goBack = () =>
     router.push(event ? detailsUrl(keyOf(event)) : "/Events");
 
-  const handleSave = (created) => {
-    setEvents((prev) => [created, ...prev]);
+  const handleSave = async (created) => {
+    const body = await toBody(created, created, options, staff);
+
+    // a new event does not need empty values
+    Object.keys(body).forEach((key) => {
+      if (body[key] === null || body[key] === "") delete body[key];
+    });
+
+    await api("/event/add", { method: "POST", body });
     router.push("/Events");
   };
 
-  const handleUpdate = async (updated) => {
-    setEvents((prev) =>
-      prev.map((e) => (String(keyOf(e)) === id ? { ...e, ...updated } : e))
-    );
-    router.push(detailsUrl(keyOf({ ...event, ...updated })));
+  const handleUpdate = async (updated, changes) => {
+    const fields = { ...changes };
+
+    // these two decide the venue together
+    if ("location" in changes || "venueAnnouncement" in changes) {
+      fields.location = updated.location;
+      fields.venueAnnouncement = !!updated.venueAnnouncement;
+    }
+
+    const files = {
+      imageFile: "image" in changes ? updated.imageFile : null,
+      layoutImageFile: "layoutImage" in changes ? updated.layoutImageFile : null,
+    };
+
+    const body = await toBody(fields, files, options, staff);
+    await api(`/event/update/${encodeURIComponent(id)}`, { method: "PUT", body });
+    router.push(detailsUrl(id));
   };
 
-  if (!clubAccess.ready || blocked) return null;
+  if (loadError) {
+    return <p className="ae-callout" role="alert">{loadError}</p>;
+  }
+
+  if (!clubAccess.ready || !options || (id && !event)) {
+    return <p className="ae-hint" role="status">Loading…</p>;
+  }
+
+  if (blocked) return null;
 
   return (
-    <AddEventForm
-      clubAccess={clubAccess}
-      key={id ?? "new"}
-      theme={PAGE_THEME}
-      data={EVENT_FORM_DATA}
-      ui={EVENT_FORM_UI}
-      event={event}
-      onBack={goBack}
-      onSave={handleSave}
-      onUpdate={handleUpdate}
-    />
+    <>
+      {warning && (
+        <p className="ae-callout" role="alert">Some lists did not load. {warning}</p>
+      )}
+
+      <AddEventForm
+        clubAccess={clubAccess}
+        key={id ?? "new"}
+        theme={PAGE_THEME}
+        data={data}
+        ui={EVENT_FORM_UI}
+        event={event}
+        onBack={goBack}
+        onSave={handleSave}
+        onUpdate={handleUpdate}
+        onClubChange={setPicked}
+      />
+    </>
   );
 }
 

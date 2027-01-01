@@ -49,163 +49,6 @@ const formatCurrency = (value, options = {}) =>
 const useLocaleChange = () => {};
 
 /* =====================================================
-   STATIC SAMPLE DATA
-===================================================== */
-
-const svgUri = (svg) => `data:image/svg+xml;utf8,${encodeURIComponent(svg)}`;
-
-const SAMPLE_POSTER = svgUri(
-  `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 400 500">
-    <defs>
-      <linearGradient id="g" x1="0" y1="0" x2="1" y2="1">
-        <stop offset="0" stop-color="#1b1147"/>
-        <stop offset="0.55" stop-color="#5236ED"/>
-        <stop offset="1" stop-color="#3b82f6"/>
-      </linearGradient>
-    </defs>
-    <rect width="400" height="500" fill="url(#g)"/>
-    <circle cx="320" cy="90" r="120" fill="#ffffff" opacity="0.08"/>
-    <circle cx="70" cy="430" r="150" fill="#ffffff" opacity="0.06"/>
-    <rect x="30" y="300" width="340" height="150" rx="6" fill="#f6f2ea"/>
-    <text x="200" y="365" text-anchor="middle" font-family="Georgia,serif" font-style="italic" font-size="34" fill="#17172e">Champagne Showers</text>
-    <text x="200" y="395" text-anchor="middle" font-family="Arial,sans-serif" font-size="13" letter-spacing="3" fill="#17172e">EVERY NIGHT</text>
-    <text x="200" y="420" text-anchor="middle" font-family="Arial,sans-serif" font-size="10" letter-spacing="2" fill="#5f6680">SIOLIM, GOA</text>
-  </svg>`
-);
-
-const sampleQr = (seed) => {
-  let h = 0;
-  for (const ch of String(seed)) h = (h * 31 + ch.charCodeAt(0)) >>> 0;
-
-  const rand = () => {
-    h = (h * 1664525 + 1013904223) >>> 0;
-    return h / 4294967296;
-  };
-
-  const n = 25;
-  const inFinder = (x, y) =>
-    (x < 8 && y < 8) || (x >= n - 8 && y < 8) || (x < 8 && y >= n - 8);
-
-  let cells = "";
-
-  for (let y = 0; y < n; y++) {
-    for (let x = 0; x < n; x++) {
-      if (!inFinder(x, y) && rand() > 0.52) {
-        cells += `<rect x="${x}" y="${y}" width="1" height="1"/>`;
-      }
-    }
-  }
-
-  const finder = (ox, oy) =>
-    `<rect x="${ox}" y="${oy}" width="7" height="7" fill="#111"/>` +
-    `<rect x="${ox + 1}" y="${oy + 1}" width="5" height="5" fill="#fff"/>` +
-    `<rect x="${ox + 2}" y="${oy + 2}" width="3" height="3" fill="#111"/>`;
-
-  return svgUri(
-    `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 ${n} ${n}" shape-rendering="crispEdges">
-      <rect width="${n}" height="${n}" fill="#fff"/>
-      <g fill="#111">${cells}</g>
-      ${finder(0, 0)}${finder(n - 7, 0)}${finder(0, n - 7)}
-    </svg>`
-  );
-};
-
-const SAMPLE_EVENT = {
-  _id: "6b12fb1b05c6b3d1fc964942",
-  number: 261,
-  name: "Test Event",
-  status: "Ongoing",
-  image: SAMPLE_POSTER,
-  eventStart: "2026-12-08T23:09:00",
-  eventEnd: "2026-12-09T23:09:00",
-  organiser: "System Admin",
-  bookingPercentage: 5,
-  location: "Thalassa, Vaddy, Siolim, Goa, India",
-  language: ["Hindi", "English"],
-  genres: ["BollyTech"],
-  categories: ["Music"],
-  artists: [{ name: "AP Dhillon", image: "" }],
-  description:
-    "**Champagne Showers** is a late-night open-air party by the beach.\n- Live set by AP Dhillon\n- Premium bar and lounge seating\n- Entry is by QR ticket only",
-  terms:
-    "- Entry is allowed only with a valid ticket and photo ID\n- Tickets are non-transferable\n- Outside food and drinks are not allowed\n- The organiser can refuse entry for safety reasons",
-  layoutDescription:
-    "Main stage faces the beach. VVIP lounge is on the left of the stage, Choose On Spot area is behind the sound desk.",
-  ticketDetails: [
-    {
-      id: 1,
-      type: "VVIP",
-      price: 3000,
-      total: 100,
-      description: "Lounge seating, premium bar and a dedicated entry lane",
-    },
-    {
-      id: 2,
-      type: "Choose On Spot",
-      price: 1500,
-      total: 100,
-      description: "General entry, pick your spot on the floor",
-    },
-  ],
-};
-
-const mk = (id, user, type, base, status, bookedAt, ticketId, extra = {}) => {
-  const qty = extra.qty || 1;
-  const delivery = extra.delivery || 0;
-  const fee = Math.round(base * qty * 0.05);
-  const cgst = Math.round((fee + delivery) * 0.09);
-  const total = base * qty + fee + delivery + cgst + cgst;
-
-  return {
-    id,
-    user,
-    tickets: qty,
-    type,
-    unitPrice: base,
-    amount: total,
-    addOns: extra.addOns || [],
-    status,
-    bookedAt,
-    ticketId,
-    qr: sampleQr(ticketId),
-    deliveryAddress:
-      extra.address ||
-      (delivery ? "" : "E-ticket, no home delivery"),
-    bookingFee: fee,
-    deliveryCharge: delivery,
-    basePrice: base * qty,
-    cgst,
-    sgst: cgst,
-  };
-};
-
-const HOME = "Flat 4B, Palm Residency, Candolim, Goa 403515";
-
-const SAMPLE_BOOKINGS = [
-  mk(1, "Rohan Mehta", "VVIP", 3000, "Paid", "2026-12-05T12:49:00", "A91KQ2", { addOns: ["Parking"] }),
-  mk(2, "Aisha Khan", "VVIP", 3000, "Paid", "2026-12-05T12:49:00", "B73LM8"),
-  mk(3, "Karan Shah", "VVIP", 3000, "Paid", "2026-12-05T12:53:00", "C28XZ4", { delivery: 40, address: HOME }),
-  mk(4, "Neha Kulkarni", "VVIP", 3000, "Paid", "2026-12-05T12:53:00", "D56PR1", { addOns: ["Welcome drink"] }),
-  mk(5, "Vikram Rao", "VVIP", 3000, "Paid", "2026-12-05T13:47:00", "E40TN9"),
-  mk(6, "Prerana", "Choose On Spot", 1500, "Paid", "2026-12-05T13:53:00", "F12WQ6"),
-  mk(7, "Prerana", "Choose On Spot", 1500, "Paid", "2026-12-05T13:53:00", "G85HV3", { addOns: ["Cloakroom"] }),
-  mk(8, "Sana Iyer", "VVIP", 3000, "Paid", "2026-12-05T14:50:00", "H67CD7"),
-  mk(9, "Dev Patel", "Choose On Spot", 1500, "Paid", "2026-12-07T13:07:00", "Y45UJX", { qty: 2 }),
-  mk(10, "Meera Nair", "VVIP", 3000, "Paid", "2026-12-07T16:40:00", "J33NB5", { addOns: ["Parking", "Welcome drink"] }),
-  mk(11, "Arjun Verma", "VVIP", 3000, "Paid", "2026-12-07T17:31:00", "K94RF2"),
-  mk(12, "Isha Bose", "VVIP", 3000, "Cancelled", "2026-12-07T19:32:00", "L18ES8"),
-  mk(13, "Rahul Jain", "VVIP", 3000, "Cancelled", "2026-12-07T19:32:00", "M72GA4"),
-  mk(14, "Tanvi Desai", "Choose On Spot", 1500, "Paid", "2026-12-07T19:33:00", "N50YT1"),
-  mk(15, "Yash Gupta", "Choose On Spot", 1500, "Pending", "2026-12-07T19:33:00", "P29UK6"),
-  mk(16, "Prerana", "Choose On Spot", 1500, "Paid", "2026-12-08T19:15:00", "Q81ZW9", { delivery: 40, address: HOME }),
-];
-
-const SAMPLE_QUEUE = [
-  mk(101, "Simran Kaur", "VVIP", 3000, "Pending", "2026-12-08T20:02:00", "R11AB3"),
-  mk(102, "Ankit Joshi", "Choose On Spot", 1500, "Pending", "2026-12-08T20:10:00", "S22CD4"),
-];
-
-/* =====================================================
    HELPERS
 ===================================================== */
 
@@ -378,6 +221,170 @@ const receiptOf = (b) => {
   };
 };
 
+/* =====================================================
+   API
+===================================================== */
+
+const BASE = process.env.NEXT_PUBLIC_API_URL || "https://riztix-backend.onrender.com";
+
+// Change these keys if your login saves the token under a different name.
+const getToken = () =>
+  localStorage.getItem("accessToken") ||
+  localStorage.getItem("token") ||
+  sessionStorage.getItem("accessToken") ||
+  sessionStorage.getItem("token") ||
+  "";
+
+const api = async (path, { method = "GET", body } = {}) => {
+  const token = getToken();
+  const res = await fetch(`${BASE}${path}`, {
+    method,
+    headers: {
+      ...(body ? { "Content-Type": "application/json" } : {}),
+      ...(token ? { Authorization: `Bearer ${token}` } : {}),
+    },
+    body: body ? JSON.stringify(body) : undefined,
+  });
+  const json = await res.json().catch(() => ({}));
+
+  if (!res.ok || json.success === false) {
+    throw new Error(json.message || `Request failed (${res.status})`);
+  }
+
+  return json;
+};
+
+const unwrapEvent = (json) => {
+  let d = json?.data ?? json?.result ?? json;
+  if (Array.isArray(d)) d = d[0];
+  return d?.event || d?.eventDetails || d || null;
+};
+
+const unwrapList = (json) => {
+  const d = json?.data ?? json?.result ?? json;
+  if (Array.isArray(d)) return d;
+  return (
+    ["bookings", "orders", "queue", "docs", "data", "results", "list"]
+      .map((k) => d?.[k])
+      .find(Array.isArray) || []
+  );
+};
+
+// Names from populated objects or plain strings; raw database IDs are hidden.
+const namesOf = (value) =>
+  [value]
+    .flat()
+    .map((v) =>
+      v && typeof v === "object" ? v.title || v.name || v.titleenglish || v.titlelang : v
+    )
+    .filter((v) => v && !/^[a-f0-9]{24}$/i.test(String(v)));
+
+const eventStatusOf = (e) => {
+  const s = String(e.status ?? e.eventstatus ?? "").toLowerCase();
+
+  if (e.iscancelled || e.isCancelled || s.startsWith("cancel")) return "Cancelled";
+  if (["completed", "closed", "past", "ended"].includes(s)) return "Completed";
+  if (s === "draft") return "Draft";
+
+  const start = parseLoose(e.startdatetime);
+  const end = parseLoose(e.enddatetime);
+
+  if (end && end < new Date()) return "Completed";
+  if (start && start > new Date()) return "Upcoming";
+  return "Ongoing";
+};
+
+const toEvent = (e) => ({
+  _id: e._id || e.id,
+  number: e.eventnumber ?? e.eventNumber ?? e.number,
+  name: e.title || e.name || "Untitled event",
+  status: eventStatusOf(e),
+  image: e.image || "",
+  eventStart: e.startdatetime,
+  eventEnd: e.enddatetime,
+  organiser: namesOf(e.organizerid ?? e.organizer ?? []).join(", "),
+  bookingPercentage: e.bookingpercentage,
+  location: e.location || "",
+  venueAnnouncement: e.venuetobeanounced,
+  language: namesOf(e.language ?? []),
+  genres: namesOf(e.genreid ?? e.genres ?? []),
+  categories: namesOf(e.categoryid ?? e.categories ?? []),
+  artists: [e.artists ?? []]
+    .flat()
+    .map((a) => a?.artistid || a)
+    .filter((a) => a && typeof a === "object"),
+  description: e.aboutevent || "",
+  terms: e.terms || "",
+  layoutImage: e.layoutimage || "",
+  layoutDescription: e.layoutdesc || "",
+  ticketDetails: (e.tickets || [])
+    .filter((x) => x && typeof x === "object")
+    .map((x, i) => ({
+      id: x._id ?? i,
+      type: x.tickettype || x.type || x.title || x.name || "Ticket",
+      price: x.price ?? x.ticketprice,
+      total: x.totalticket ?? x.totaltickets ?? x.noofticket ?? x.total ?? x.quantity,
+      sold: x.soldticket ?? x.ticketsold ?? x.sold,
+      description: x.description || x.ticketdesc || x.CatagoryDescription || "",
+    })),
+});
+
+const bookingStatusOf = (value) => {
+  const s = String(value ?? "").toLowerCase();
+
+  if (/cancel|refund|fail|inactive/.test(s)) return "Cancelled";
+  if (/pend|queue|hold|init/.test(s)) return "Pending";
+  if (/paid|success|confirm|complete|active/.test(s)) return "Paid";
+  return value ? String(value) : "Pending";
+};
+
+const toBooking = (b) => {
+  const buyer = [b.buyeruserid, b.userid, b.user].find((u) => u && typeof u === "object") || {};
+  const lines = b.ticketlines || [];
+  const gst = Number(b.gst) || 0;
+
+  return {
+    id: b._id || b.id,
+    user: b.buyername || buyer.fullname || buyer.name || b.buyerphone || buyer.phone || "Guest",
+    tickets:
+      b.noofticket ?? (lines.reduce((s, l) => s + (Number(l.quantity) || 0), 0) || 1),
+    type: b.tickettype || lines.map((l) => l.tickettype).filter(Boolean).join(", "),
+    unitPrice: b.ticketprice,
+    amount: b.amount,
+    addOns: b.addons || b.addOns || [],
+    status: bookingStatusOf(b.paymentstatus ?? b.paymentStatus ?? b.status),
+    bookedAt: b.createdAt || b.createdat,
+    ticketId: b.bookingref || b.bookingRef || b._id,
+    qr: b.qr || b.qrcode || b.qrCode,
+    deliveryAddress: b.address,
+    bookingFee: b.bookingfee ?? b.bookingFee,
+    deliveryCharge: b.deliveryprice,
+    basePrice: b.baseamount ?? b.baseprice,
+    cgst: b.cgst ?? gst / 2,
+    sgst: b.sgst ?? gst / 2,
+  };
+};
+
+const fetchBookings = async (id) => {
+  const all = new Map();
+
+  for (let page = 1; page <= 50; page++) {
+    const list = unwrapList(await api(`/order/event/${id}/bookings?page=${page}&limit=100`));
+    const before = all.size;
+    list.forEach((b, i) => all.set(b._id || b.id || `${page}-${i}`, b));
+    if (!list.length || all.size === before) break;
+  }
+
+  return [...all.values()].map(toBooking);
+};
+
+const fetchQr = async (booking) => {
+  const json = await api(`/order/viewTicketsGuest/${booking.id}`);
+  const d = json?.data ?? json;
+  const first = Array.isArray(d) ? d[0] : d?.tickets?.[0] || d;
+  return first?.qr || first?.qrcode || first?.qrCode || first?.qrimage || "";
+};
+
 function renderInline(text) {
   return text
     .split(/(\*\*[^*]+\*\*|_[^_]+_|<u>[^<]+<\/u>)/g)
@@ -506,9 +513,9 @@ function StatCard({ icon: Icon, label, value, hint, tone }) {
 ===================================================== */
 
 function EventDetails({
-  event = SAMPLE_EVENT,
-  bookings = SAMPLE_BOOKINGS,
-  queue = SAMPLE_QUEUE,
+  event,
+  bookings = [],
+  queue = [],
   onBack,
   onDelete,
   onStatusChange,
@@ -516,6 +523,7 @@ function EventDetails({
   onExport,
   onOpenBooking,
   fetchQr,
+  notice,
 }) {
   useLocaleChange();
   const [layoutOpen, setLayoutOpen] = useState(false);
@@ -856,6 +864,8 @@ function EventDetails({
           )}
         </div>
       </section>
+
+      {notice && <p className="ed-empty">{notice}</p>}
 
       {/* EVENT HERO */}
       <section className="ed-card ed-hero">
@@ -1363,7 +1373,6 @@ function EventDetails({
 const LIST_KEY = "rz-list";
 const SEED_KEY = "rz-seed";
 
-const keyOf = (item) => item?.id ?? item?.number ?? item?._id;
 const matchesId = (item, id) =>
   [item?.id, item?.number, item?._id].some(
     (v) => v != null && String(v) === String(id)
@@ -1392,30 +1401,73 @@ const writeStoredEvents = (next) => {
 function DetailsRoute() {
   const router = useRouter();
   const id = useSearchParams().get("id");
-  const [event, setEvent] = useState(undefined);
+  const [data, setData] = useState({ loading: true });
 
   useEffect(() => {
-    const timer = window.setTimeout(() => {
-      if (id == null) {
-        setEvent(SAMPLE_EVENT);
+    let live = true;
+
+    const load = async () => {
+      setData({ loading: true });
+
+      if (!id) {
+        setData({ error: "Event not found. Select an event from All Events." });
         return;
       }
-      const list = readStoredEvents();
-      const found = list ? list.find((item) => matchesId(item, id)) : null;
-      setEvent(found || null);
-    }, 0);
-    return () => window.clearTimeout(timer);
+
+      try {
+        const raw = unwrapEvent(await api(`/event/eventDetails/${encodeURIComponent(id)}`));
+        if (!raw?._id && !raw?.id) throw new Error("Event not found.");
+
+        const [bookings, queue] = await Promise.allSettled([
+          fetchBookings(encodeURIComponent(id)),
+          api(`/event/queueStatus/${encodeURIComponent(id)}`).then((j) =>
+            unwrapList(j).map(toBooking)
+          ),
+        ]);
+
+        if (!live) return;
+
+        setData({
+          event: toEvent(raw),
+          bookings: bookings.value || [],
+          queue: queue.value || [],
+          notice: [
+            bookings.reason && `Bookings not loaded: ${bookings.reason.message}`,
+            queue.reason && `Queue not loaded: ${queue.reason.message}`,
+          ]
+            .filter(Boolean)
+            .join(" | "),
+        });
+      } catch (e) {
+        if (live) setData({ error: e.message });
+      }
+    };
+
+    load();
+
+    return () => {
+      live = false;
+    };
   }, [id]);
 
   const goBack = () => router.push("/Events");
+  const { event } = data;
 
-  if (event === undefined) return null;
+  if (data.loading) {
+    return (
+      <div className="ed-page">
+        <div className="ed-card">
+          <p className="ed-empty">Loading event...</p>
+        </div>
+      </div>
+    );
+  }
 
   if (!event) {
     return (
       <div className="ed-page">
         <div className="ed-card">
-          <p className="ed-empty">Event not found. Select an event from All Events.</p>
+          <p className="ed-empty">{data.error}</p>
           <button type="button" className="ed-btn" onClick={goBack} style={{ marginTop: 14 }}>
             <ArrowLeft size={15} />
             Back to events
@@ -1425,37 +1477,51 @@ function DetailsRoute() {
     );
   }
 
-  const handleStatusChange = (status) => {
-    setEvent((prev) => (prev ? { ...prev, status } : prev));
-    const list = readStoredEvents();
-    if (list && id != null) {
-      writeStoredEvents(
-        list.map((item) => (matchesId(item, id) ? { ...item, status } : item))
-      );
+  const handleStatusChange = async (status) => {
+    try {
+      if (status === "Cancelled") {
+        await api(`/event/cancelEvent/${event._id}`, { method: "PUT", body: {} });
+      } else if (status === "Completed") {
+        await api(`/club/reports/event-summary/${event._id}/close`, {
+          method: "POST",
+          body: { setEndTimeToNow: true },
+        });
+      } else {
+        window.alert("Reopen is not available: the backend has no API for it yet.");
+        return;
+      }
+
+      setData((prev) => ({ ...prev, event: { ...prev.event, status } }));
+    } catch (e) {
+      window.alert(e.message);
     }
   };
 
-  const handleDelete = () => {
-    const list = readStoredEvents();
-    if (list && id != null) {
-      writeStoredEvents(list.filter((item) => !matchesId(item, id)));
+  const handleDelete = async () => {
+    try {
+      await api(`/event/deleteEvent/${event._id}`, { method: "PUT", body: {} });
+
+      const list = readStoredEvents();
+      if (list) writeStoredEvents(list.filter((item) => !matchesId(item, id)));
+
+      goBack();
+    } catch (e) {
+      window.alert(e.message);
     }
-    goBack();
   };
 
   const handleEdit = () => {
-    const editId = id ?? keyOf(event);
-    router.push(
-      editId != null
-        ? `/Events/Add?id=${encodeURIComponent(String(editId))}`
-        : "/Events/Add"
-    );
+    router.push(`/Events/Add?id=${encodeURIComponent(String(id))}`);
   };
 
   return (
     <EventDetails
-      key={id ?? "sample"}
+      key={id}
       event={event}
+      bookings={data.bookings}
+      queue={data.queue}
+      notice={data.notice}
+      fetchQr={fetchQr}
       onBack={goBack}
       onDelete={handleDelete}
       onStatusChange={handleStatusChange}

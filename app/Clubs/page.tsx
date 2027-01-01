@@ -1,53 +1,40 @@
 "use client";
 
-import { ChangeEvent, DragEvent, FocusEvent, FormEvent, useEffect, useRef, useState } from "react";
+import { ChangeEvent, DragEvent, FocusEvent, FormEvent, ReactNode, useEffect, useRef, useState } from "react";
 import {
   ArrowLeft, Building2, ChevronDown, ChevronRight, Globe, ImagePlus,
   MoreHorizontal, Pencil, Plus, ReceiptText, SlidersHorizontal, Trash2, X,
 } from "lucide-react";
 import { useAuth } from "@/Components/Auth/AuthProvider";
-import { ClubRecord as Club, saveClubs, useClubs } from "@/lib/clubStore";
 import "./Club.css";
 
+/* ---------- constants ---------- */
+
 /* Change these to the pages your public club site has */
-const MINI_SITE_SECTIONS = [
+const PAGES = [
   { key: "about", label: "About" },
   { key: "contact", label: "Contact" },
   { key: "terms", label: "Terms" },
   { key: "privacy", label: "Privacy Policy" },
 ];
 
-/* First two digits of a GSTIN are the state code */
-const GST_STATES: Record<string, string> = {
-  "01": "Jammu and Kashmir", "02": "Himachal Pradesh", "03": "Punjab",
-  "04": "Chandigarh", "05": "Uttarakhand", "06": "Haryana", "07": "Delhi",
-  "08": "Rajasthan", "09": "Uttar Pradesh", "10": "Bihar", "11": "Sikkim",
-  "12": "Arunachal Pradesh", "13": "Nagaland", "14": "Manipur",
-  "15": "Mizoram", "16": "Tripura", "17": "Meghalaya", "18": "Assam",
-  "19": "West Bengal", "20": "Jharkhand", "21": "Odisha",
-  "22": "Chhattisgarh", "23": "Madhya Pradesh", "24": "Gujarat",
-  "26": "Dadra and Nagar Haveli and Daman and Diu", "27": "Maharashtra",
-  "29": "Karnataka", "30": "Goa", "31": "Lakshadweep", "32": "Kerala",
-  "33": "Tamil Nadu", "34": "Puducherry",
-  "35": "Andaman and Nicobar Islands", "36": "Telangana",
-  "37": "Andhra Pradesh", "38": "Ladakh",
-};
+const STEPS = ["Basics", "Fees & Billing", "Gallery", "Mini-site Pages"];
 
-/* fields that live inside the "Advanced Branding" accordion */
-const ADVANCED_IDS = new Set([
-  "club-instagram", "club-body-font", "club-btn-radius",
-  "club-page-bg", "club-hero-bg", "club-footer-bg", "club-custom-css",
-]);
-
-const STEPS = [
-  [1, "Basics"],
-  [2, "Fees & Billing"],
-  [3, "Gallery"],
-  [4, "Mini-site Pages"],
+const BACKGROUNDS = [
+  { id: "club-page-bg", label: "Page Background Image", image: "pageBackgroundImage", opacity: "pageBackgroundOpacity" },
+  { id: "club-hero-bg", label: "Hero Background Image", image: "heroBackgroundImage", opacity: "heroBackgroundOpacity" },
+  { id: "club-footer-bg", label: "Footer Background Image", image: "footerBackgroundImage", opacity: "footerBackgroundOpacity" },
 ] as const;
 
+/* fields inside the "Advanced Branding" accordion */
+const ADVANCED_IDS = [
+  "club-instagram", "club-body-font", "club-btn-radius",
+  "club-page-bg", "club-hero-bg", "club-footer-bg", "club-custom-css",
+];
+
+/* ---------- types ---------- */
+
 type Img = { name: string; url: string };
-type GalleryImg = Img & { id: string };
 
 type Billing = {
   gstin: string;
@@ -58,10 +45,14 @@ type Billing = {
   state: string;
 };
 
-type Details = {
+type Form = {
+  name: string;
   slug: string;
-  logo: Img | null;
+  city: string;
+  venue: string;
+  capacity: string;
   theme: string;
+  logo: Img | null;
   instagramUrl: string;
   bodyFont: string;
   buttonRadius: string;
@@ -75,27 +66,79 @@ type Details = {
   tableMdr: string;
   tableGst: string;
   billing: Billing;
-  gallery: GalleryImg[];
+  gallery: (Img & { id: string })[];
   miniSite: Record<string, { title?: string; content?: string }>;
   status: "Active" | "Inactive";
 };
 
-type Form = Details & { name: string; city: string; venue: string; capacity: string };
-type FullClub = Club & Partial<Details>;
-type Field = [number, string, string, unknown, ((value: unknown) => string)?];
+type Club = Partial<Omit<Form, "capacity">> & {
+  id: string;
+  name: string;
+  city: string;
+  venue: string;
+  capacity: number;
+};
 
-const text = (value: unknown) => String(value ?? "").trim();
+type ImageKey = "logo" | "pageBackgroundImage" | "heroBackgroundImage" | "footerBackgroundImage";
+
+/* [step, id, label, value, extra check] */
+type Check = [number, string, string, unknown, ((value: string) => string)?];
+
+/* ---------- API ---------- */
+
+const API_URL = process.env.NEXT_PUBLIC_API_URL;
+
+type ClubPayload = { name: string; slug: string; isactive: boolean };
+
+async function api(path: string, method = "GET", body?: ClubPayload) {
+  /* use the same key your login page saves the token with */
+  const token = localStorage.getItem("accessToken");
+  const response = await fetch(`${API_URL}${path}`, {
+    method,
+    headers: {
+      "Content-Type": "application/json",
+      ...(token ? { Authorization: `Bearer ${token}` } : {}),
+    },
+    body: body ? JSON.stringify(body) : undefined,
+  });
+  const json = await response.json().catch(() => null);
+  if (!response.ok || json?.success === false) {
+    throw new Error(json?.message || `Request failed (${response.status})`);
+  }
+  return json;
+}
+
+async function fetchClubList(): Promise<Club[]> {
+  const json = await api("/club/list");
+  const list = [json, json?.data, json?.clubs, json?.data?.clubs, json?.data?.data].find(Array.isArray);
+  if (!list) throw new Error("Unexpected club list response.");
+
+  return list.map((c: Record<string, unknown>) => ({
+    id: String(c._id ?? c.id),
+    name: String(c.name ?? ""),
+    slug: String(c.slug ?? ""),
+    city: String(c.city ?? ""),
+    venue: String(c.venue ?? ""),
+    capacity: Number(c.capacity ?? 0),
+    status: c.isactive === false ? "Inactive" : "Active",
+  }));
+}
+
+/* ---------- helpers ---------- */
+
+const errorText = (error: unknown) =>
+  error instanceof Error ? error.message : "Something went wrong.";
 
 const slugify = (value: string) =>
   value.toLowerCase().replace(/[^a-z0-9]+/g, "-").replace(/^-+|-+$/g, "");
 
-const matches = (pattern: RegExp, message: string) => (value: unknown) =>
-  pattern.test(text(value)) ? "" : message;
+const pattern = (regex: RegExp, message: string) => (value: string) =>
+  regex.test(value) ? "" : message;
 
-const inPercentRange = (value: unknown) =>
+const percent = (value: string) =>
   Number(value) >= 0 && Number(value) <= 100 ? "" : "Enter a value from 0 to 100.";
 
-/* Shrinks an image before saving, so it does not fill up browser storage */
+/* Shrinks an image before saving */
 const readImage = (file: File, maxSide: number) =>
   new Promise<Img>((resolve, reject) => {
     const url = URL.createObjectURL(file);
@@ -116,14 +159,14 @@ const readImage = (file: File, maxSide: number) =>
     image.src = url;
   });
 
-const toForm = (club: FullClub | null): Form => ({
+const toForm = (club: Club | null): Form => ({
   name: club?.name ?? "",
+  slug: club?.slug ?? slugify(club?.name ?? ""),
   city: club?.city ?? "",
   venue: club?.venue ?? "",
-  capacity: club ? String(club.capacity) : "",
-  slug: club?.slug ?? slugify(club?.name ?? ""),
-  logo: club?.logo ?? null,
+  capacity: club?.capacity ? String(club.capacity) : "",
   theme: club?.theme ?? "Dark",
+  logo: club?.logo ?? null,
   instagramUrl: club?.instagramUrl ?? "",
   bodyFont: club?.bodyFont ?? "Inter",
   buttonRadius: club?.buttonRadius ?? "8px",
@@ -144,19 +187,7 @@ const toForm = (club: FullClub | null): Form => ({
   status: club?.status ?? "Active",
 });
 
-function FieldError({ id, message }: { id: string; message?: string }) {
-  if (!message) return null;
-  return (
-    <small className="cl-error" id={`${id}-error`}>
-      {message}
-    </small>
-  );
-}
-
-const Star = () => <b aria-hidden="true"> *</b>;
-
-/* Stops Safari contact AutoFill and password managers from adding icons in a box.
-   Safari ignores autocomplete="off" but skips fields whose name contains "search". */
+/* Stops browser AutoFill and password managers from adding icons */
 const noAutofill = (key: string) => ({
   name: `${key}-search`,
   autoComplete: "off",
@@ -166,7 +197,36 @@ const noAutofill = (key: string) => ({
   "data-form-type": "other",
 });
 
-/* Image selection: click or drop a file, see the preview, change or remove it */
+/* ---------- small components ---------- */
+
+const Star = () => <b aria-hidden="true"> *</b>;
+
+function FieldError({ id, message }: { id: string; message?: string }) {
+  if (!message) return null;
+  return <small className="cl-error" id={`${id}-error`}>{message}</small>;
+}
+
+/* label + control + hint + error */
+function Field({
+  id, label, error, hint, full, children,
+}: {
+  id: string;
+  label: string;
+  error?: string;
+  hint?: string;
+  full?: boolean;
+  children: ReactNode;
+}) {
+  return (
+    <div className={`cl-field${full ? " cl-full" : ""}`}>
+      <label htmlFor={id}>{label}<Star /></label>
+      {children}
+      {hint && <small>{hint}</small>}
+      <FieldError id={id} message={error} />
+    </div>
+  );
+}
+
 function ImagePicker({
   id, label, image, opacity = 1, variant, error, onSelect, onRemove,
 }: {
@@ -199,10 +259,7 @@ function ImagePicker({
       <label
         className={`cl-picker${over ? " is-over" : ""}${error ? " has-error" : ""}`}
         htmlFor={id}
-        onDragOver={(e) => {
-          e.preventDefault();
-          setOver(true);
-        }}
+        onDragOver={(e) => { e.preventDefault(); setOver(true); }}
         onDragLeave={() => setOver(false)}
         onDrop={drop}
       >
@@ -214,16 +271,9 @@ function ImagePicker({
             {variant === "wide" && "Click or drop an image"}
           </span>
         )}
-        <input
-          accept="image/*"
-          aria-invalid={error ? true : undefined}
-          aria-required="true"
+        <input accept="image/*" aria-required="true" aria-invalid={error ? true : undefined}
           aria-describedby={error ? `${id}-error` : undefined}
-          className="cl-hidden-input"
-          id={id}
-          onChange={change}
-          type="file"
-        />
+          className="cl-hidden-input" id={id} onChange={change} type="file" />
       </label>
 
       <div className="cl-image-actions">
@@ -242,123 +292,82 @@ function ImagePicker({
   );
 }
 
-function BackgroundField({
-  id, label, image, opacity, error, onSelect, onRemove, onOpacity,
-}: {
-  id: string;
-  label: string;
-  image: Img | null;
-  opacity: number;
-  error?: string;
-  onSelect: (file: File) => void;
-  onRemove: () => void;
-  onOpacity: (value: number) => void;
-}) {
-  const percent = Math.round(opacity * 100);
-
-  return (
-    <div className="cl-field">
-      <label htmlFor={id}>{label}<Star /></label>
-      <ImagePicker id={id} label={label} image={image} opacity={opacity} variant="wide"
-        error={error} onSelect={onSelect} onRemove={onRemove} />
-      <FieldError id={id} message={error} />
-
-      <div className="cl-opacity-head">
-        <label htmlFor={`${id}-opacity`}>Background Opacity</label>
-        <span>{percent}%</span>
-      </div>
-      <input
-        id={`${id}-opacity`}
-        max="100"
-        min="0"
-        onChange={(e) => onOpacity(Number(e.target.value) / 100)}
-        type="range"
-        value={percent}
-      />
-      <small>0% hides the image, 100% shows it fully.</small>
-    </div>
-  );
-}
-
 function SectionHead({
-  icon: Icon, title, text: subtitle, children,
+  icon: Icon, title, text, children,
 }: {
   icon: typeof Building2;
   title: string;
   text: string;
-  children?: React.ReactNode;
+  children?: ReactNode;
 }) {
   return (
     <div className="cl-section-head">
-      <div aria-hidden="true" className="cl-section-icon">
-        <Icon size={18} />
-      </div>
+      <div aria-hidden="true" className="cl-section-icon"><Icon size={18} /></div>
       <div className="cl-grow">
         <h3>{title}</h3>
-        <p>{subtitle}</p>
+        <p>{text}</p>
       </div>
       {children}
     </div>
   );
 }
 
+/* ---------- create / edit form ---------- */
+
 function ClubEditor({
   club, takenSlugs, onClose, onSave,
 }: {
-  club: FullClub | null;
+  club: Club | null;
   takenSlugs: string[];
   onClose: () => void;
-  onSave: (form: Form) => boolean;
+  onSave: (form: Form) => Promise<string>;
 }) {
   const isNew = club === null;
   const [form, setForm] = useState<Form>(() => toForm(club));
   const [step, setStep] = useState(1);
   const [advancedOpen, setAdvancedOpen] = useState(false);
-  const [pageKey, setPageKey] = useState(MINI_SITE_SECTIONS[0].key);
+  const [pageKey, setPageKey] = useState(PAGES[0].key);
   const [tried, setTried] = useState(false);
   const [touched, setTouched] = useState<Record<string, boolean>>({});
   const [checked, setChecked] = useState<Record<number, boolean>>({});
   const [pending, setPending] = useState<string | null>(null);
   const [error, setError] = useState("");
+  const [saving, setSaving] = useState(false);
   const [slugEdited, setSlugEdited] = useState(!isNew);
   const [dragIndex, setDragIndex] = useState<number | null>(null);
   const formRef = useRef<HTMLFormElement>(null);
 
+  /* ---- updates ---- */
   const update = <K extends keyof Form>(key: K, value: Form[K]) =>
     setForm((prev) => ({ ...prev, [key]: value }));
 
   const updateBilling = (patch: Partial<Billing>) =>
     setForm((prev) => ({ ...prev, billing: { ...prev.billing, ...patch } }));
 
-  const updateMiniSite = (key: string, part: "title" | "content", value: string) =>
+  const updatePage = (key: string, part: "title" | "content", value: string) =>
     setForm((prev) => ({
       ...prev,
       miniSite: { ...prev.miniSite, [key]: { ...prev.miniSite[key], [part]: value } },
     }));
 
   const changeName = (name: string) =>
-    setForm((prev) => ({
-      ...prev,
-      name,
-      slug: slugEdited ? prev.slug : slugify(name),
-      billing:
-        isNew && (prev.billing.displayName === "" || prev.billing.displayName === prev.name)
-          ? { ...prev.billing, displayName: name }
-          : prev.billing,
-    }));
+    setForm((prev) => {
+      const sameName = !prev.billing.displayName || prev.billing.displayName === prev.name;
+      return {
+        ...prev,
+        name,
+        slug: slugEdited ? prev.slug : slugify(name),
+        billing: isNew && sameName ? { ...prev.billing, displayName: name } : prev.billing,
+      };
+    });
 
-  const changeGstin = (raw: string) => {
-    const gstin = raw.toUpperCase();
-    const patch: Partial<Billing> = { gstin };
-    if (gstin.length >= 12) patch.pan = gstin.slice(2, 12);
-    const state = GST_STATES[gstin.slice(0, 2)];
-    if (state) patch.state = state;
-    updateBilling(patch);
+  /* PAN is characters 3 to 12 of the GSTIN */
+  const changeGstin = (value: string) => {
+    const gstin = value.toUpperCase();
+    updateBilling(gstin.length >= 12 ? { gstin, pan: gstin.slice(2, 12) } : { gstin });
   };
 
   /* ---- images ---- */
-  type ImageKey = "logo" | "pageBackgroundImage" | "heroBackgroundImage" | "footerBackgroundImage";
-
   const selectImage = (key: ImageKey, maxSide: number) => async (file: File) => {
     if (!file.type.startsWith("image/")) {
       setError(`${file.name} is not an image. Please choose an image file.`);
@@ -372,21 +381,13 @@ function ClubEditor({
     }
   };
 
-  const removeImage = (key: ImageKey) => update(key, null);
-
   const addGallery = async (event: ChangeEvent<HTMLInputElement>) => {
-    const input = event.target;
-    const files = Array.from(input.files ?? []).slice(0, 10 - form.gallery.length);
-    input.value = "";
+    const files = Array.from(event.target.files ?? []).slice(0, 10 - form.gallery.length);
+    event.target.value = "";
     try {
       const images = await Promise.all(files.map((file) => readImage(file, 1200)));
-      setForm((prev) => ({
-        ...prev,
-        gallery: [
-          ...prev.gallery,
-          ...images.map((img, i) => ({ ...img, id: `${Date.now()}-${i}` })),
-        ].slice(0, 10),
-      }));
+      const added = images.map((img, i) => ({ ...img, id: `${Date.now()}-${i}` }));
+      setForm((prev) => ({ ...prev, gallery: [...prev.gallery, ...added].slice(0, 10) }));
       setError("");
     } catch {
       setError("One of the images could not be read. Please try again.");
@@ -395,101 +396,91 @@ function ClubEditor({
 
   const dropGallery = (target: number) => {
     if (dragIndex === null || dragIndex === target) return;
-    setForm((prev) => {
-      const gallery = [...prev.gallery];
-      const [moved] = gallery.splice(dragIndex, 1);
-      gallery.splice(target, 0, moved);
-      return { ...prev, gallery };
-    });
+    const gallery = [...form.gallery];
+    const [moved] = gallery.splice(dragIndex, 1);
+    gallery.splice(target, 0, moved);
+    update("gallery", gallery);
     setDragIndex(null);
   };
 
-  /* ---- every field is required: drives counters, ticks and messages ---- */
-  const slugFormat = matches(
-    /^[a-z0-9]+(-[a-z0-9]+)*$/,
-    "Use lowercase letters, numbers and single hyphens.",
-  );
+  /* ---- checks: every field is required ---- */
+  const slugFormat = pattern(/^[a-z0-9]+(-[a-z0-9]+)*$/, "Use lowercase letters, numbers and single hyphens.");
 
-  /* [section, id, label, value, format check] */
-  const fields: Field[] = [
+  const checks: Check[] = [
     [1, "club-name", "Club Name", form.name],
     [1, "club-slug", "URL Slug", form.slug,
-      (value) => slugFormat(value) || (takenSlugs.includes(text(value)) ? "This URL is already used." : "")],
+      (v) => slugFormat(v) || (takenSlugs.includes(v) ? "This URL is already used." : "")],
     [1, "club-city", "City", form.city],
     [1, "club-venue", "Venue", form.venue],
     [1, "club-capacity", "Capacity", form.capacity,
-      (value) => (Number(value) >= 1 ? "" : "Capacity must be 1 or more.")],
-    [1, "club-logo", "Club Logo", form.logo],
+      (v) => (Number(v) >= 1 ? "" : "Capacity must be 1 or more.")],
     [1, "club-theme", "Theme", form.theme],
+    [1, "club-logo", "Club Logo", form.logo],
     [1, "club-instagram", "Instagram URL", form.instagramUrl,
-      matches(/^https:\/\/(www\.)?instagram\.com\/[^\s]+$/i, "Enter a link like https://www.instagram.com/yourclub")],
+      pattern(/^https:\/\/(www\.)?instagram\.com\/\S+$/i, "Enter a link like https://www.instagram.com/yourclub")],
     [1, "club-body-font", "Body Font Family", form.bodyFont],
     [1, "club-btn-radius", "Button Border Radius", form.buttonRadius],
-    [1, "club-page-bg", "Page Background Image", form.pageBackgroundImage],
-    [1, "club-hero-bg", "Hero Background Image", form.heroBackgroundImage],
-    [1, "club-footer-bg", "Footer Background Image", form.footerBackgroundImage],
+    ...BACKGROUNDS.map((bg): Check => [1, bg.id, bg.label, form[bg.image]]),
     [1, "club-custom-css", "Custom CSS", form.customCss],
-    [2, "club-mdr", "Table MDR %", form.tableMdr, inPercentRange],
-    [2, "club-gst", "Table GST %", form.tableGst, inPercentRange],
+    [2, "club-mdr", "Table MDR %", form.tableMdr, percent],
+    [2, "club-gst", "Table GST %", form.tableGst, percent],
     [2, "billing-gstin", "GSTIN", form.billing.gstin,
-      matches(/^\d{2}[A-Z]{5}\d{4}[A-Z][1-9A-Z]Z[0-9A-Z]$/, "Enter a valid 15-character GSTIN.")],
+      pattern(/^\d{2}[A-Z]{5}\d{4}[A-Z][1-9A-Z]Z[0-9A-Z]$/, "Enter a valid 15-character GSTIN.")],
     [2, "billing-pan", "PAN", form.billing.pan,
-      matches(/^[A-Z]{5}\d{4}[A-Z]$/, "PAN looks like ABCDE1234F.")],
+      pattern(/^[A-Z]{5}\d{4}[A-Z]$/, "PAN looks like ABCDE1234F.")],
     [2, "billing-display-name", "Club Display Name", form.billing.displayName],
     [2, "billing-legal-name", "Legal Business Name", form.billing.legalName],
     [2, "billing-address", "Registered Address", form.billing.address],
     [2, "billing-state", "State", form.billing.state],
-    [3, "club-gallery", "Branding Gallery", form.gallery.length ? "yes" : ""],
-    ...MINI_SITE_SECTIONS.flatMap((page): Field[] => [
+    [3, "club-gallery", "Branding Gallery", form.gallery.length || ""],
+    ...PAGES.flatMap((page): Check[] => [
       [4, `page-${page.key}-title`, `${page.label} title`, form.miniSite[page.key]?.title],
       [4, `page-${page.key}-content`, `${page.label} content`, form.miniSite[page.key]?.content],
     ]),
   ];
 
-  const problems = fields
-    .map(([section, id, label, value, check]) => ({
-      section,
-      id,
-      label,
-      message: text(value) === "" ? `${label} is required.` : check?.(value) || "",
-    }))
-    .filter((item) => item.message);
-  const problemById: Record<string, string> = Object.fromEntries(
-    problems.map((p) => [p.id, p.message]),
-  );
+  const problems = checks
+    .map(([section, id, label, raw, check]) => {
+      const value = String(raw ?? "").trim();
+      const message = value ? check?.(value) || "" : `${label} is required.`;
+      return { section, id, label, message };
+    })
+    .filter((p) => p.message);
 
-  const sectionOf = (id: string) => fields.find((f) => f[1] === id)?.[0] ?? 1;
+  const sectionOf = (id: string) => checks.find((c) => c[1] === id)?.[0] ?? 1;
+
   const errorFor = (id: string) =>
-    tried || touched[id] || checked[sectionOf(id)] ? problemById[id] : undefined;
-  const note = (id: string) => <FieldError id={id} message={errorFor(id)} />;
+    tried || touched[id] || checked[sectionOf(id)]
+      ? problems.find((p) => p.id === id)?.message
+      : undefined;
+
   const a11y = (id: string) => ({
+    id,
     "aria-required": true,
     "aria-invalid": errorFor(id) ? true : undefined,
     "aria-describedby": errorFor(id) ? `${id}-error` : undefined,
   });
 
-  const total = (section: number) => fields.filter((f) => f[0] === section).length;
+  const total = (section: number) => checks.filter((c) => c[0] === section).length;
   const left = (section: number) => problems.filter((p) => p.section === section).length;
-  const progress = Math.round(((fields.length - problems.length) / fields.length) * 100);
-  const advancedLeft = problems.filter((p) => ADVANCED_IDS.has(p.id)).length;
+  const progress = Math.round(((checks.length - problems.length) / checks.length) * 100);
+  const advancedLeft = problems.filter((p) => ADVANCED_IDS.includes(p.id)).length;
 
-  /* opens the right step or tab first, then focuses the field */
+  /* ---- navigation ---- */
   const goToField = (id: string) => {
-    const page = MINI_SITE_SECTIONS.find(
-      ({ key }) => id === `page-${key}-title` || id === `page-${key}-content`,
-    );
+    const page = PAGES.find((p) => id.startsWith(`page-${p.key}-`));
     if (page) setPageKey(page.key);
+    if (ADVANCED_IDS.includes(id)) setAdvancedOpen(true);
     setStep(sectionOf(id));
-    if (ADVANCED_IDS.has(id)) setAdvancedOpen(true);
     setPending(id);
   };
 
+  /* focus the field after its step or tab is on screen */
   useEffect(() => {
     if (!pending) return;
     const field = document.getElementById(pending);
     if (!field) return;
-    const target = field.closest(".cl-field, label") || field;
-    target.scrollIntoView({ behavior: "smooth", block: "center" });
+    (field.closest(".cl-field, label") || field).scrollIntoView({ behavior: "smooth", block: "center" });
     field.focus({ preventScroll: true });
     setPending(null);
   }, [pending, advancedOpen, pageKey, step]);
@@ -501,7 +492,6 @@ function ClubEditor({
     }
   };
 
-  /* one step on screen at a time, always starting from its top */
   const showStep = (number: number) => {
     setStep(number);
     requestAnimationFrame(() => formRef.current?.scrollIntoView({ block: "start" }));
@@ -509,31 +499,30 @@ function ClubEditor({
 
   const goNext = () => {
     const first = problems.find((p) => p.section === step);
-    if (first) {
-      setChecked((prev) => ({ ...prev, [step]: true }));
-      goToField(first.id);
-      return;
-    }
-    showStep(step + 1);
+    if (!first) return showStep(step + 1);
+    setChecked((prev) => ({ ...prev, [step]: true }));
+    goToField(first.id);
   };
 
-  const submit = (event: FormEvent) => {
+  const submit = async (event: FormEvent) => {
     event.preventDefault();
     setTried(true);
-    if (problems.length) {
-      goToField(problems[0].id);
-      return;
-    }
-    if (!onSave(form)) {
-      setError("Could not save. The images may be too large. Remove some and try again.");
+    if (problems.length) return goToField(problems[0].id);
+    if (saving) return;
+    setSaving(true);
+    setError("");
+    const message = await onSave(form);
+    if (message) {
+      setError(message);
+      setSaving(false);
     }
   };
 
   const gstRate = Number(form.tableGst) || 0;
   const mdrRate = Number(form.tableMdr) || 0;
-  const activePage =
-    MINI_SITE_SECTIONS.find((page) => page.key === pageKey) || MINI_SITE_SECTIONS[0];
-  const displayNameLocked = Boolean(club?.billing?.displayName);
+  const activePage = PAGES.find((p) => p.key === pageKey) || PAGES[0];
+  const titleId = `page-${activePage.key}-title`;
+  const contentId = `page-${activePage.key}-content`;
 
   return (
     <form className="cl-editor" noValidate autoComplete="off" ref={formRef} onBlur={handleBlur} onSubmit={submit}>
@@ -546,14 +535,8 @@ function ClubEditor({
           <p>All fields are required. Complete the four steps.</p>
         </div>
         <div className="cl-progress">
-          <div
-            aria-label="Form completion"
-            aria-valuemax={100}
-            aria-valuemin={0}
-            aria-valuenow={progress}
-            className="cl-progress-track"
-            role="progressbar"
-          >
+          <div className="cl-progress-track" role="progressbar" aria-label="Form completion"
+            aria-valuemin={0} aria-valuemax={100} aria-valuenow={progress}>
             <span style={{ width: `${progress}%` }} />
           </div>
           <strong>{progress}% complete</strong>
@@ -561,25 +544,21 @@ function ClubEditor({
       </div>
 
       <nav aria-label="Form sections" className="cl-steps">
-        {STEPS.map(([number, label]) => (
-          <button
-            aria-current={step === number ? "step" : undefined}
-            className={`cl-step${left(number) ? "" : " is-done"}`}
-            key={number}
-            onClick={() => showStep(number)}
-            type="button"
-          >
-            <span className="cl-step-mark">{left(number) ? number : "✓"}</span>
-            <span>
-              <strong>{label}</strong>
-              <small>
-                {left(number)
-                  ? `${total(number) - left(number)} of ${total(number)} filled`
-                  : "Complete"}
-              </small>
-            </span>
-          </button>
-        ))}
+        {STEPS.map((label, i) => {
+          const number = i + 1;
+          const remaining = left(number);
+          return (
+            <button key={label} type="button" onClick={() => showStep(number)}
+              aria-current={step === number ? "step" : undefined}
+              className={`cl-step${remaining ? "" : " is-done"}`}>
+              <span className="cl-step-mark">{remaining ? number : "✓"}</span>
+              <span>
+                <strong>{label}</strong>
+                <small>{remaining ? `${total(number) - remaining} of ${total(number)} filled` : "Complete"}</small>
+              </span>
+            </button>
+          );
+        })}
       </nav>
 
       {error && <div className="cl-banner" role="alert">{error}</div>}
@@ -591,67 +570,51 @@ function ClubEditor({
             <SectionHead icon={Building2} title="Club Identity" text="Public profile, logo and theme." />
 
             <div className="cl-grid">
-              <div className="cl-field">
-                <label htmlFor="club-name">Club Name<Star /></label>
-                <input {...a11y("club-name")} {...noAutofill("club-name")} id="club-name" type="text" placeholder="e.g. Bandra Gymkhana"
+              <Field id="club-name" label="Club Name" error={errorFor("club-name")}>
+                <input {...a11y("club-name")} {...noAutofill("club-name")} type="text" placeholder="e.g. Bandra Gymkhana"
                   value={form.name} onChange={(e) => changeName(e.target.value)} />
-                {note("club-name")}
-              </div>
+              </Field>
 
-              <div className="cl-field">
-                <label htmlFor="club-slug">URL Slug<Star /></label>
-                <input {...a11y("club-slug")} id="club-slug" type="text" placeholder="e.g. bandra-gymkhana"
-                  value={form.slug}
+              <Field id="club-slug" label="URL Slug" error={errorFor("club-slug")}
+                hint={`Public URL preview: /clubs/${form.slug || "your-club-slug"}`}>
+                <input {...a11y("club-slug")} type="text" placeholder="e.g. bandra-gymkhana" value={form.slug}
                   onChange={(e) => {
                     setSlugEdited(true);
                     update("slug", e.target.value.toLowerCase().replace(/\s+/g, "-"));
                   }} />
-                <small>Public URL preview: /clubs/{form.slug || "your-club-slug"}</small>
-                {note("club-slug")}
-              </div>
+              </Field>
 
-              <div className="cl-field">
-                <label htmlFor="club-city">City<Star /></label>
-                <input {...a11y("club-city")} {...noAutofill("club-city")} id="club-city" type="text" value={form.city}
-                  onChange={(e) => update("city", e.target.value)} />
-                {note("club-city")}
-              </div>
+              <Field id="club-city" label="City" error={errorFor("club-city")}>
+                <input {...a11y("club-city")} {...noAutofill("club-city")} type="text"
+                  value={form.city} onChange={(e) => update("city", e.target.value)} />
+              </Field>
 
-              <div className="cl-field">
-                <label htmlFor="club-venue">Venue<Star /></label>
-                <input {...a11y("club-venue")} {...noAutofill("club-venue")} id="club-venue" type="text" value={form.venue}
-                  onChange={(e) => update("venue", e.target.value)} />
-                {note("club-venue")}
-              </div>
+              <Field id="club-venue" label="Venue" error={errorFor("club-venue")}>
+                <input {...a11y("club-venue")} {...noAutofill("club-venue")} type="text"
+                  value={form.venue} onChange={(e) => update("venue", e.target.value)} />
+              </Field>
 
-              <div className="cl-field">
-                <label htmlFor="club-capacity">Capacity<Star /></label>
-                <input {...a11y("club-capacity")} id="club-capacity" type="number" min="1" value={form.capacity}
-                  onChange={(e) => update("capacity", e.target.value)} />
-                {note("club-capacity")}
-              </div>
+              <Field id="club-capacity" label="Capacity" error={errorFor("club-capacity")}>
+                <input {...a11y("club-capacity")} type="number" min="1"
+                  value={form.capacity} onChange={(e) => update("capacity", e.target.value)} />
+              </Field>
 
-              <div className="cl-field">
-                <label htmlFor="club-theme">Theme<Star /></label>
-                <input {...a11y("club-theme")} id="club-theme" type="text" value={form.theme}
-                  onChange={(e) => update("theme", e.target.value)} />
-                {note("club-theme")}
-              </div>
+              <Field id="club-theme" label="Theme" error={errorFor("club-theme")}>
+                <input {...a11y("club-theme")} type="text"
+                  value={form.theme} onChange={(e) => update("theme", e.target.value)} />
+              </Field>
 
-              <div className="cl-field cl-full">
-                <label htmlFor="club-logo">Club Logo<Star /></label>
+              <Field id="club-logo" label="Club Logo" error={errorFor("club-logo")} full>
                 <ImagePicker id="club-logo" label="Club logo" image={form.logo} variant="logo"
-                  error={errorFor("club-logo")}
-                  onSelect={selectImage("logo", 600)}
-                  onRemove={() => removeImage("logo")} />
-                {note("club-logo")}
-              </div>
+                  error={errorFor("club-logo")} onSelect={selectImage("logo", 600)}
+                  onRemove={() => update("logo", null)} />
+              </Field>
             </div>
 
             {/* ADVANCED BRANDING */}
             <div className="cl-accordion">
               <button aria-expanded={advancedOpen} className="cl-accordion-btn" type="button"
-                onClick={() => setAdvancedOpen((prev) => !prev)}>
+                onClick={() => setAdvancedOpen(!advancedOpen)}>
                 <span>
                   <SlidersHorizontal size={16} />
                   Advanced Branding
@@ -663,63 +626,56 @@ function ClubEditor({
               {advancedOpen && (
                 <div className="cl-accordion-body">
                   <div className="cl-grid">
-                    <div className="cl-field cl-full">
-                      <label htmlFor="club-instagram">Instagram URL<Star /></label>
-                      <input {...a11y("club-instagram")} id="club-instagram" type="url"
-                        placeholder="https://www.instagram.com/yourclub" value={form.instagramUrl}
-                        onChange={(e) => update("instagramUrl", e.target.value)} />
-                      {note("club-instagram")}
-                    </div>
+                    <Field id="club-instagram" label="Instagram URL" error={errorFor("club-instagram")} full>
+                      <input {...a11y("club-instagram")} type="url" placeholder="https://www.instagram.com/yourclub"
+                        value={form.instagramUrl} onChange={(e) => update("instagramUrl", e.target.value)} />
+                    </Field>
 
-                    <div className="cl-field">
-                      <label htmlFor="club-body-font">Body Font Family<Star /></label>
-                      <input {...a11y("club-body-font")} id="club-body-font" type="text" value={form.bodyFont}
-                        onChange={(e) => update("bodyFont", e.target.value)} />
-                      {note("club-body-font")}
-                    </div>
+                    <Field id="club-body-font" label="Body Font Family" error={errorFor("club-body-font")}>
+                      <input {...a11y("club-body-font")} type="text"
+                        value={form.bodyFont} onChange={(e) => update("bodyFont", e.target.value)} />
+                    </Field>
 
-                    <div className="cl-field">
-                      <label htmlFor="club-btn-radius">Button Border Radius<Star /></label>
-                      <input {...a11y("club-btn-radius")} id="club-btn-radius" type="text" value={form.buttonRadius}
-                        onChange={(e) => update("buttonRadius", e.target.value)} />
-                      {note("club-btn-radius")}
-                    </div>
+                    <Field id="club-btn-radius" label="Button Border Radius" error={errorFor("club-btn-radius")}>
+                      <input {...a11y("club-btn-radius")} type="text"
+                        value={form.buttonRadius} onChange={(e) => update("buttonRadius", e.target.value)} />
+                    </Field>
 
                     <div className="cl-bg-grid cl-full">
-                      <BackgroundField id="club-page-bg" label="Page Background Image"
-                        image={form.pageBackgroundImage} opacity={form.pageBackgroundOpacity}
-                        error={errorFor("club-page-bg")}
-                        onSelect={selectImage("pageBackgroundImage", 1600)}
-                        onRemove={() => removeImage("pageBackgroundImage")}
-                        onOpacity={(value) => update("pageBackgroundOpacity", value)} />
-                      <BackgroundField id="club-hero-bg" label="Hero Background Image"
-                        image={form.heroBackgroundImage} opacity={form.heroBackgroundOpacity}
-                        error={errorFor("club-hero-bg")}
-                        onSelect={selectImage("heroBackgroundImage", 1600)}
-                        onRemove={() => removeImage("heroBackgroundImage")}
-                        onOpacity={(value) => update("heroBackgroundOpacity", value)} />
-                      <BackgroundField id="club-footer-bg" label="Footer Background Image"
-                        image={form.footerBackgroundImage} opacity={form.footerBackgroundOpacity}
-                        error={errorFor("club-footer-bg")}
-                        onSelect={selectImage("footerBackgroundImage", 1600)}
-                        onRemove={() => removeImage("footerBackgroundImage")}
-                        onOpacity={(value) => update("footerBackgroundOpacity", value)} />
+                      {BACKGROUNDS.map((bg) => {
+                        const value = Math.round(form[bg.opacity] * 100);
+                        return (
+                          <div className="cl-field" key={bg.id}>
+                            <label htmlFor={bg.id}>{bg.label}<Star /></label>
+                            <ImagePicker id={bg.id} label={bg.label} image={form[bg.image]}
+                              opacity={form[bg.opacity]} variant="wide" error={errorFor(bg.id)}
+                              onSelect={selectImage(bg.image, 1600)}
+                              onRemove={() => update(bg.image, null)} />
+                            <FieldError id={bg.id} message={errorFor(bg.id)} />
+
+                            <div className="cl-opacity-head">
+                              <label htmlFor={`${bg.id}-opacity`}>Background Opacity</label>
+                              <span>{value}%</span>
+                            </div>
+                            <input id={`${bg.id}-opacity`} type="range" min="0" max="100" value={value}
+                              onChange={(e) => update(bg.opacity, Number(e.target.value) / 100)} />
+                            <small>0% hides the image, 100% shows it fully.</small>
+                          </div>
+                        );
+                      })}
                     </div>
 
-                    <div className="cl-field cl-full">
-                      <label htmlFor="club-custom-css">Custom CSS<Star /></label>
-                      <textarea {...a11y("club-custom-css")} className="cl-code" id="club-custom-css" rows={7}
-                        spellCheck={false} value={form.customCss}
-                        onChange={(e) => update("customCss", e.target.value)} />
-                      {note("club-custom-css")}
-                    </div>
+                    <Field id="club-custom-css" label="Custom CSS" error={errorFor("club-custom-css")} full>
+                      <textarea {...a11y("club-custom-css")} className="cl-code" rows={7} spellCheck={false}
+                        value={form.customCss} onChange={(e) => update("customCss", e.target.value)} />
+                    </Field>
                   </div>
                 </div>
               )}
             </div>
           </section>
 
-          {/* STEP 2: TABLE FEES & BILLING */}
+          {/* STEP 2: FEES & BILLING */}
           <section className="cl-card" hidden={step !== 2}>
             <SectionHead icon={ReceiptText} title="Fees & Billing"
               text="Used for table bookings and GST invoices. Billing details are not shown on your public website." />
@@ -727,86 +683,67 @@ function ClubEditor({
             <div className="cl-fees">
               <h4>Table Booking Fees</h4>
               <div className="cl-grid">
-                <div className="cl-field">
-                  <label htmlFor="club-mdr">Table MDR %<Star /></label>
-                  <input {...a11y("club-mdr")} id="club-mdr" type="number" min="0" step="0.01" placeholder="1.75"
+                <Field id="club-mdr" label="Table MDR %" error={errorFor("club-mdr")}
+                  hint="Applies to every table booking for this club.">
+                  <input {...a11y("club-mdr")} type="number" min="0" step="0.01" placeholder="1.75"
                     value={form.tableMdr} onChange={(e) => update("tableMdr", e.target.value)} />
-                  <small>Applies to every table booking for this club.</small>
-                  {note("club-mdr")}
-                </div>
+                </Field>
 
-                <div className="cl-field">
-                  <label htmlFor="club-gst">Table GST % (Included In Table Price)<Star /></label>
-                  <input {...a11y("club-gst")} id="club-gst" type="number" min="0" step="0.1" placeholder="5"
+                <Field id="club-gst" label="Table GST % (Included In Table Price)" error={errorFor("club-gst")}
+                  hint="Already inside the table price, not added on top.">
+                  <input {...a11y("club-gst")} type="number" min="0" step="0.1" placeholder="5"
                     value={form.tableGst} onChange={(e) => update("tableGst", e.target.value)} />
-                  <small>Already inside the table price, not added on top.</small>
-                  {note("club-gst")}
-                </div>
+                </Field>
               </div>
               <p className="cl-example">
                 Example: on a ₹1,000 table, GST inside the price is ₹
-                {((1000 * gstRate) / (100 + gstRate)).toFixed(2)} and MDR is ₹
-                {(10 * mdrRate).toFixed(2)}.
+                {((1000 * gstRate) / (100 + gstRate)).toFixed(2)} and MDR is ₹{(10 * mdrRate).toFixed(2)}.
               </p>
             </div>
 
             <div className="cl-grid">
-              <div className="cl-field">
-                <label htmlFor="billing-gstin">GSTIN<Star /></label>
-                <input {...a11y("billing-gstin")} id="billing-gstin" type="text" maxLength={15}
+              <Field id="billing-gstin" label="GSTIN" error={errorFor("billing-gstin")}
+                hint="15 characters. PAN fills in from this.">
+                <input {...a11y("billing-gstin")} type="text" maxLength={15}
                   value={form.billing.gstin} onChange={(e) => changeGstin(e.target.value)} />
-                <small>15 characters. PAN and State fill in from this.</small>
-                {note("billing-gstin")}
-              </div>
+              </Field>
 
-              <div className="cl-field">
-                <label htmlFor="billing-pan">PAN<Star /></label>
-                <input {...a11y("billing-pan")} id="billing-pan" type="text" maxLength={10}
-                  value={form.billing.pan}
+              <Field id="billing-pan" label="PAN" error={errorFor("billing-pan")} hint="10 characters, uppercase.">
+                <input {...a11y("billing-pan")} type="text" maxLength={10} value={form.billing.pan}
                   onChange={(e) => updateBilling({ pan: e.target.value.toUpperCase() })} />
-                <small>10 characters, uppercase.</small>
-                {note("billing-pan")}
-              </div>
+              </Field>
 
-              <div className="cl-field">
-                <label htmlFor="billing-display-name">Club Display Name<Star /></label>
-                <input {...a11y("billing-display-name")} {...noAutofill("billing-display-name")} id="billing-display-name" type="text"
-                  disabled={displayNameLocked} placeholder="Auto-filled from Club Name"
+              <Field id="billing-display-name" label="Club Display Name" error={errorFor("billing-display-name")}
+                hint="Cannot be changed after the club is created.">
+                <input {...a11y("billing-display-name")} {...noAutofill("billing-display-name")} type="text"
+                  disabled={Boolean(club?.billing?.displayName)} placeholder="Auto-filled from Club Name"
                   value={form.billing.displayName}
                   onChange={(e) => updateBilling({ displayName: e.target.value })} />
-                <small>Cannot be changed after the club is created.</small>
-                {note("billing-display-name")}
-              </div>
+              </Field>
 
-              <div className="cl-field">
-                <label htmlFor="billing-legal-name">Legal Business Name<Star /></label>
-                <input {...a11y("billing-legal-name")} {...noAutofill("billing-legal-name")} id="billing-legal-name" type="text"
+              <Field id="billing-legal-name" label="Legal Business Name" error={errorFor("billing-legal-name")}
+                hint="As on GST registration.">
+                <input {...a11y("billing-legal-name")} {...noAutofill("billing-legal-name")} type="text"
                   placeholder="Registered legal name" value={form.billing.legalName}
                   onChange={(e) => updateBilling({ legalName: e.target.value })} />
-                <small>As on GST registration.</small>
-                {note("billing-legal-name")}
-              </div>
+              </Field>
 
-              <div className="cl-field cl-full">
-                <label htmlFor="billing-address">Registered Address<Star /></label>
-                <textarea {...a11y("billing-address")} {...noAutofill("billing-address")} id="billing-address" rows={3}
+              <Field id="billing-address" label="Registered Address" error={errorFor("billing-address")} full>
+                <textarea {...a11y("billing-address")} {...noAutofill("billing-address")} rows={3}
                   value={form.billing.address}
                   onChange={(e) => updateBilling({ address: e.target.value })} />
-                {note("billing-address")}
-              </div>
+              </Field>
 
-              <div className="cl-field cl-full">
-                <label htmlFor="billing-state">State<Star /></label>
-                <input {...a11y("billing-state")} {...noAutofill("billing-state")} id="billing-state" type="text" placeholder="e.g. Maharashtra"
-                  value={form.billing.state}
+              <Field id="billing-state" label="State" error={errorFor("billing-state")}
+                hint="Place of supply for GST invoices." full>
+                <input {...a11y("billing-state")} {...noAutofill("billing-state")} type="text"
+                  placeholder="e.g. Maharashtra" value={form.billing.state}
                   onChange={(e) => updateBilling({ state: e.target.value })} />
-                <small>Place of supply for GST invoices.</small>
-                {note("billing-state")}
-              </div>
+              </Field>
             </div>
           </section>
 
-          {/* STEP 3: BRANDING GALLERY */}
+          {/* STEP 3: GALLERY */}
           <section className="cl-card" hidden={step !== 3}>
             <SectionHead icon={ImagePlus} title="Branding Gallery"
               text="At least 1 and up to 10 images for your public club page. Drag to reorder.">
@@ -837,50 +774,42 @@ function ClubEditor({
             <label className={`cl-secondary cl-add-images${form.gallery.length >= 10 ? " is-disabled" : ""}`}>
               <ImagePlus size={16} />
               Add Images
-              <input {...a11y("club-gallery")} accept="image/*" className="cl-hidden-input" id="club-gallery"
-                disabled={form.gallery.length >= 10} multiple onChange={addGallery} type="file" />
+              <input {...a11y("club-gallery")} accept="image/*" className="cl-hidden-input" type="file" multiple
+                disabled={form.gallery.length >= 10} onChange={addGallery} />
             </label>
-            {note("club-gallery")}
+            <FieldError id="club-gallery" message={errorFor("club-gallery")} />
           </section>
 
           {/* STEP 4: MINI-SITE PAGES */}
           <section className="cl-card" hidden={step !== 4}>
-            <SectionHead icon={Globe} title="Mini-site Pages"
-              text="Choose a page, then write its title and content." />
+            <SectionHead icon={Globe} title="Mini-site Pages" text="Choose a page, then write its title and content." />
 
             <div className="cl-tabs">
-              {MINI_SITE_SECTIONS.map((page) => {
-                const filled =
-                  !problemById[`page-${page.key}-title`] && !problemById[`page-${page.key}-content`];
+              {PAGES.map((page) => {
+                const filled = !problems.some((p) => p.id.startsWith(`page-${page.key}-`));
                 return (
                   <button aria-pressed={page.key === activePage.key} key={page.key} type="button"
                     className={`cl-tab${tried && !filled ? " has-error" : ""}`}
                     onClick={() => setPageKey(page.key)}>
-                    {filled ? "✓ " : ""}
-                    {page.label}
+                    {filled ? "✓ " : ""}{page.label}
                   </button>
                 );
               })}
             </div>
 
             <div className="cl-grid" key={activePage.key}>
-              <div className="cl-field cl-full">
-                <label htmlFor={`page-${activePage.key}-title`}>Page Title<Star /></label>
-                <input {...a11y(`page-${activePage.key}-title`)} id={`page-${activePage.key}-title`}
-                  type="text" placeholder="Page Title"
+              <Field id={titleId} label="Page Title" error={errorFor(titleId)} full>
+                <input {...a11y(titleId)} type="text" placeholder="Page Title"
                   value={form.miniSite[activePage.key]?.title ?? ""}
-                  onChange={(e) => updateMiniSite(activePage.key, "title", e.target.value)}
+                  onChange={(e) => updatePage(activePage.key, "title", e.target.value)}
                   onKeyDown={(e) => e.key === "Enter" && e.preventDefault()} />
-                {note(`page-${activePage.key}-title`)}
-              </div>
-              <div className="cl-field cl-full">
-                <label htmlFor={`page-${activePage.key}-content`}>Page Content<Star /></label>
-                <textarea {...a11y(`page-${activePage.key}-content`)} id={`page-${activePage.key}-content`}
-                  rows={7} placeholder="Page Content"
+              </Field>
+
+              <Field id={contentId} label="Page Content" error={errorFor(contentId)} full>
+                <textarea {...a11y(contentId)} rows={7} placeholder="Page Content"
                   value={form.miniSite[activePage.key]?.content ?? ""}
-                  onChange={(e) => updateMiniSite(activePage.key, "content", e.target.value)} />
-                {note(`page-${activePage.key}-content`)}
-              </div>
+                  onChange={(e) => updatePage(activePage.key, "content", e.target.value)} />
+              </Field>
             </div>
           </section>
         </div>
@@ -903,10 +832,8 @@ function ClubEditor({
           {problems.length > 0 && (
             <div className="cl-todo">
               <strong>Still needed ({problems.length})</strong>
-              {problems.slice(0, 5).map((item) => (
-                <button key={item.id} onClick={() => goToField(item.id)} type="button">
-                  {item.label}
-                </button>
+              {problems.slice(0, 5).map((p) => (
+                <button key={p.id} onClick={() => goToField(p.id)} type="button">{p.label}</button>
               ))}
             </div>
           )}
@@ -939,8 +866,8 @@ function ClubEditor({
           </button>
         )}
         {(step === 4 || !isNew) && (
-          <button className="cl-primary" key="save" type="submit">
-            <Plus size={16} /> {isNew ? "Create Club" : "Save Club"}
+          <button className="cl-primary" disabled={saving} key="save" type="submit">
+            <Plus size={16} /> {saving ? "Saving..." : isNew ? "Create Club" : "Save Club"}
           </button>
         )}
       </div>
@@ -948,58 +875,75 @@ function ClubEditor({
   );
 }
 
+/* ---------- club list page ---------- */
+
 export default function ClubsPage() {
-  const clubs = useClubs() as FullClub[];
+  const [clubs, setClubs] = useState<Club[]>([]);
+  const [loading, setLoading] = useState(true);
+  const [loadError, setLoadError] = useState("");
+  const [search, setSearch] = useState("");
+  const [filter, setFilter] = useState("");
+  const [menuId, setMenuId] = useState<string | null>(null);
+  const [editor, setEditor] = useState<{ club: Club | null } | null>(null); // club null = new
+
   const { can, canAccessClub, isClubRestricted } = useAuth();
   const canCreate = can("clubs", "create") && !isClubRestricted;
   const canEdit = can("clubs", "edit");
   const canDelete = can("clubs", "delete") && !isClubRestricted;
-  const [search, setSearch] = useState("");
-  const [filter, setFilter] = useState("");
-  const [menuId, setMenuId] = useState<number | null>(null);
-  const [editor, setEditor] = useState<{ club: FullClub | null } | null>(null); // club null = new
 
   const needle = filter.trim().toLowerCase();
   const rows = clubs.filter(
-    (c) =>
-      canAccessClub(c.name) &&
-      `${c.name} ${c.city} ${c.venue}`.toLowerCase().includes(needle)
+    (c) => canAccessClub(c.name) && `${c.name} ${c.city} ${c.venue}`.toLowerCase().includes(needle),
   );
 
-  const openEdit = (club: FullClub) => {
-    setMenuId(null);
-    setEditor({ club });
+  const loadClubs = async () => {
+    setClubs(await fetchClubList());
+    setLoadError("");
   };
 
-  const remove = (c: FullClub) => {
+  useEffect(() => {
+    loadClubs()
+      .catch((error) => setLoadError(errorText(error)))
+      .finally(() => setLoading(false));
+  }, []);
+
+  /* the backend has no delete API, so the club is made inactive */
+  const deactivate = async (c: Club) => {
     setMenuId(null);
-    if (window.confirm(`Delete ${c.name}?`)) {
-      saveClubs(clubs.filter((x) => x.id !== c.id));
+    if (!window.confirm(`Deactivate ${c.name}?`)) return;
+    try {
+      await api(`/club/update/${c.id}`, "PUT", { name: c.name, slug: c.slug ?? "", isactive: false });
+      await loadClubs();
+    } catch (error) {
+      window.alert(errorText(error));
     }
   };
 
-  const save = (form: Form) => {
-    const id = editor?.club?.id ?? Date.now();
-    const record: FullClub = {
-      ...editor?.club,
-      ...form,
-      id,
+  /* returns an error message, or "" when saved */
+  const save = async (form: Form) => {
+    const current = editor?.club;
+    const payload: ClubPayload = {
       name: form.name.trim(),
-      city: form.city.trim(),
-      venue: form.venue.trim(),
-      capacity: Number(form.capacity),
+      slug: form.slug.trim(),
+      isactive: form.status === "Active",
     };
-    const next = editor?.club
-      ? clubs.map((c) => (c.id === id ? record : c))
-      : [...clubs, record];
 
     try {
-      saveClubs(next);
-    } catch {
-      return false;
+      if (current) await api(`/club/update/${current.id}`, "PUT", payload);
+      else await api("/club/add", "POST", payload);
+    } catch (error) {
+      return errorText(error);
     }
+
+    /* the club is saved, so a reload error is only shown on the list */
+    try {
+      await loadClubs();
+    } catch (error) {
+      setLoadError(errorText(error));
+    }
+
     setEditor(null);
-    return true;
+    return "";
   };
 
   if (editor) {
@@ -1026,23 +970,15 @@ export default function ClubsPage() {
         )}
       </div>
 
+      {loadError && <div className="cl-banner" role="alert">{loadError}</div>}
+
       <section className="cl-card">
-        <form
-          className="cl-filters"
-          onSubmit={(e) => {
-            e.preventDefault();
-            setFilter(search);
-          }}
-        >
-          <input
-            aria-label="Search clubs"
-            placeholder="Search club, city or venue"
-            value={search}
+        <form className="cl-filters" onSubmit={(e) => { e.preventDefault(); setFilter(search); }}>
+          <input aria-label="Search clubs" placeholder="Search club, city or venue" value={search}
             onChange={(e) => {
               setSearch(e.target.value);
               if (!e.target.value) setFilter("");
-            }}
-          />
+            }} />
           <button type="submit" className="cl-secondary">Apply filters</button>
         </form>
 
@@ -1063,37 +999,31 @@ export default function ClubsPage() {
                   <td><strong>{c.name}</strong></td>
                   <td>{c.city}</td>
                   <td>{c.venue}</td>
-                  <td>{c.capacity}</td>
+                  <td>{c.capacity || ""}</td>
                   <td className="cl-actions">
                     {(canEdit || canDelete) && (
-                      <>
-                        <button
-                          type="button"
-                          className="cl-icon"
-                          aria-label={`Actions for ${c.name}`}
-                          aria-expanded={menuId === c.id}
-                          onClick={() => setMenuId(menuId === c.id ? null : c.id)}
-                        >
-                          <MoreHorizontal size={18} />
-                        </button>
+                      <button type="button" className="cl-icon" aria-label={`Actions for ${c.name}`}
+                        aria-expanded={menuId === c.id}
+                        onClick={() => setMenuId(menuId === c.id ? null : c.id)}>
+                        <MoreHorizontal size={18} />
+                      </button>
+                    )}
 
-                        {menuId === c.id && (
-                          <>
-                            <div className="cl-away" onClick={() => setMenuId(null)} />
-                            <div className="cl-menu">
-                              {canEdit && (
-                                <button type="button" onClick={() => openEdit(c)}>
-                                  <Pencil size={14} /> Edit
-                                </button>
-                              )}
-                              {canDelete && (
-                                <button type="button" className="is-danger" onClick={() => remove(c)}>
-                                  <Trash2 size={14} /> Delete
-                                </button>
-                              )}
-                            </div>
-                          </>
-                        )}
+                    {menuId === c.id && (
+                      <>
+                        <div className="cl-away" onClick={() => setMenuId(null)} />
+                        <div className="cl-menu">
+                          {canEdit && (
+                            <button type="button" onClick={() => { setMenuId(null); setEditor({ club: c }); }}>
+                              <Pencil size={14} /> Edit
+                            </button>
+                          )}
+                          {canDelete && (
+                            <button type="button" className="is-danger" onClick={() => deactivate(c)}>
+                              <Trash2 size={14} /> Deactivate
+                            </button>
+                          )}
+                        </div>
                       </>
                     )}
                   </td>
@@ -1102,7 +1032,7 @@ export default function ClubsPage() {
 
               {!rows.length && (
                 <tr>
-                  <td colSpan={5} className="cl-empty">No clubs found.</td>
+                  <td colSpan={5} className="cl-empty">{loading ? "Loading clubs..." : "No clubs found."}</td>
                 </tr>
               )}
             </tbody>

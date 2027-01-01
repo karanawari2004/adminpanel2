@@ -31,7 +31,28 @@ import {
 
 import { useAuth } from "@/Components/Auth/AuthProvider";
 import { getFirstPermittedRoute, ModuleKey, Action } from "@/lib/rbac";
+import { ClubRecord, saveClubs, useClubs } from "@/lib/clubStore";
 import styles from "./sidebar.module.css";
+
+const API_URL = process.env.NEXT_PUBLIC_API_URL;
+
+/* active club names from the backend */
+async function fetchClubNames(token: string): Promise<string[]> {
+  const response = await fetch(`${API_URL}/club/list`, {
+    headers: { Authorization: `Bearer ${token}` },
+  });
+  const json = await response.json().catch(() => null);
+  if (!response.ok || json?.success === false) {
+    throw new Error(json?.message || `Request failed (${response.status})`);
+  }
+  const list = [json, json?.data, json?.clubs, json?.data?.clubs, json?.data?.data].find(Array.isArray);
+  if (!list) throw new Error("Unexpected club list response.");
+  const names: string[] = list
+    .filter((club: { isactive?: boolean }) => club.isactive !== false)
+    .map((club: { name?: string }) => String(club.name ?? ""))
+    .filter(Boolean);
+  return Array.from(new Set(names));
+}
 
 interface Club {
   _id?: string;
@@ -145,6 +166,41 @@ export default function Sidebar({
   const logoutDialog = useRef<HTMLDialogElement>(null);
 
   const sidebarRef = useRef<HTMLElement>(null);
+
+  const [apiClubs, setApiClubs] = useState<string[]>([]);
+  const signedIn = Boolean(user);
+
+  // Reload on page change and when the club menu opens, so new clubs appear
+  useEffect(() => {
+    const token = signedIn ? window.localStorage.getItem("accessToken") : null;
+    if (!token) return;
+    let cancelled = false;
+    fetchClubNames(token)
+      .then((names) => {
+        if (!cancelled) setApiClubs(names);
+      })
+      .catch((error) => console.error("Club list error:", error));
+    return () => {
+      cancelled = true;
+    };
+  }, [signedIn, pathname, clubOpen]);
+
+  // AuthProvider only selects clubs it knows, so add the missing API clubs to its list
+  const knownClubs = useClubs();
+  useEffect(() => {
+    const known = new Set(knownClubs.map((club) => club.name));
+    const missing = apiClubs.filter((name) => !known.has(name));
+    if (!missing.length) return;
+    const added = missing.map(
+      (name, index) =>
+        ({ id: Date.now() + index, name, city: "", venue: "", capacity: 0 }) as ClubRecord
+    );
+    try {
+      saveClubs([...knownClubs, ...added]);
+    } catch (error) {
+      console.error("Could not update the club list:", error);
+    }
+  }, [apiClubs, knownClubs]);
 
   /* The sidebar opens and closes only by clicking. Mouse movement does nothing. */
   const toggleDesktopSidebar = () => {
@@ -289,10 +345,7 @@ export default function Sidebar({
         }))
       : [
           { id: "", name: "All clubs" },
-          ...accessibleClubs.map((club) => ({
-            id: club.name,
-            name: club.name,
-          })),
+          ...apiClubs.map((name) => ({ id: name, name })),
         ];
 
   const selectedName =

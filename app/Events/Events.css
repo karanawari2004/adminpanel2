@@ -1132,8 +1132,9 @@ body:has(:is(.admin-events-page, .add-event-page)) {
 }
 
 :is(.admin-events-page, .add-event-page) .ev-evt:hover { background: color-mix(in srgb, var(--s) 30%, transparent); transform: translateX(2px); box-shadow: 0 6px 12px -8px var(--s); }
-:is(.admin-events-page, .add-event-page) .ev-evt span { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
-:is(.admin-events-page, .add-event-page) .ev-evt.k-past { opacity: 0.78; }
+:is(.admin-events-page, .add-event-page) .ev-evt { flex: none; height: auto; }
+:is(.admin-events-page, .add-event-page) .ev-evt span { min-width: 0; white-space: normal; overflow-wrap: anywhere; }
+:is(.admin-events-page, .add-event-page) .ev-evt.k-past { opacity: 1; }
 :is(.admin-events-page, .add-event-page) .ev-evt.k-cancelled { opacity: 0.78; text-decoration: line-through; }
 :is(.admin-events-page, .add-event-page) .ev-evt.is-extra { display: none; }
 
@@ -1170,17 +1171,22 @@ body:has(:is(.admin-events-page, .add-event-page)) {
   scrollbar-width: thin;
 }
 
+.ev-agenda > * { flex: none; }
+
 .ev-agenda h4 { display: flex; align-items: baseline; justify-content: space-between; gap: 8px; margin-bottom: 2px; color: var(--text); font-size: 1.05rem; font-weight: 500; }
 .ev-agenda h4 small { color: var(--muted); font-family: var(--rz-f-b); font-size: 0.74rem; }
 
 :is(.admin-events-page, .add-event-page) .ev-agenda-item {
   display: flex;
-  align-items: center;
+  flex: none;
+  align-items: flex-start;
   gap: 12px;
   width: 100%;
-  min-height: 0;
+  height: auto;
+  min-height: 72px;
   margin: 0;
   padding: 10px 12px 10px 10px;
+  line-height: 1.35;
   border: 1px solid var(--rz-line);
   border-left: 3px solid var(--s);
   border-radius: 16px;
@@ -1211,8 +1217,9 @@ body:has(:is(.admin-events-page, .add-event-page)) {
 .ev-agenda-date b { color: var(--text); font-family: var(--rz-f-d); font-size: 1.1rem; font-weight: 500; line-height: 1.1; }
 
 .ev-agenda-text { display: flex; flex: 1; flex-direction: column; gap: 2px; min-width: 0; }
-.ev-agenda-text strong { overflow: hidden; color: var(--text); font-size: 0.88rem; font-weight: 500; text-overflow: ellipsis; white-space: nowrap; }
-.ev-agenda-text small { overflow: hidden; color: var(--muted); font-size: 0.72rem; text-overflow: ellipsis; white-space: nowrap; }
+.ev-agenda-text strong { color: var(--text); font-size: 0.88rem; font-weight: 500; overflow-wrap: anywhere; }
+.ev-agenda-text small { color: var(--muted); font-size: 0.72rem; overflow-wrap: anywhere; }
+.ev-agenda-item > .ev-dot { margin-top: 6px; }
 .ev-agenda-empty { margin: 0; padding: 28px 4px; color: var(--muted); text-align: center; }
 
 .ev-month-undated { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; margin-top: 16px; padding-top: 14px; border-top: 1px solid var(--rz-line); color: var(--muted); font-size: 0.78rem; }
@@ -1662,6 +1669,13 @@ body:has(:is(.admin-events-page, .add-event-page)) {
 
 :is(.ev-card-poster, .ev-tile):is(.g0, .g1, .g2, .g3, .g4) { background: linear-gradient(140deg, #1b1147, #5236ED); }
 :is(.ev-card-poster, .ev-tile) img[src^="data:image/svg"] { mix-blend-mode: luminosity; }
+
+/* =========================================================
+   NEXT UP SLIDER
+========================================================= */
+.ev-spot-nav { display: flex; align-items: center; gap: 8px; margin-left: auto; }
+.ev-spot-nav span { min-width: 52px; color: var(--muted); font-size: 0.8rem; text-align: center; }
+.ev-spot-nav .ux-cal-arrow:disabled { opacity: 0.4; cursor: default; pointer-events: none; }
 
 /* =========================================================
    POPOVER POSITION GUARD (keep at the very end)

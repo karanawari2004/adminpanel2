@@ -1,6 +1,6 @@
 "use client";
 
-import { ChangeEvent, FormEvent, useEffect, useRef, useState, useSyncExternalStore } from "react";
+import { ChangeEvent, FormEvent, useEffect, useRef, useState } from "react";
 import {
   ArrowLeft, Bold, Camera, Home, ImagePlus, Italic, List, MoreHorizontal, Pencil, Plus, Power,
   Search, Trash2, Underline, X,
@@ -9,9 +9,20 @@ import { useAuth } from "@/Components/Auth/AuthProvider";
 import { clubsMatch } from "@/lib/clubStore";
 import "./Library.css";
 
-type Row = { id: number } & Record<string, string | number>;
+type Row = { id: string } & Record<string, string>;
 type TabKey = "artists" | "categories" | "genres";
 type Data = Record<TabKey, Row[]>;
+
+const EMPTY: Data = { artists: [], categories: [], genres: [] };
+
+/* Your API collection has no add / edit / delete routes for these three tabs.
+   When the backend adds them, put the path here (example: "/artist").
+   The page will then use POST path, PUT path/:id and DELETE path/:id. */
+const WRITE_API: Record<TabKey, string | null> = {
+  artists: null,
+  categories: null,
+  genres: null,
+};
 
 type Field = {
   key: string;
@@ -30,7 +41,7 @@ const TABS: {
   {
     key: "artists",
     tab: "Library",
-    title: "Library",
+    title: "Artist",
     item: "Artist",
     fields: [
       { key: "name", label: "Artist" },
@@ -63,79 +74,6 @@ const TABS: {
   },
 ];
 
-// Sample data. Change it, or replace it with your API.
-const SAMPLE: Data = {
-  artists: [
-    { id: 1, name: "Mira Sol", club: "Thalaasa", image: "", instagram: "", about: "House DJ from Goa." },
-    { id: 2, name: "Indigo Tide", club: "Goa Club", image: "", instagram: "", about: "Techno act from Mumbai." },
-    { id: 3, name: "Nova Beat", club: "Sunset Lounge", image: "", instagram: "", about: "Commercial DJ from Pune." },
-  ],
-  categories: [
-    { id: 1, name: "Music", club: "Thalaasa", description: "Live and DJ events" },
-    { id: 2, name: "Music", club: "Goa Club", description: "Live and DJ events" },
-    { id: 3, name: "Music", club: "Sunset Lounge", description: "Live and DJ events" },
-  ],
-  genres: [
-    { id: 1, name: "House", club: "Thalaasa", category: "Music" },
-    { id: 2, name: "Techno", club: "Goa Club", category: "Music" },
-    { id: 3, name: "Commercial", club: "Sunset Lounge", category: "Music" },
-  ],
-};
-
-/* data saved before clubs were added: sample rows get their sample club back */
-const withSampleClubs = <T extends { id: number; name?: unknown; club?: unknown }>(rows: T[], sample: T[]): T[] =>
-  rows.map((row) =>
-    row.club !== undefined
-      ? row
-      : { ...row, club: sample.find((s) => s.id === row.id && s.name === row.name)?.club ?? "" }
-  );
-
-const upgrade = (saved: Data): Data => ({
-  artists: withSampleClubs(saved.artists, SAMPLE.artists),
-  categories: withSampleClubs(saved.categories, SAMPLE.categories),
-  genres: withSampleClubs(saved.genres, SAMPLE.genres),
-});
-
-const STORE_KEY = "rz-library";
-
-const listeners = new Set<() => void>();
-let cachedRaw: string | null = null;
-let cachedData: Data = SAMPLE;
-
-const subscribeLibrary = (cb: () => void) => {
-  listeners.add(cb);
-  return () => {
-    listeners.delete(cb);
-  };
-};
-
-const getLibrarySnapshot = (): Data => {
-  try {
-    const raw = localStorage.getItem(STORE_KEY);
-    if (raw !== cachedRaw) {
-      cachedRaw = raw;
-      cachedData = raw ? upgrade(JSON.parse(raw) as Data) : SAMPLE;
-    }
-    return cachedData;
-  } catch {
-    return cachedData;
-  }
-};
-
-const writeLibrary = (next: Data) => {
-  cachedData = next;
-  let saved = true;
-  try {
-    const serialized = JSON.stringify(next);
-    localStorage.setItem(STORE_KEY, serialized);
-    cachedRaw = serialized;
-  } catch {
-    saved = false; // storage blocked or full: the change stays until reload
-  }
-  listeners.forEach((cb) => cb());
-  return saved;
-};
-
 const ABOUT_LIMIT = 500;
 const MAX_IMAGE_MB = 10;
 
@@ -163,7 +101,7 @@ const plainText = (html: string) =>
     .replace(/\s+/g, " ")
     .trim();
 
-/* crops to 4:3 and shrinks, so the picture fits browser storage */
+/* crops to 4:3 and shrinks, to keep the upload small */
 const cropImage = (file: File) =>
   new Promise<string>((resolve, reject) => {
     const url = URL.createObjectURL(file);
@@ -322,8 +260,9 @@ function ClubSelect({ value, names, locked, onChange }: {
 type Kind = "addon" | "preorder";
 
 type Item = {
-  id: number;
+  id: string;
   kind: Kind;
+  clubId: string;
   club: string;
   name: string;
   description: string;
@@ -334,7 +273,7 @@ type Item = {
 };
 
 type Form = {
-  club: string;
+  clubId: string;
   name: string;
   description: string;
   image: string;
@@ -343,68 +282,182 @@ type Form = {
   active: boolean;
 };
 
+type Club = { id: string; name: string };
+
 const KINDS: { key: Kind; label: string; hint: string }[] = [
   { key: "addon", label: "Add-ons", hint: "Extra items guests can add to their booking." },
   { key: "preorder", label: "Pre-order", hint: "Pre-order items guests can buy before the event." },
 ];
 
-const item = (id: number, kind: Kind, club: string, name: string, description: string, price: number): Item => ({
-  id, kind, club, name, description, price, image: "", sortOrder: 0, active: true,
+/* ---------- API ---------- */
+const API_URL = (process.env.NEXT_PUBLIC_API_URL || "").replace(/\/+$/, "");
+
+// The values the backend expects for "kind". Change here if the API rejects them.
+const API_KIND: Record<Kind, string> = { addon: "ADDON", preorder: "PREORDER" };
+
+// Must return the token saved by your login. Change the key if yours is different.
+const getToken = () =>
+  ["accessToken", "token", "authToken"]
+    .map((key) => localStorage.getItem(key) || sessionStorage.getItem(key))
+    .find(Boolean) ?? "";
+
+type Json = Record<string, unknown>;
+
+async function api(path: string, options: RequestInit = {}): Promise<unknown> {
+  if (!API_URL) throw new Error("NEXT_PUBLIC_API_URL is missing. Add it to .env and restart the app.");
+  const token = getToken();
+  const headers = new Headers(options.headers);
+  if (token) headers.set("Authorization", `Bearer ${token}`);
+  if (typeof options.body === "string") headers.set("Content-Type", "application/json");
+
+  const res = await fetch(`${API_URL}${path}`, {
+    ...options,
+    headers,
+    signal: AbortSignal.timeout(90000),
+  });
+  const body = (await res.json().catch(() => null)) as Json | null;
+
+  if (!res.ok || body?.success === false) {
+    if (res.status === 401) throw new Error("Not logged in or session expired. Please log in again.");
+    throw new Error(String(body?.message || body?.error || `Request failed (${res.status})`));
+  }
+  return body;
+}
+
+/* finds the array in replies like [..], {data: [..]} or {data: {items: [..]}} */
+const findList = (body: unknown, depth = 0): Json[] => {
+  if (Array.isArray(body)) return body as Json[];
+  if (!body || typeof body !== "object" || depth > 2) return [];
+  const o = body as Json;
+  for (const key of ["data", "items", "catalogItems", "clubs", "results", "docs"]) {
+    const list = findList(o[key], depth + 1);
+    if (list.length) return list;
+  }
+  return [];
+};
+
+const fetchClubs = async (): Promise<Club[]> =>
+  findList(await api("/club/list"))
+    .map((c) => ({
+      id: String(c._id ?? c.id ?? c.clubId ?? ""),
+      name: String(c.name ?? c.clubName ?? ""),
+    }))
+    .filter((c) => c.id && c.name);
+
+const toItem = (raw: Json, club: Club): Item => ({
+  id: String(raw._id ?? raw.id ?? ""),
+  kind: String(raw.kind ?? "").toLowerCase().includes("pre") ? "preorder" : "addon",
+  clubId: club.id,
+  club: club.name,
+  name: String(raw.name ?? ""),
+  description: String(raw.description ?? ""),
+  image: String(raw.image || raw.imageUrl || raw.image_url || ""),
+  price: Number(raw.unitPrice ?? raw.unit_price ?? raw.price ?? 0),
+  sortOrder: Number(raw.sortOrder ?? raw.sort_order ?? 0),
+  active: Boolean(raw.isactive ?? raw.isActive ?? true),
 });
 
-// Sample data. Change it, or replace it with your API.
-const CATALOG_SAMPLE: Item[] = [
-  item(1, "addon", "Thalaasa", "VIP Table", "Reserved table near the stage", 2500),
-  item(2, "addon", "Goa Club", "Welcome Drink", "One drink at entry", 300),
-  item(3, "addon", "Sunset Lounge", "Sliders", "Plate of mini burgers", 450),
-  item(4, "preorder", "Thalaasa", "Belvedere", "Premium bottle", 50000),
-  item(5, "preorder", "Thalaasa", "Blue Label", "Johnnie Walker Blue Label Blended Scotch Whisky", 40000),
-  item(6, "preorder", "Goa Club", "Ginger Ale", "Mixer", 500),
-  item(7, "preorder", "Goa Club", "Grey Goose", "Premium Vodka", 35000),
-  item(8, "preorder", "Sunset Lounge", "Jagermeister", "Premium Crafting Liquor", 55000),
-];
+const fetchItems = async (club: Club): Promise<Item[]> =>
+  findList(await api(`/club/${encodeURIComponent(club.id)}/catalog-items?includeInactive=true`))
+    .map((raw) => toItem(raw, club));
 
-/* ---------- browser storage ---------- */
-const CATALOG_KEY = "rz-catalog";
-const catalogListeners = new Set<() => void>();
-let catalogRaw: string | null = null;
-let catalogItems: Item[] = CATALOG_SAMPLE;
+/* id = null creates a new item, otherwise updates it */
+const saveItem = (id: string | null, item: Omit<Item, "id" | "club">) =>
+  api(
+    `/club/${encodeURIComponent(item.clubId)}/catalog-items${id ? `/${encodeURIComponent(id)}` : ""}`,
+    {
+      method: id ? "PUT" : "POST",
+      body: JSON.stringify({
+        kind: API_KIND[item.kind],
+        name: item.name,
+        description: item.description,
+        ...(item.image ? { image: item.image } : {}),
+        unitPrice: item.price,
+        currency: "INR",
+        isactive: item.active,
+        sortOrder: item.sortOrder,
+      }),
+    }
+  );
 
-const subscribe = (cb: () => void) => {
-  catalogListeners.add(cb);
-  return () => {
-    catalogListeners.delete(cb);
+/* uploads a picture and returns its URL */
+const uploadImage = async (dataUrl: string) => {
+  const blob = await (await fetch(dataUrl)).blob();
+  const data = new FormData();
+  data.append("image", blob, blob.type === "image/webp" ? "item.webp" : "item.png");
+
+  const body = (await api("/event/uploadImage", { method: "POST", body: data })) as Json | null;
+  const inner = (body?.data ?? body) as Json | string | null;
+  const url =
+    typeof inner === "string"
+      ? inner
+      : inner?.url ?? inner?.imageUrl ?? inner?.image ?? inner?.location ?? body?.url;
+  if (typeof url !== "string" || !url) throw new Error("Image uploaded, but no URL came back.");
+  return url;
+};
+
+const message = (err: unknown) =>
+  err instanceof Error && err.name === "TimeoutError"
+    ? "The server did not answer in time. Please reload the page."
+    : err instanceof TypeError
+    ? "Could not reach the server. Check your internet or the backend CORS settings."
+    : err instanceof Error
+      ? err.message
+      : "Something went wrong.";
+
+/* ---------- Library, Categories, Genres ---------- */
+const text = (value: unknown): string => {
+  if (typeof value === "string" || typeof value === "number") return String(value);
+  if (Array.isArray(value)) return value.map(text).filter(Boolean).join(", ");
+  if (value && typeof value === "object") {
+    const o = value as Json;
+    return text(o.name ?? o.title);
+  }
+  return "";
+};
+
+/* finds a list whose key contains the word ("artist", "artistList", "allArtists"...), at any depth */
+const pickList = (body: unknown, word: string, depth = 0): unknown[] => {
+  if (!body || typeof body !== "object" || depth > 4) return [];
+  const entries = Object.entries(body as Json);
+  const hit = entries.find(([k, v]) => k.toLowerCase().includes(word) && Array.isArray(v));
+  if (hit) return hit[1] as unknown[];
+  for (const [, value] of entries) {
+    const list = pickList(value, word, depth + 1);
+    if (list.length) return list;
+  }
+  return [];
+};
+
+const isId = (value: string) => /^[a-f\d]{24}$/i.test(value);
+
+const toRow = (entry: unknown, index: number): Row => {
+  const raw = (typeof entry === "string" ? { name: entry } : entry ?? {}) as Json;
+  // any key like name, artistName, fullName or genre_name
+  const nameKey = Object.keys(raw).find((k) => /name$|^title$|^artist$|^genre$|^category$/i.test(k) && !/club/i.test(k));
+  const club = text(raw.club ?? raw.clubName);
+  return {
+    id: String(raw._id ?? raw.id ?? index),
+    name: text(raw.name) || text(nameKey ? raw[nameKey] : ""),
+    // an id is not a club name, so it must not hide the row
+    club: isId(club) ? "" : club,
+    image: text(raw.image ?? raw.imageUrl ?? raw.profileImage),
+    instagram: text(raw.instagram ?? raw.instagramUrl),
+    about: text(raw.about ?? raw.description ?? raw.bio),
+    description: text(raw.description),
+    category: text(raw.category ?? raw.categoryName),
   };
 };
 
-const getSnapshot = (): Item[] => {
-  try {
-    const raw = localStorage.getItem(CATALOG_KEY);
-    if (raw !== catalogRaw) {
-      catalogRaw = raw;
-      catalogItems = raw ? withSampleClubs(JSON.parse(raw) as Item[], CATALOG_SAMPLE) : CATALOG_SAMPLE;
-    }
-  } catch {
-    // storage blocked: keep what is in memory
-  }
-  return catalogItems;
+const fetchLibrary = async (): Promise<{ data: Data; reply: string }> => {
+  const body = await api("/event/ArtistLanGenre");
+  const rows = (word: string) => pickList(body, word).map(toRow).filter((r) => r.name);
+  const data = { artists: rows("artist"), categories: rows("categor"), genres: rows("genre") };
+  console.log("ArtistLanGenre reply:", body);
+  return { data, reply: JSON.stringify(body, null, 2) ?? "" };
 };
 
-const writeItems = (next: Item[]) => {
-  catalogItems = next;
-  let saved = true;
-  try {
-    const raw = JSON.stringify(next);
-    localStorage.setItem(CATALOG_KEY, raw);
-    catalogRaw = raw;
-  } catch {
-    saved = false;
-  }
-  catalogListeners.forEach((cb) => cb());
-  if (!saved) window.alert("Browser storage is full or blocked. This change will be lost on reload.");
-};
-
-/* square crop, small enough for browser storage */
+/* square crop, small enough to upload quickly */
 const cropSquare = (file: File) =>
   new Promise<string>((resolve, reject) => {
     const url = URL.createObjectURL(file);
@@ -428,26 +481,67 @@ const cropSquare = (file: File) =>
   });
 
 function EventCatalog({ onBack }: { onBack: () => void }) {
-  const { names, locked, activeClub, isOwn, isShown, title } = useClubAccess();
-  const items = useSyncExternalStore(subscribe, getSnapshot, () => CATALOG_SAMPLE);
+  const { locked, activeClub, isOwn, isShown, title } = useClubAccess();
   const [kind, setKind] = useState<Kind>("addon");
   const [search, setSearch] = useState("");
-  const [editId, setEditId] = useState<number | null>(null); // null = new item
+  const [editId, setEditId] = useState<string | null>(null); // null = new item
   const [form, setForm] = useState<Form | null>(null); // null = popup closed
   const [error, setError] = useState("");
+  const [busy, setBusy] = useState(false);
+
+  const [clubs, setClubs] = useState<Club[] | null>(null); // null = loading
+  const [result, setResult] = useState<{ key: string; items: Item[]; error: string }>({
+    key: "", items: [], error: "",
+  });
+  const [version, setVersion] = useState(0); // add 1 to reload
+
+  useEffect(() => {
+    let alive = true;
+    fetchClubs()
+      .then((list) => alive && setClubs(list))
+      .catch((err) => {
+        if (!alive) return;
+        setClubs([]);
+        setResult({ key: "", items: [], error: message(err) });
+      });
+    return () => {
+      alive = false;
+    };
+  }, []);
+
+  const ownClubs = (clubs ?? []).filter((c) => isOwn(c.name));
+  const shownClubs = ownClubs.filter((c) => isShown(c.name));
+  const key = JSON.stringify(shownClubs);
+
+  useEffect(() => {
+    const targets = JSON.parse(key) as Club[];
+    if (!targets.length) return;
+    let alive = true;
+    Promise.all(targets.map(fetchItems))
+      .then((lists) => alive && setResult({ key, items: lists.flat(), error: "" }))
+      .catch((err) => alive && setResult({ key, items: [], error: message(err) }));
+    return () => {
+      alive = false;
+    };
+  }, [key, version]);
+
+  const loading = clubs === null || (shownClubs.length > 0 && result.key !== key);
+  const items = shownClubs.length && result.key === key ? result.items : [];
+  const loadError =
+    !loading && (result.key === key || !shownClubs.length) ? result.error : "";
 
   const current = KINDS.find((k) => k.key === kind)!;
-  const clubItems = items.filter((i) => isShown(i.club));
 
   const needle = search.trim().toLowerCase();
-  const rows = clubItems
+  const rows = items
     .filter((i) => i.kind === kind && `${i.name} ${i.description}`.toLowerCase().includes(needle))
     .sort((a, b) => a.sortOrder - b.sortOrder || a.name.localeCompare(b.name));
 
   const openForm = (row?: Item) => {
+    const preset = ownClubs.find((c) => Boolean(activeClub) && clubsMatch(c.name, activeClub));
     setEditId(row?.id ?? null);
     setForm({
-      club: row?.club || activeClub,
+      clubId: row?.clubId ?? preset?.id ?? "",
       name: row?.name ?? "",
       description: row?.description ?? "",
       image: row?.image ?? "",
@@ -463,11 +557,16 @@ function EventCatalog({ onBack }: { onBack: () => void }) {
     setError("");
   };
 
-  const toggle = (row: Item) =>
-    writeItems(items.map((i) => (i.id === row.id ? { ...i, active: !i.active } : i)));
-
-  const remove = (row: Item) => {
-    if (window.confirm(`Delete ${row.name}?`)) writeItems(items.filter((i) => i.id !== row.id));
+  const toggle = async (row: Item) => {
+    setBusy(true);
+    try {
+      await saveItem(row.id, { ...row, active: !row.active });
+      setVersion((v) => v + 1);
+    } catch (err) {
+      window.alert(message(err));
+    } finally {
+      setBusy(false);
+    }
   };
 
   const pickImage = async (e: ChangeEvent<HTMLInputElement>) => {
@@ -485,16 +584,16 @@ function EventCatalog({ onBack }: { onBack: () => void }) {
     }
   };
 
-  const submit = (e: FormEvent) => {
+  const submit = async (e: FormEvent) => {
     e.preventDefault();
-    if (!form) return;
+    if (!form || busy) return;
 
     const name = form.name.trim();
     const price = Number(form.price);
     const sortOrder = Number(form.sortOrder || 0);
-    const image = form.image.trim();
+    let image = form.image.trim();
 
-    if (!form.club || !isOwn(form.club)) return setError("Select a club.");
+    if (!ownClubs.some((c) => c.id === form.clubId)) return setError("Select a club.");
     if (!name) return setError("Name is required.");
     if (!form.price.trim() || !(price >= 0)) return setError("Enter a valid unit price.");
     if (!Number.isInteger(sortOrder)) return setError("Sort order must be a whole number.");
@@ -502,18 +601,22 @@ function EventCatalog({ onBack }: { onBack: () => void }) {
       return setError("Image URL must start with http:// or https://");
     }
 
-    const values = {
-      kind, club: form.club, name, image, price, sortOrder,
-      description: form.description.trim(),
-      active: form.active,
-    };
-
-    writeItems(
-      editId === null
-        ? [...items, { id: Math.max(0, ...items.map((i) => i.id)) + 1, ...values }]
-        : items.map((i) => (i.id === editId ? { id: editId, ...values } : i))
-    );
-    setForm(null);
+    setBusy(true);
+    setError("");
+    try {
+      if (image.startsWith("data:")) image = await uploadImage(image);
+      await saveItem(editId, {
+        kind, clubId: form.clubId, name, image, price, sortOrder,
+        description: form.description.trim(),
+        active: form.active,
+      });
+      setForm(null);
+      setVersion((v) => v + 1);
+    } catch (err) {
+      setError(message(err));
+    } finally {
+      setBusy(false);
+    }
   };
 
   return (
@@ -551,7 +654,7 @@ function EventCatalog({ onBack }: { onBack: () => void }) {
                   setSearch("");
                 }}
               >
-                {k.label} <span>{clubItems.filter((i) => i.kind === k.key).length}</span>
+                {k.label} <span>{items.filter((i) => i.kind === k.key).length}</span>
               </button>
             ))}
           </div>
@@ -578,7 +681,7 @@ function EventCatalog({ onBack }: { onBack: () => void }) {
             </div>
 
             {rows.map((row) => (
-              <div className="ec-row" key={row.id}>
+              <div className="ec-row" key={`${row.clubId}-${row.id}`}>
                 <div className="ec-item">
                   <span className="ec-thumb">
                     {row.image ? <img src={row.image} alt="" /> : row.name.charAt(0).toUpperCase()}
@@ -600,22 +703,18 @@ function EventCatalog({ onBack }: { onBack: () => void }) {
                   <button type="button" onClick={() => openForm(row)}>
                     <Pencil size={14} /> Edit
                   </button>
-                  <button type="button" onClick={() => toggle(row)}>
+                  <button type="button" disabled={busy} onClick={() => toggle(row)}>
                     <Power size={14} /> {row.active ? "Deactivate" : "Activate"}
-                  </button>
-                  <button
-                    type="button"
-                    className="ec-round"
-                    aria-label={`Delete ${row.name}`}
-                    onClick={() => remove(row)}
-                  >
-                    <Trash2 size={14} />
                   </button>
                 </div>
               </div>
             ))}
 
-            {!rows.length && <p className="ec-empty">Nothing found.</p>}
+            {!rows.length && (
+              <p className="ec-empty" role={loadError ? "alert" : undefined}>
+                {loading ? "Loading... the server can take a minute to wake up." : loadError || "Nothing found."}
+              </p>
+            )}
           </div>
         </div>
       </section>
@@ -647,7 +746,16 @@ function EventCatalog({ onBack }: { onBack: () => void }) {
             <div className="ec-body">
               <label className="ec-field">
                 Club *
-                <ClubSelect value={form.club} names={names} locked={locked} onChange={(club) => change({ club })} />
+                <select
+                  value={form.clubId}
+                  disabled={locked || editId !== null}
+                  onChange={(e) => change({ clubId: e.target.value })}
+                >
+                  <option value="">Select club</option>
+                  {ownClubs.map((c) => (
+                    <option key={c.id} value={c.id}>{c.name}</option>
+                  ))}
+                </select>
               </label>
 
               <label className="ec-field">
@@ -725,7 +833,9 @@ function EventCatalog({ onBack }: { onBack: () => void }) {
               <button type="button" className="ec-ghost" onClick={() => setForm(null)}>
                 Cancel
               </button>
-              <button type="submit" className="ec-primary">Save</button>
+              <button type="submit" className="ec-primary" disabled={busy}>
+                {busy ? "Saving..." : "Save"}
+              </button>
             </div>
           </form>
         </div>
@@ -737,11 +847,15 @@ function EventCatalog({ onBack }: { onBack: () => void }) {
 /* =============== LIBRARY PAGE =============== */
 
 export default function LibraryPage() {
-  const data = useSyncExternalStore(subscribeLibrary, getLibrarySnapshot, () => SAMPLE);
+  const [library, setLibrary] = useState<{ data: Data; loading: boolean; error: string; reply: string }>({
+    data: EMPTY, loading: true, error: "", reply: "",
+  });
+  const [version, setVersion] = useState(0); // add 1 to reload
+  const [busy, setBusy] = useState(false);
   const [active, setActive] = useState<TabKey>("artists");
   const [search, setSearch] = useState("");
-  const [menuId, setMenuId] = useState<number | null>(null);
-  const [editId, setEditId] = useState<number | null>(null); // null = new item
+  const [menuId, setMenuId] = useState<string | null>(null);
+  const [editId, setEditId] = useState<string | null>(null); // null = new item
   const [form, setForm] = useState<Record<string, string>>({});
   const [open, setOpen] = useState(false);
   const [error, setError] = useState("");
@@ -751,17 +865,26 @@ export default function LibraryPage() {
 
   const view = TABS.find((t) => t.key === active)!;
 
-  const saveRows = (rows: Row[]) => {
-    if (!writeLibrary({ ...data, [active]: rows })) {
-      window.alert("Browser storage is full or blocked. This change will be lost on reload.");
-    }
-  };
+  useEffect(() => {
+    let alive = true;
+    fetchLibrary()
+      .then((next) => alive && setLibrary({ ...next, loading: false, error: "" }))
+      .catch((err) => alive && setLibrary({ data: EMPTY, loading: false, error: message(err), reply: "" }));
+    return () => {
+      alive = false;
+    };
+  }, [version]);
+
+  const data = library.data;
+  const writePath = WRITE_API[active];
+  // rows the backend sends without a club are shown for every club
+  const inClub = (club: string, check: (c: string) => boolean) => !club || check(club);
 
   // the table filters as the user types
   const needle = search.trim().toLowerCase();
   const rows = data[active].filter(
     (row) =>
-      isShown(String(row.club ?? "")) &&
+      inClub(row.club, isShown) &&
       view.fields.some((f) => plainText(String(row[f.key] ?? "")).toLowerCase().includes(needle))
   );
 
@@ -784,10 +907,14 @@ export default function LibraryPage() {
     setOpen(true);
   };
 
-  const remove = (row: Row) => {
+  const remove = async (row: Row) => {
     setMenuId(null);
-    if (window.confirm(`Delete ${row.name}?`)) {
-      saveRows(data[active].filter((r) => r.id !== row.id));
+    if (!writePath || !window.confirm(`Delete ${row.name}?`)) return;
+    try {
+      await api(`${writePath}/${encodeURIComponent(row.id)}`, { method: "DELETE" });
+      setVersion((v) => v + 1);
+    } catch (err) {
+      window.alert(message(err));
     }
   };
 
@@ -809,8 +936,9 @@ export default function LibraryPage() {
     }
   };
 
-  const submit = (e: FormEvent) => {
+  const submit = async (e: FormEvent) => {
     e.preventDefault();
+    if (!writePath || busy) return;
 
     const club = form.club ?? "";
     if (!club || !isOwn(club)) return setError("Select a club.");
@@ -836,43 +964,83 @@ export default function LibraryPage() {
       if (Object.values(values).some((v) => !v)) return;
     }
 
-    const nextId = Math.max(0, ...data[active].map((r) => r.id)) + 1;
-
-    saveRows(
-      editId === null
-        ? [...data[active], { id: nextId, ...values }]
-        : data[active].map((r) => (r.id === editId ? { id: editId, ...values } : r))
-    );
-    setOpen(false);
+    setBusy(true);
+    try {
+      if (values.image?.startsWith("data:")) values.image = await uploadImage(values.image);
+      await api(editId === null ? writePath : `${writePath}/${encodeURIComponent(editId)}`, {
+        method: editId === null ? "POST" : "PUT",
+        body: JSON.stringify(values),
+      });
+      setOpen(false);
+      setVersion((v) => v + 1);
+    } catch (err) {
+      setError(message(err));
+    } finally {
+      setBusy(false);
+    }
   };
 
-  if (showCatalog) return <EventCatalog onBack={() => setShowCatalog(false)} />;
-
-  return (
-    <main className="lb-page">
-      <nav className="lb-tabs" aria-label="Library sections">
-        {TABS.map((t) => (
+  const tabs = (
+    <nav className="lb-tabs" aria-label="Library sections">
+      {TABS.map((t) => {
+        const selected = !showCatalog && t.key === active;
+        return (
           <button
             key={t.key}
             type="button"
-            className={t.key === active ? "is-active" : ""}
-            aria-current={t.key === active ? "page" : undefined}
-            onClick={() => changeTab(t.key)}
+            className={selected ? "is-active" : ""}
+            aria-current={selected ? "page" : undefined}
+            onClick={() => {
+              setShowCatalog(false);
+              changeTab(t.key);
+            }}
           >
             {t.tab}
           </button>
-        ))}
-        <button type="button" onClick={() => setShowCatalog(true)}>
-          Addons
-        </button>
-      </nav>
+        );
+      })}
+      <button
+        type="button"
+        className={showCatalog ? "is-active" : ""}
+        aria-current={showCatalog ? "page" : undefined}
+        onClick={() => setShowCatalog(true)}
+      >
+        Addons
+      </button>
+    </nav>
+  );
+
+  if (showCatalog) {
+    return (
+      <div className="lb-shell">
+        <div className="lb-page">{tabs}</div>
+        <EventCatalog onBack={() => setShowCatalog(false)} />
+      </div>
+    );
+  }
+
+  return (
+    <main className="lb-page">
+      {tabs}
 
       <div className="lb-head">
         <h1>{view.title}</h1>
-        <button type="button" className="lb-primary" onClick={() => openForm()}>
+        <button type="button" className="lb-primary" disabled={!writePath} onClick={() => openForm()}>
           <Plus size={17} /> Add {view.item}
         </button>
       </div>
+
+      {!writePath && (
+        <p className="lb-note">View only: the backend has no API yet to add, edit or delete here.</p>
+      )}
+
+      {/* helps to match field names when a list is empty */}
+      {library.reply && !data[active].length && (
+        <details className="lb-note">
+          <summary>The server sent no {view.tab === "Library" ? "artist" : view.tab.toLowerCase()} list. Show the reply</summary>
+          <pre style={{ maxHeight: 260, overflow: "auto" }}>{library.reply.slice(0, 3000)}</pre>
+        </details>
+      )}
 
       <section className="lb-card">
         <div className="lb-filters" role="search">
@@ -927,7 +1095,7 @@ export default function LibraryPage() {
                     </td>
                   ))}
                   <td className="lb-actions">
-                    <button
+                    {writePath && <button
                       type="button"
                       className="lb-icon"
                       aria-label={`Actions for ${row.name}`}
@@ -935,7 +1103,7 @@ export default function LibraryPage() {
                       onClick={() => setMenuId(menuId === row.id ? null : row.id)}
                     >
                       <MoreHorizontal size={18} />
-                    </button>
+                    </button>}
 
                     {menuId === row.id && (
                       <>
@@ -957,7 +1125,9 @@ export default function LibraryPage() {
               {!rows.length && (
                 <tr>
                   <td colSpan={view.fields.length + 1} className="lb-empty">
-                    Nothing found.
+                    {library.loading
+                      ? "Loading... the server can take a minute to wake up."
+                      : library.error || "Nothing found."}
                   </td>
                 </tr>
               )}
@@ -1069,8 +1239,8 @@ export default function LibraryPage() {
                     {f.from && (
                       <datalist id={`lb-list-${f.from}`}>
                         {data[f.from]
-                          .filter((r) => isOwn(String(r.club ?? "")))
-                          .filter((r) => !form.club || clubsMatch(String(r.club ?? ""), form.club))
+                          .filter((r) => inClub(r.club, isOwn))
+                          .filter((r) => !r.club || !form.club || clubsMatch(r.club, form.club))
                           .map((r) => (
                           <option key={r.id} value={String(r.name)} />
                           ))}
@@ -1083,8 +1253,8 @@ export default function LibraryPage() {
 
             {error && <p className="lb-error" role="alert">{error}</p>}
 
-            <button type="submit" className="lb-primary lb-save">
-              {active === "artists" && editId === null ? "Add Artist" : "Save"}
+            <button type="submit" className="lb-primary lb-save" disabled={busy}>
+              {busy ? "Saving..." : active === "artists" && editId === null ? "Add Artist" : "Save"}
             </button>
           </form>
         </div>

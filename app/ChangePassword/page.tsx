@@ -1,131 +1,187 @@
 "use client";
 
-import { useState } from "react";
+import { FormEvent, useState } from "react";
+import { Check, CheckCircle2, CircleAlert, Eye, EyeOff, KeyRound, LockKeyhole, ShieldCheck } from "lucide-react";
 import { useAuth } from "@/Components/Auth/AuthProvider";
-import { changeCurrentUserPassword } from "@/lib/authStore";
 import "./ChangePassword.css";
+
+/* ---------- API ---------- */
+const API_URL = (process.env.NEXT_PUBLIC_API_URL || "").replace(/\/+$/, "");
+
+// Must return the token saved by your login. Change the key if yours is different.
+const getToken = () =>
+  ["accessToken", "token", "authToken"]
+    .map((key) => localStorage.getItem(key) || sessionStorage.getItem(key))
+    .find(Boolean) ?? "";
+
+/* POST /admin/changeAdminPassword  { oldPassword, newPassword } */
+async function changePassword(oldPassword: string, newPassword: string) {
+  if (!API_URL) throw new Error("NEXT_PUBLIC_API_URL is missing. Add it to .env and restart the app.");
+  const token = getToken();
+  if (!token) throw new Error("No login token found. Please log in again.");
+
+  const res = await fetch(`${API_URL}/admin/changeAdminPassword`, {
+    method: "POST",
+    headers: { "Content-Type": "application/json", Authorization: `Bearer ${token}` },
+    body: JSON.stringify({ oldPassword, newPassword }),
+    signal: AbortSignal.timeout(90000),
+  });
+  const body = (await res.json().catch(() => null)) as
+    | { success?: boolean; message?: string; error?: string }
+    | null;
+
+  if (!res.ok || body?.success === false) {
+    throw new Error(
+      body?.message ||
+        body?.error ||
+        (res.status === 401 ? "Session expired. Please log in again." : `Request failed (${res.status})`)
+    );
+  }
+  return body?.message || "Password updated successfully.";
+}
+
+/* ---------- page ---------- */
+type Name = "current" | "next" | "confirm";
+
+const FIELDS: { name: Name; label: string; placeholder: string; auto: string }[] = [
+  { name: "current", label: "Current password", placeholder: "Enter current password", auto: "current-password" },
+  { name: "next", label: "New password", placeholder: "Enter new password", auto: "new-password" },
+  { name: "confirm", label: "Confirm new password", placeholder: "Re-enter new password", auto: "new-password" },
+];
+
+const EMPTY: Record<Name, string> = { current: "", next: "", confirm: "" };
+
+const RULES = [
+  { label: "At least 8 characters", test: (p: string) => p.length >= 8 },
+  { label: "Uppercase and lowercase letters", test: (p: string) => /[a-z]/.test(p) && /[A-Z]/.test(p) },
+  { label: "At least one number", test: (p: string) => /\d/.test(p) },
+  { label: "At least one special character", test: (p: string) => /[^A-Za-z0-9]/.test(p) },
+];
+
+const STRENGTH = ["Too weak", "Weak", "Fair", "Good", "Strong"];
 
 export default function ChangePassword() {
   const { user } = useAuth();
-  const [currentPassword, setCurrentPassword] = useState("");
-  const [newPassword, setNewPassword] = useState("");
-  const [confirmPassword, setConfirmPassword] = useState("");
-  const [message, setMessage] = useState("");
-  const [showPasswords, setShowPasswords] = useState(false);
+  const [values, setValues] = useState(EMPTY);
+  const [visible, setVisible] = useState<Partial<Record<Name, boolean>>>({});
+  const [status, setStatus] = useState<{ ok: boolean; text: string } | null>(null);
   const [submitting, setSubmitting] = useState(false);
 
-  const handleSubmit = async (e: React.FormEvent<HTMLFormElement>) => {
+  const score = RULES.filter((r) => r.test(values.next)).length;
+
+  const fail = (text: string) => setStatus({ ok: false, text });
+
+  const handleSubmit = async (e: FormEvent<HTMLFormElement>) => {
     e.preventDefault();
+    if (submitting) return;
 
-    if (!user) {
-      setMessage("Please sign in first.");
-      return;
-    }
-
-    if (!currentPassword || !newPassword || !confirmPassword) {
-      setMessage("Please fill in all fields.");
-      return;
-    }
-
-    if (newPassword.length < 8) {
-      setMessage("New password must be at least 8 characters.");
-      return;
-    }
-
-    if (newPassword !== confirmPassword) {
-      setMessage("New password and confirm password do not match.");
-      return;
-    }
+    if (!user) return fail("Please sign in first.");
+    if (!values.current || !values.next || !values.confirm) return fail("Please fill in all fields.");
+    if (values.next.length < 8) return fail("New password must be at least 8 characters.");
+    if (values.next === values.current) return fail("New password must be different from the current one.");
+    if (values.next !== values.confirm) return fail("New password and confirm password do not match.");
 
     setSubmitting(true);
-    const res = await changeCurrentUserPassword(
-      user.id,
-      currentPassword,
-      newPassword
-    );
-    setSubmitting(false);
-
-    if (!res.ok) {
-      setMessage(res.error);
-      return;
+    setStatus(null);
+    try {
+      const text = await changePassword(values.current, values.next);
+      setValues(EMPTY);
+      setVisible({});
+      setStatus({ ok: true, text });
+    } catch (err) {
+      fail(
+        err instanceof TypeError
+          ? "Could not reach the server. Check your internet or the backend CORS settings."
+          : err instanceof Error && err.name === "TimeoutError"
+            ? "The server did not answer in time. Please try again."
+            : err instanceof Error
+              ? err.message
+              : "Something went wrong."
+      );
+    } finally {
+      setSubmitting(false);
     }
-
-    setCurrentPassword("");
-    setNewPassword("");
-    setConfirmPassword("");
-    setMessage("Password updated successfully.");
   };
 
   return (
-    <div className="change-password-page">
-      <div className="password-card">
-        <div className="password-icon">🔐</div>
+    <main className="cp-page">
+      <div className="cp-card">
+        <aside className="cp-side">
+          <span className="cp-badge"><ShieldCheck size={28} /></span>
+          <h2>Keep your account safe</h2>
+          <p>A strong password protects your bookings, events and club data.</p>
 
-        <h1>Change Password</h1>
-        <p className="password-subtitle">
-          Update your password to keep your account secure.
-        </p>
-
-        <form onSubmit={handleSubmit}>
-          <div className="password-field">
-            <label>Current Password</label>
-            <input
-              type={showPasswords ? "text" : "password"}
-              placeholder="Enter current password"
-              value={currentPassword}
-              onChange={(e) => setCurrentPassword(e.target.value)}
-            />
-          </div>
-
-          <div className="password-field">
-            <label>New Password</label>
-            <input
-              type={showPasswords ? "text" : "password"}
-              placeholder="Enter new password"
-              value={newPassword}
-              onChange={(e) => setNewPassword(e.target.value)}
-            />
-          </div>
-
-          <div className="password-field">
-            <label>Confirm New Password</label>
-            <input
-              type={showPasswords ? "text" : "password"}
-              placeholder="Confirm new password"
-              value={confirmPassword}
-              onChange={(e) => setConfirmPassword(e.target.value)}
-            />
-          </div>
-
-          <label className="show-password">
-            <input
-              type="checkbox"
-              checked={showPasswords}
-              onChange={(e) => setShowPasswords(e.target.checked)}
-            />
-            Show passwords
-          </label>
-
-          {message && <div className="password-message">{message}</div>}
-
-          <button
-            type="submit"
-            className="password-submit"
-            disabled={submitting}
-          >
-            {submitting ? "Updating..." : "Update Password"}
-          </button>
-        </form>
-
-        <div className="password-security">
-          <strong>Password tips</strong>
-          <ul>
-            <li>Use at least 8 characters.</li>
-            <li>Combine uppercase and lowercase letters.</li>
-            <li>Include numbers and special characters.</li>
+          <ul className="cp-rules">
+            {RULES.map((rule) => {
+              const done = rule.test(values.next);
+              return (
+                <li key={rule.label} className={done ? "is-done" : ""}>
+                  <span><Check size={12} strokeWidth={3} /></span>
+                  {rule.label}
+                </li>
+              );
+            })}
           </ul>
-        </div>
+        </aside>
+
+        <section className="cp-main">
+          <span className="cp-icon"><KeyRound size={22} /></span>
+          <h1>Change Password</h1>
+          <p className="cp-subtitle">Update your password to keep your account secure.</p>
+
+          <form onSubmit={handleSubmit} noValidate>
+            {FIELDS.map((field) => (
+              <div className="cp-field" key={field.name}>
+                <label htmlFor={`cp-${field.name}`}>{field.label}</label>
+                <div className="cp-input">
+                  <LockKeyhole size={17} />
+                  <input
+                    id={`cp-${field.name}`}
+                    type={visible[field.name] ? "text" : "password"}
+                    autoComplete={field.auto}
+                    placeholder={field.placeholder}
+                    value={values[field.name]}
+                    onChange={(e) => {
+                      setValues({ ...values, [field.name]: e.target.value });
+                      setStatus(null);
+                    }}
+                  />
+                  <button
+                    type="button"
+                    aria-label={`${visible[field.name] ? "Hide" : "Show"} ${field.label.toLowerCase()}`}
+                    onClick={() => setVisible({ ...visible, [field.name]: !visible[field.name] })}
+                  >
+                    {visible[field.name] ? <EyeOff size={17} /> : <Eye size={17} />}
+                  </button>
+                </div>
+
+                {field.name === "next" && values.next && (
+                  <div className={`cp-strength is-${score}`}>
+                    <div><i /><i /><i /><i /></div>
+                    <span>{STRENGTH[score]}</span>
+                  </div>
+                )}
+                {field.name === "confirm" && values.confirm && (
+                  <small className={values.confirm === values.next ? "cp-match" : "cp-nomatch"}>
+                    {values.confirm === values.next ? "Passwords match" : "Passwords do not match"}
+                  </small>
+                )}
+              </div>
+            ))}
+
+            {status && (
+              <div className={`cp-message${status.ok ? " is-ok" : ""}`} role={status.ok ? "status" : "alert"}>
+                {status.ok ? <CheckCircle2 size={18} /> : <CircleAlert size={18} />}
+                {status.text}
+              </div>
+            )}
+
+            <button type="submit" className="cp-submit" disabled={submitting}>
+              {submitting ? "Updating..." : "Update Password"}
+            </button>
+          </form>
+        </section>
       </div>
-    </div>
+    </main>
   );
 }

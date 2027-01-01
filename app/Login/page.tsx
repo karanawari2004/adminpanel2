@@ -8,7 +8,6 @@ import {
   getSessionUserId,
   readFrontendStore,
   StoredUser,
-  verifyPasswordClient,
 } from "@/lib/authStore";
 import { RoleRecord } from "@/lib/rbac";
 import "./Login.css";
@@ -16,6 +15,32 @@ import "./Login.css";
 /* ---------- Same keys as lib/authStore.ts ---------- */
 const SESSION_KEY = "rz-session-user-id";
 const CHANNEL_NAME = "rz-auth-sync";
+
+/* ---------- API ---------- */
+const API_URL = process.env.NEXT_PUBLIC_API_URL;
+const TOKEN_KEY = "accessToken"; // the Clubs page reads this key
+const REFRESH_KEY = "refreshToken";
+
+async function adminLogin(email: string, password: string) {
+  const response = await fetch(`${API_URL}/admin/adminLogin`, {
+    method: "POST",
+    headers: { "Content-Type": "application/json" },
+    body: JSON.stringify({ email, password }),
+  });
+  const json = await response.json().catch(() => null);
+  if (!response.ok || json?.success === false) {
+    throw new Error(json?.message || "Invalid email or password.");
+  }
+
+  const data = json?.data || json;
+  const accessToken: string | undefined =
+    data?.accessToken || data?.token || data?.tokens?.accessToken;
+  const refreshToken: string | undefined =
+    data?.refreshToken || data?.tokens?.refreshToken;
+  if (!accessToken) throw new Error("Login did not return a token.");
+
+  return { accessToken, refreshToken };
+}
 
 /* ---------- Route permission lookup ---------- */
 const ROUTE_RULES: { prefix: string; module: string; action: string }[] = [
@@ -119,7 +144,7 @@ function LoginForm() {
       const activeUser = store.users.find(
         (u) => u.id === sessionId && u.status === "Active"
       );
-      if (activeUser) {
+      if (activeUser && window.localStorage.getItem(TOKEN_KEY)) {
         router.replace(resolveUserRoute(activeUser, store.roles, nextParam));
         return;
       }
@@ -150,36 +175,30 @@ function LoginForm() {
     e.preventDefault();
     clearMessages();
 
-    if (!roleId) return fail("Please select a role.");
-
     setSubmitting(true);
 
     try {
-      const store = readFrontendStore();
       const cleanEmail = email.trim().toLowerCase();
-      const found = store.users.find((u) => u.email.toLowerCase() === cleanEmail);
 
-      if (!found) return fail("Invalid email or password.");
+      // 1. Email and password are checked by the backend
+      const tokens = await adminLogin(cleanEmail, password);
 
-      // 1. Password
-      if (found.passwordHash) {
-        const valid = await verifyPasswordClient(password, found.passwordHash);
-        if (!valid) return fail("Invalid email or password.");
-      } else if (password.length < 8) {
-        return fail("Enter at least 8 characters to sign in with a demo account.");
-      }
+      // 2. Menus and permissions still come from the frontend account
+      const store = readFrontendStore();
+      const found =
+        store.users.find((u) => u.email.toLowerCase() === cleanEmail) ??
+        store.users.find((u) => u.roleId === "super_admin" && u.status === "Active");
 
-      // 2. Status
+      if (!found) return fail("No frontend account found for this login.");
       if (found.status !== "Active") {
         return fail("Your account is deactivated. Contact an administrator.");
       }
 
-      // 3. Role
-      if (found.roleId !== roleId) {
-        return fail("This account does not have the selected role.");
-      }
-
       try {
+        window.localStorage.setItem(TOKEN_KEY, tokens.accessToken);
+        if (tokens.refreshToken) {
+          window.localStorage.setItem(REFRESH_KEY, tokens.refreshToken);
+        }
         window.localStorage.setItem(SESSION_KEY, found.id);
         window.localStorage.removeItem("rz-user");
       } catch {
@@ -193,7 +212,7 @@ function LoginForm() {
       window.location.replace(resolveUserRoute(found, store.roles, nextParam));
     } catch (err) {
       console.error("Login failed:", err);
-      fail("Login failed. Open the browser Console to see the error.");
+      fail(err instanceof Error ? err.message : "Login failed.");
     }
   };
 
@@ -224,7 +243,6 @@ function LoginForm() {
         <label htmlFor="role">Role</label>
         <select
           id="role"
-          required
           value={roleId}
           onChange={(e) => {
             setRoleId(e.target.value);

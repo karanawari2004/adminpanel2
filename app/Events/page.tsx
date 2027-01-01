@@ -2,7 +2,7 @@
 "use client";
 
 import {
-  useCallback, useEffect, useId, useLayoutEffect, useRef, useState, useSyncExternalStore, useMemo,
+  useCallback, useEffect, useId, useLayoutEffect, useRef, useState, useMemo,
 } from "react";
 import {
   createPortal,
@@ -15,73 +15,6 @@ import {
 } from "next/navigation";
 import { useAuth } from "@/Components/Auth/AuthProvider";
 import "./Events.css";
-/* =====================================================
-   SAMPLE DATA
-   Change it as you like. Later, replace it with your API.
-===================================================== */
-
-const poster = (title, from, to) =>
-  `data:image/svg+xml;utf8,${encodeURIComponent(
-    `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 400 500">
-      <defs><linearGradient id="g" x1="0" y1="0" x2="1" y2="1">
-        <stop offset="0" stop-color="${from}"/><stop offset="1" stop-color="${to}"/>
-      </linearGradient></defs>
-      <rect width="400" height="500" fill="url(#g)"/>
-      <text x="200" y="260" text-anchor="middle" font-family="Georgia,serif" font-size="32" fill="#fff">${title}</text>
-    </svg>`
-  )}`;
-
-// Values that are the same for every sample event.
-const common = {
-  organiser: "System Admin",
-  venue: "Thalassa, Siolim, Goa",
-  location: "Thalassa, Vaddy, Siolim, Goa, India",
-  language: ["Hindi", "English"],
-  genres: ["BollyTech"],
-  categories: ["Music"],
-  description:
-    "**Champagne Showers** is a late-night open-air party by the beach.\n- Live music\n- Premium bar and lounge seating\n- Entry is by QR ticket only",
-  terms:
-    "- Entry is allowed only with a valid ticket and photo ID\n- Tickets are non-transferable\n- Outside food and drinks are not allowed",
-  layoutDescription:
-    "Main stage faces the beach. VVIP lounge is on the left of the stage.",
-  ticketDetails: [
-    { id: 1, type: "VVIP", price: 3000, total: 100, description: "Lounge seating and premium bar" },
-    { id: 2, type: "Choose On Spot", price: 1500, total: 100, description: "General entry" },
-  ],
-};
-
-const make = (id, name, artist, status, eventStart, eventEnd, sold, colors, club = "Thalaasa", type = "Music") => ({
-  ...common,
-  id,
-  number: 260 + id,
-  name,
-  artist,
-  artists: [{ name: artist, image: "" }],
-  club,
-  venue: VENUES[club] || common.venue,
-  type,
-  categories: [type],
-  status,
-  eventStart,
-  eventEnd,
-  sold,
-  bookingPercentage: Math.round(sold / 2), // capacity is 200
-  image: poster(name, ...colors),
-});
-
-const VENUES = {
-  Thalaasa: "Thalassa, Siolim, Goa",
-  "Goa Club": "Goa Club, Baga, Goa",
-  Rizztixx: "Rizztixx Arena, Anjuna, Goa",
-};
-
-const SAMPLE_EVENTS = [
-  make(1, "Test Event", "AP Dhillon", "Ongoing", "2026-12-29T12:00", "2026-12-29T23:00", 10, ["#2c1a3a", "#d9788f"]),
-  make(2, "New Year Bash", "DJ Snake", "Upcoming", "2026-12-31T20:00", "2027-01-01T03:00", 120, ["#14304a", "#3fa7a0"], "Rizztixx", "Nightlife"),
-  make(5, "Bollywood Night", "Nucleya", "Completed", "2026-12-05T20:00", "2026-12-06T02:00", 186, ["#3a1430", "#b04a8a"], "Goa Club", "Nightlife"),
-];
-
 /* =====================================================
    NUMBER AND MONEY FORMAT
 ===================================================== */
@@ -96,69 +29,6 @@ const formatCurrency = (value, options = {}) =>
   new Intl.NumberFormat(getLocale(), { style: "currency", currency: "INR", ...options }).format(value);
 
 const useLocaleChange = () => {};
-
-/* =====================================================
-   OPTIONS
-===================================================== */
-
-const LANGUAGES = [
-  "English",
-  "Hindi",
-  "Marathi",
-  "Punjabi",
-  "Multiple Languages",
-];
-
-const GENRES = [
-  "EDM",
-  "House",
-  "Techno",
-  "Bollywood",
-  "Commercial",
-  "Hip-Hop",
-  "Live Music",
-  "Other",
-];
-
-const CATEGORIES = [
-  "Music",
-  "Nightlife",
-  "Festival",
-  "Concert",
-  "Day Party",
-  "Pool Party",
-];
-
-const ORGANISERS = ["Admin", "Event Manager", "System Admin"];
-const CLUBS = ["None / Platform-Wide", "Thalaasa", "Goa Club", "Rizztixx"];
-const EMPLOYEES = ["Employee 1", "Employee 2", "Box Office", "Door Staff"];
-const ARTIST_SUGGESTIONS = ["ARGY", "&Me", "DJ Snake"];
-
-const TICKET_TYPES = [
-  "Early Bird",
-  "General",
-  "VIP",
-  "VVIP",
-  "Couple",
-  "Table",
-];
-
-const GST_OPTIONS = ["0", "5", "12", "18", "28"].map((g) => ({
-  value: g,
-  title: `${g}%`,
-  sub: g === "0" ? "No GST" : "Included in price",
-}));
-
-const SECTIONS = [
-  { id: "ae-basics", label: "Event basics" },
-  { id: "ae-schedule", label: "Date & time" },
-  { id: "ae-venue", label: "Venue" },
-  { id: "ae-details", label: "About & terms" },
-  { id: "ae-team", label: "Organiser & team" },
-  { id: "ae-fees", label: "Settings & fees" },
-  { id: "ae-tickets", label: "Tickets" },
-  { id: "ae-table", label: "Table booking", optional: true },
-];
 
 /* =====================================================
    HELPERS
@@ -1411,17 +1281,6 @@ function PageTop({ title, accent, subtitle }) {
   );
 }
 
-const EVENT_FORM_DATA = {
-  SECTIONS, LANGUAGES, GENRES, CATEGORIES, ORGANISERS, CLUBS, EMPLOYEES,
-  ARTIST_SUGGESTIONS, TICKET_TYPES, GST_OPTIONS, num, money, formatWhen,
-  makeTicket, scrollToId,
-};
-
-const EVENT_FORM_UI = {
-  PageTop, Select, ScheduleRange, Switch, ToggleRow, Field, ChipGroup,
-  SectionCard, ImageUpload, RichField,
-};
-
 /* =====================================================
    EVENTS LIST · HELPERS
 ===================================================== */
@@ -1460,83 +1319,203 @@ function useMounted() {
   return mounted;
 }
 
-/* =====================================================
-   EVENT LIST STORE
-===================================================== */
-
-const LIST_KEY = "rz-list";
-const SEED_KEY = "rz-seed";
-const LATE_KEY = "rz-late";
-
-const EMPTY = [];
-let seed = null;
-let cache = null;
-let cacheRaw = null;
-const listeners = new Set();
-
-const load = (key) => {
-  try {
-    return JSON.parse(sessionStorage.getItem(key));
-  } catch {
-    return null;
-  }
-};
-
-const save = (key, value) => {
-  try {
-    sessionStorage.setItem(key, JSON.stringify(value));
-  } catch {
-    /* no storage */
-  }
-};
-
-const read = () => {
-  let raw = null;
-  try {
-    raw = sessionStorage.getItem(LIST_KEY);
-  } catch {
-    /* no storage */
-  }
-  if (raw && raw !== cacheRaw) {
-    cache = JSON.parse(raw);
-    cacheRaw = raw;
-  }
-  if (cache) return cache;
-  if (!seed) seed = load(SEED_KEY) || EMPTY;
-  return seed;
-};
-
-const seedEvents = (events) => {
-  seed = events;
-  save(SEED_KEY, events);
-
-  if (load(LATE_KEY)) {
-    save(LIST_KEY, [...(load(LIST_KEY) || []), ...events]);
-    save(LATE_KEY, false);
-  }
-};
-
-const setEvents = (next) => {
-  const current = read();
-  if (!cache && current === EMPTY) save(LATE_KEY, true);
-  cache = typeof next === "function" ? next(current) : next;
-  cacheRaw = JSON.stringify(cache);
-  save(LIST_KEY, cache);
-  listeners.forEach((fn) => fn());
-};
-
-const subscribe = (fn) => {
-  listeners.add(fn);
-  return () => listeners.delete(fn);
-};
-
-const useEvents = () =>
-  useSyncExternalStore(subscribe, read, () => EMPTY);
-
 const detailsUrl = (key) =>
   `/Events/Details?id=${encodeURIComponent(key)}`;
 
-seedEvents(SAMPLE_EVENTS);
+/* =====================================================
+   API
+===================================================== */
+
+const API_URL = (process.env.NEXT_PUBLIC_API_URL || "").replace(/\/+$/, "");
+
+async function api(path, { method = "GET", body } = {}) {
+  if (!API_URL) throw new Error("NEXT_PUBLIC_API_URL is missing in .env.local");
+
+  const token = localStorage.getItem("accessToken");
+
+  let res;
+  try {
+    res = await fetch(`${API_URL}${path}`, {
+      method,
+      headers: {
+        ...(token ? { Authorization: `Bearer ${token}` } : {}),
+        ...(body ? { "Content-Type": "application/json" } : {}),
+      },
+      body: body ? JSON.stringify(body) : undefined,
+      cache: "no-store",
+    });
+  } catch {
+    throw new Error("Could not reach the server. Please try again.");
+  }
+
+  const json = await res.json().catch(() => null);
+
+  if (!res.ok || json?.success === false) {
+    throw new Error(json?.message || json?.error || `Request failed (${res.status})`);
+  }
+
+  return json;
+}
+
+/* the list can be the response itself or sit inside data / result */
+const rowsOf = (json) => {
+  const boxes = [json, json?.data, json?.result, json?.data?.data];
+  const direct = boxes.find(Array.isArray);
+  if (direct) return direct;
+
+  for (const box of boxes) {
+    const inner = box && Object.values(box).find(Array.isArray);
+    if (inner) return inner;
+  }
+
+  return [];
+};
+
+const idOf = (x) => String((typeof x === "object" && x ? x._id ?? x.id : x) ?? "");
+
+const nameOf = (x) =>
+  typeof x === "object" && x
+    ? String(
+        x.name || x.title || x.category || x.categoryname || x.artistname ||
+        x.clubname || ""
+      ).trim()
+    : String(x ?? "").trim();
+
+/* name from a populated object, an id (looked up in `list`) or a plain name */
+const labelFrom = (list, value) => {
+  if (value === undefined || value === null || value === "") return "";
+  if (typeof value === "object") return nameOf(value) || nameOf(list.find((o) => idOf(o) === idOf(value)));
+
+  const found = list.find((o) => idOf(o) === String(value));
+  if (found) return nameOf(found);
+
+  // never show a raw database id on screen
+  return /^[a-f\d]{24}$/i.test(String(value)) ? "" : String(value);
+};
+
+const labelsFrom = (list, value) =>
+  [].concat(value ?? []).map((v) => labelFrom(list, v)).filter(Boolean);
+
+/* Ongoing / Upcoming / Completed come from the dates,
+   Cancelled and Draft come from the server */
+const statusFrom = (raw) => {
+  const saved = String(raw.status || "").toLowerCase();
+
+  if (raw.iscancelled || raw.isCancelled || saved.startsWith("cancel")) return "Cancelled";
+  if (raw.isdraft || raw.isDraft || saved === "draft") return "Draft";
+
+  const start = new Date(raw.startdatetime || "");
+  const last = new Date(raw.enddatetime || "");
+  const end = last < start ? start : last;
+  const now = new Date();
+
+  if (!Number.isNaN(end.getTime()) && end < now) return "Completed";
+  if (!Number.isNaN(start.getTime()) && start <= now) return "Ongoing";
+
+  return "Upcoming";
+};
+
+const eventFromApi = (raw, lists) => {
+  const artists = labelsFrom(lists.artists, raw.artists);
+
+  const ticketDetails = (Array.isArray(raw.tickets) ? raw.tickets : [])
+    .filter((t) => t && typeof t === "object")
+    .map((t) => ({
+      type: t.tickettype ?? t.type ?? t.name ?? "",
+      price: t.ticketprice ?? t.price ?? "",
+      total: t.noofticket ?? t.total ?? t.quantity ?? t.totaltickets ?? 0,
+      sold: t.sold ?? t.soldtickets ?? t.ticketsold ?? 0,
+    }));
+
+  const categories = labelsFrom(lists.categories, raw.categoryid ?? raw.category);
+  const location = raw.venuetobeanounced ? "Venue To Be Announced" : raw.location || "";
+
+  return {
+    raw,
+    id: idOf(raw),
+    number: raw.eventnumber ?? raw.number ?? idOf(raw).slice(-6).toUpperCase(),
+    name: raw.title || raw.name || "Untitled event",
+    status: statusFrom(raw),
+    club: labelFrom(lists.clubs, raw.clubid ?? raw.clubId ?? raw.club),
+    venue: location,
+    eventStart: raw.startdatetime || "",
+    eventEnd: raw.enddatetime || "",
+    image: raw.image || "",
+    artist: artists.join(", "),
+    categories,
+    type: categories[0] || "",
+    sold: num(raw.sold ?? raw.ticketsold) || ticketDetails.reduce((sum, t) => sum + num(t.sold), 0),
+    ticketDetails,
+  };
+};
+
+/* events + the names needed to show them */
+async function loadEvents() {
+  const [events, ...rest] = await Promise.allSettled([
+    api("/event/all-events"),
+    api("/club/list"),
+    api("/category/list"),
+    api("/artist/getAllArtist"),
+  ]);
+
+  if (events.status === "rejected") throw events.reason;
+
+  const [clubs, categories, artists] = rest.map((r) =>
+    r.status === "fulfilled" ? rowsOf(r.value) : []
+  );
+  const lists = { clubs, categories, artists };
+
+  return {
+    events: rowsOf(events.value)
+      .filter((e) => e && !e.isdeleted && !e.isDeleted)
+      .map((e) => eventFromApi(e, lists)),
+    categories: categories.map(nameOf).filter(Boolean),
+  };
+}
+
+/* body for POST /event/add, copied from a saved event (nothing sold) */
+const copyBody = (raw) => {
+  const body = {};
+
+  [
+    "image", "startdatetime", "enddatetime", "bookingstart", "bookingend",
+    "language", "location", "latlong", "aboutevent", "terms", "is18plus",
+    "venuetobeanounced", "sponsored", "layoutimage", "layoutdesc",
+    "bookingpercentage", "tableBookingFixedFee", "tableBookingEnabled",
+    "table_booking_enabled", "tableBookingLayoutId", "tableBookingViewkey",
+    "tableBookingSlotKey", "tableBookingAreaPricing", "tableBookingPriceHike",
+    "tableBookingAutoPriceHike",
+  ].forEach((key) => {
+    if (raw[key] !== undefined && raw[key] !== null && raw[key] !== "") body[key] = raw[key];
+  });
+
+  body.title = `${raw.title || raw.name} (copy)`;
+
+  const ids = (value) => [].concat(value ?? []).map(idOf).filter(Boolean);
+
+  body.genreid = ids(raw.genreid);
+  body.categoryid = ids(raw.categoryid);
+  body.offlineAssignedUserIds = ids(raw.offlineAssignedUserIds);
+  body.onGroundAssignedUserIds = ids(raw.onGroundAssignedUserIds);
+
+  const organizer = idOf(raw.organizerid);
+  if (organizer) body.organizerid = organizer;
+
+  const club = idOf(raw.clubid ?? raw.clubId);
+  if (club) body.clubid = club;
+
+  body.artists = [].concat(raw.artists ?? []).map((a) =>
+    typeof a === "object" && a ? nameOf(a) : a
+  );
+
+  body.tickets = [].concat(raw.tickets ?? []).map((ticket) => {
+    const copy = { ...ticket };
+    ["_id", "id", "sold", "soldtickets", "ticketsold"].forEach((key) => delete copy[key]);
+    return copy;
+  });
+
+  return body;
+};
 
 /* =====================================================
    EVENTS PAGE
@@ -1548,7 +1527,8 @@ const whenOf = (item) => {
 
   if (!start) return { fallback: rawStart ? String(rawStart) : "Date not set" };
 
-  const end = parseLoose(rawEndOf(item));
+  const found = parseLoose(rawEndOf(item));
+  const end = found && found >= start ? found : null;
   const sameDate = !end || sameDay(startOfDay(start), startOfDay(end));
 
   let time = "";
@@ -1892,7 +1872,13 @@ function Highlights({ events, onOpen }) {
     .filter((e) => statusIs(e, "upcoming") && startOf(e) && daysUntil(startOf(e)) >= 0)
     .sort((a, b) => startOf(a) - startOf(b));
 
-  const main = upcoming[0];
+  /* slider: events of the next 7 days, or the soonest one if there are none */
+  const thisWeek = upcoming.filter((e) => daysUntil(startOf(e)) <= 7);
+  const slides = thisWeek.length ? thisWeek : upcoming.slice(0, 1);
+
+  const [picked, setPicked] = useState(null);
+  const position = Math.max(0, slides.findIndex((e) => keyOf(e) === picked));
+  const main = slides[position];
 
   const slow = upcoming
     .filter((e) => {
@@ -1934,6 +1920,35 @@ function Highlights({ events, onOpen }) {
             </span>
 
             {awayText && <span className="ev-spot-chip">{awayText}</span>}
+            {main.club && <span className="ev-spot-chip">{main.club}</span>}
+
+            {slides.length > 1 && (
+              <div className="ev-spot-nav" role="group" aria-label="Upcoming events">
+                <button
+                  type="button"
+                  className="ux-cal-arrow"
+                  aria-label="Previous upcoming event"
+                  disabled={position === 0}
+                  onClick={() => setPicked(keyOf(slides[position - 1]))}
+                >
+                  <ChevronLeft size={16} />
+                </button>
+
+                <span aria-live="polite">
+                  {formatNumber(position + 1)} of {formatNumber(slides.length)}
+                </span>
+
+                <button
+                  type="button"
+                  className="ux-cal-arrow"
+                  aria-label="Next upcoming event"
+                  disabled={position === slides.length - 1}
+                  onClick={() => setPicked(keyOf(slides[position + 1]))}
+                >
+                  <ChevronRight size={16} />
+                </button>
+              </div>
+            )}
           </div>
 
           <h2>{main.name}</h2>
@@ -2047,14 +2062,11 @@ const CAL_LEGEND = [
 ];
 
 function EventCalendar({ events, month, onMonth, onOpen }) {
-  const [expanded, setExpanded] = useState(null);
-
   const cells = buildGrid(month);
   const weeks = cells.slice(35).every((c) => c.outside) ? cells.slice(0, 35) : cells;
   const today = startOfDay(new Date());
 
   const move = (n) => {
-    setExpanded(null);
     onMonth(new Date(month.getFullYear(), month.getMonth() + n, 1));
   };
 
@@ -2121,7 +2133,6 @@ function EventCalendar({ events, month, onMonth, onOpen }) {
                 ? []
                 : inMonth.filter(({ days }) => date >= days.from && date <= days.to);
 
-              const open = expanded === date.getTime();
               const weekend = date.getDay() === 0 || date.getDay() === 6;
 
               return (
@@ -2134,11 +2145,11 @@ function EventCalendar({ events, month, onMonth, onOpen }) {
                   <span className="ev-day-num">{formatNumber(date.getDate())}</span>
 
                   <div className="ev-day-events">
-                    {list.map(({ event }, i) => (
+                    {list.map(({ event }) => (
                       <button
                         key={keyOf(event)}
                         type="button"
-                        className={`ev-evt k-${kindOf(event)}${i >= 2 && !open ? " is-extra" : ""}`}
+                        className={`ev-evt k-${kindOf(event)}`}
                         title={`${event.name} (${event.status || "No status"})`}
                         onClick={() => onOpen(event)}
                       >
@@ -2146,15 +2157,6 @@ function EventCalendar({ events, month, onMonth, onOpen }) {
                       </button>
                     ))}
 
-                    {list.length > 2 && (
-                      <button
-                        type="button"
-                        className="ev-more"
-                        onClick={() => setExpanded(open ? null : date.getTime())}
-                      >
-                        {open ? "Show less" : `+${list.length - 2} more`}
-                      </button>
-                    )}
                   </div>
                 </div>
               );
@@ -2226,14 +2228,35 @@ function EventsList({ theme = "auto" }) {
   const [tab, setTab] = useState("current");
   const [query, setQuery] = useState("");
   const router = useRouter();
-  const allEvents = useEvents();
+  const [allEvents, setAllEvents] = useState([]);
+  const [categories, setCategories] = useState([]);
+  const [loading, setLoading] = useState(true);
+  const [loadError, setLoadError] = useState("");
+  const [toast, setToast] = useState("");
+  const busy = useRef(false);
+
+  const refresh = useCallback(async () => {
+    try {
+      const data = await loadEvents();
+      setAllEvents(data.events);
+      setCategories(data.categories);
+      setLoadError("");
+    } catch (error) {
+      setLoadError(error.message);
+    } finally {
+      setLoading(false);
+    }
+  }, []);
+
+  useEffect(() => {
+    refresh();
+  }, [refresh]);
   const club = useSidebarClub();
   // everything on this page follows the club picked in the sidebar
   const eventList = useMemo(
     () => (club ? allEvents.filter((e) => sameClub(e.club, club)) : allEvents),
     [allEvents, club]
   );
-  const setEventList = setEvents;
   const openEvent = (key) => router.push(detailsUrl(key));
 
   const [typeFilter, setTypeFilter] = useState("");
@@ -2250,7 +2273,6 @@ function EventsList({ theme = "auto" }) {
   });
 
   const [month, setMonth] = useState(() => monthOf(new Date()));
-  const [deleted, setDeleted] = useState(null);
 
   useEffect(() => {
     try {
@@ -2261,11 +2283,11 @@ function EventsList({ theme = "auto" }) {
   }, [view]);
 
   useEffect(() => {
-    if (!deleted) return undefined;
+    if (!toast) return undefined;
 
-    const timer = setTimeout(() => setDeleted(null), 6000);
+    const timer = setTimeout(() => setToast(""), 6000);
     return () => clearTimeout(timer);
-  }, [deleted]);
+  }, [toast]);
 
   useHostFlush(rootRef);
 
@@ -2296,13 +2318,13 @@ function EventsList({ theme = "auto" }) {
   }, []);
 
   const typeOptions = useMemo(() => {
-    const all = new Set([...CATEGORIES, ...eventList.flatMap(typesOf)]);
+    const all = new Set([...categories, ...eventList.flatMap(typesOf)]);
 
     return [
       { value: "", title: "All event types" },
       ...Array.from(all).map((type) => ({ value: type, title: type })),
     ];
-  }, [eventList]);
+  }, [eventList, categories]);
 
   const counts = useMemo(
     () => ({
@@ -2362,43 +2384,43 @@ function EventsList({ theme = "auto" }) {
     if (dateRange.start) setMonth(monthOf(dateRange.start));
   }, [dateRange.start]);
 
-  const deleteByKey = (key) => {
-    const index = allEvents.findIndex((e) => keyOf(e) === key);
-    if (index < 0) return;
+  /* one delete / copy at a time, then reload from the server */
+  const change = async (work, message) => {
+    if (busy.current) return false;
+    busy.current = true;
 
-    setDeleted({ item: allEvents[index], index });
-    setEventList((prev) => prev.filter((e) => keyOf(e) !== key));
-  };
-
-  const undoDelete = () => {
-    if (!deleted) return;
-
-    setEventList((prev) => {
-      const next = [...prev];
-      next.splice(deleted.index, 0, deleted.item);
-      return next;
-    });
-    setDeleted(null);
-  };
-
-  const duplicateEvent = (item) => {
-    const stamp = Date.now();
-    const copy = {
-      ...item,
-      id: stamp,
-      number: `EV-${stamp}`,
-      name: `${item.name} (copy)`,
-      status: "Upcoming",
-      sold: 0,
-    };
-    delete copy._id;
-
-    if (Array.isArray(item.ticketDetails)) {
-      copy.ticketDetails = item.ticketDetails.map((t) => ({ ...t, sold: 0 }));
+    try {
+      await work();
+      await refresh();
+      setToast(message);
+      return true;
+    } catch (error) {
+      setToast(error.message);
+      return false;
+    } finally {
+      busy.current = false;
     }
+  };
 
-    setEventList((prev) => [copy, ...prev]);
-    switchTab("current");
+  const deleteByKey = (key) => {
+    const item = allEvents.find((e) => keyOf(e) === key);
+    if (!item || !window.confirm(`Delete "${item.name}"? This cannot be undone here.`)) return;
+
+    change(
+      () => api(`/event/deleteEvent/${encodeURIComponent(key)}`, { method: "PUT", body: {} }),
+      `${item.name} deleted`
+    );
+  };
+
+  const duplicateEvent = async (item) => {
+    if (!window.confirm(`Create a copy of "${item.name}"?`)) return;
+
+    const done = await change(
+      () => api("/event/add", { method: "POST", body: copyBody(item.raw) }),
+      `Copy of ${item.name} created`
+    );
+
+    if (done) switchTab("current");
   };
 
   const switchTab = (next) => {
@@ -2432,6 +2454,12 @@ function EventsList({ theme = "auto" }) {
         />
 
         <div className="ev-content">
+          {(loading || loadError) && (
+            <div className="ev-table-card ev-cards-empty" role="status">
+              {loading ? "Loading events…" : loadError}
+            </div>
+          )}
+
           <LiveEvents events={eventList} onOpen={(e) => openEvent(keyOf(e))} />
 
           <Highlights events={eventList} onOpen={(e) => openEvent(keyOf(e))} />
@@ -2794,12 +2822,9 @@ function EventsList({ theme = "auto" }) {
           )}
         </div>
 
-        {deleted && (
+        {toast && (
           <div className="ev-toast" role="status">
-            <span>{deleted.item.name} deleted</span>
-            <button type="button" onClick={undoDelete}>
-              Undo
-            </button>
+            <span>{toast}</span>
           </div>
         )}
       </div>
