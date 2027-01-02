@@ -1,19 +1,29 @@
 "use client";
 
-import { useEffect, useState, type CSSProperties, type FormEvent, type MouseEvent } from "react";
-import Link from "next/link";
-import { Bell, Layers, MoreHorizontal, PanelLeft, Plus, Search, X } from "lucide-react";
+import { useCallback, useEffect, useRef, useState, type CSSProperties, type MouseEvent } from "react";
+import { Bell, MoreHorizontal, PanelLeft, RefreshCw, Search } from "lucide-react";
 
 import { useAuth } from "@/Components/Auth/AuthProvider";
 import { clubsMatch } from "@/lib/clubStore";
 import "./TicketHistory.css";
 
-type Tab = "history" | "tables" | "recovery";
-type DataKey = "tickets" | "tables";
-type Row = Record<string, string> & { id: string };
-type Column = { key: string; label: string };
+/* =====================================================
+   1. SETTINGS
+   ===================================================== */
+const BASE_URL = process.env.NEXT_PUBLIC_API_URL || "http://localhost:4000";
+const PAGE_SIZE = 50;
 
-/* ---------- tabs and columns ---------- */
+const ENDPOINTS = {
+  tickets: "/club/reports/sales/issued-tickets",
+  tables: "/club/reports/table-bookings/lines",
+};
+
+type Source = keyof typeof ENDPOINTS;
+type Tab = "history" | "tables" | "recovery";
+type Column = { key: string; label: string };
+type Row = Record<string, string>;
+type Json = Record<string, unknown>;
+type Club = { id: string; name: string };
 
 const TICKET_COLUMNS: Column[] = [
   { key: "ticket", label: "Ticket" },
@@ -35,119 +45,340 @@ const TABLE_COLUMNS: Column[] = [
   { key: "status", label: "Status" },
 ];
 
-const TABS: {
-  key: Tab;
-  label: string;
-  source: DataKey;
-  columns: Column[];
-}[] = [
+/* "Recovery" uses the ticket list but shows only expired tickets */
+const TABS: { key: Tab; label: string; source: Source; columns: Column[] }[] = [
   { key: "history", label: "Ticket History", source: "tickets", columns: TICKET_COLUMNS },
   { key: "tables", label: "Tables", source: "tables", columns: TABLE_COLUMNS },
-  /* Recovery shows only the expired tickets */
   { key: "recovery", label: "Recovery", source: "tickets", columns: TICKET_COLUMNS },
 ];
 
-/* ---------- static data (replace with your API later) ---------- */
+/* =====================================================
+   2. API HELPERS
+   ===================================================== */
+async function api(path: string, method: "GET" | "POST" = "GET"): Promise<unknown> {
+  const res = await fetch(`${BASE_URL}${path}`, {
+    method,
+    headers: {
+      "Content-Type": "application/json",
+      /* CHECK: use the same place where your login page saves the token */
+      Authorization: `Bearer ${localStorage.getItem("accessToken") || ""}`,
+    },
+    body: method === "POST" ? "{}" : undefined,
+  });
+  const body = await res.json().catch(() => null);
 
-const START_DATA: Record<DataKey, Row[]> = {
-  tickets: [
-    { id: "1", ticket: "RT-2094", club: "Thalaasa", guest: "Ira D.", category: "General", status: "Paid", amount: "1500", event: "Goa Sunsplash" },
-    { id: "2", ticket: "RT-2100", club: "Thalaasa", guest: "Mira S.", category: "VIP", status: "Paid", amount: "2000", event: "Goa Sunsplash" },
-    { id: "3", ticket: "RT-2101", club: "Thalaasa", guest: "Ravi K.", category: "General", status: "Expired", amount: "500", event: "Goa Sunsplash" },
-    { id: "4", ticket: "RT-2102", club: "Goa Club", guest: "Neha P.", category: "VIP", status: "Paid", amount: "2000", event: "Goa Sunsplash" },
-    { id: "5", ticket: "RT-2103", club: "Goa Club", guest: "Arjun M.", category: "General", status: "Expired", amount: "500", event: "Goa Sunsplash" },
-    { id: "6", ticket: "RT-2104", club: "Sunset Lounge", guest: "Kabir T.", category: "VIP", status: "Paid", amount: "2500", event: "Sunset Sessions" },
-    { id: "7", ticket: "RT-2105", club: "Sunset Lounge", guest: "Sana R.", category: "General", status: "Expired", amount: "800", event: "Sunset Sessions" },
-  ],
-  tables: [
-    { id: "1", table: "T01", club: "Thalaasa", guest: "Rhea S.", seats: "4", date: "2026-12-20", amount: "8000", status: "Paid" },
-    { id: "2", table: "T02", club: "Goa Club", guest: "Neha P.", seats: "6", date: "2026-12-31", amount: "12000", status: "Paid" },
-    { id: "3", table: "T03", club: "Thalaasa", guest: "Arjun M.", seats: "2", date: "2026-12-31", amount: "4000", status: "Expired" },
-    { id: "4", table: "T04", club: "Sunset Lounge", guest: "Kabir T.", seats: "4", date: "2026-12-31", amount: "10000", status: "Paid" },
-  ],
+  if (!res.ok) {
+    if (res.status === 401) throw new Error("Session expired. Please log in again.");
+    throw new Error(body?.message || `Request failed (${res.status})`);
+  }
+  return body;
+}
+
+const errorText = (e: unknown) => (e instanceof Error ? e.message : "Something went wrong.");
+
+const isObject = (v: unknown): v is Json =>
+  typeof v === "object" && v !== null && !Array.isArray(v);
+
+/* finds the array inside the response, for example { data: { items: [] } } */
+const LIST_KEYS = ["data", "result", "items", "rows", "lines", "bookings", "tickets", "issuedTickets", "orders", "clubs", "docs"];
+
+function findList(body: unknown, depth = 0): Json[] | null {
+  if (Array.isArray(body)) return body.filter(isObject);
+  if (!isObject(body) || depth > 2) return null;
+
+  for (const key of LIST_KEYS) {
+    const list = findList(body[key], depth + 1);
+    if (list) return list;
+  }
+  return null;
+}
+
+/* returns the first value found, for paths like "buyer.name" */
+function pick(item: Json, ...paths: string[]): string {
+  for (const path of paths) {
+    const value = path
+      .split(".")
+      .reduce<unknown>((v, k) => (isObject(v) ? v[k] : undefined), item);
+
+    if (typeof value === "string" && value.trim()) return value.trim();
+    if (typeof value === "number") return String(value);
+  }
+  return "";
+}
+
+function formatDate(value: string) {
+  const date = new Date(value);
+  return value && !Number.isNaN(date.getTime())
+    ? date.toLocaleDateString("en-IN", { day: "2-digit", month: "short", year: "numeric" })
+    : value;
+}
+
+/* turns one API item into one table row
+   CHECK: field names are guesses until you see a real response */
+function toRow(source: Source, item: Json): Row {
+  const common = {
+    club: pick(item, "clubName", "club.name", "event.clubid.name", "clubid.name"),
+    clubId: pick(item, "clubId", "clubid._id", "club._id", "clubid"),
+    guest: pick(item, "buyername", "buyerName", "guestName", "buyer.name", "user.fullname", "user.name", "userid.name", "name"),
+    status: pick(item, "status", "ticketStatus", "bookingStatus", "paymentStatus"),
+    amount: pick(item, "amount", "totalAmount", "paidAmount", "ticketprice"),
+  };
+
+  if (source === "tickets") {
+    return {
+      ...common,
+      ticket: pick(item, "ticketNumber", "ticketNo", "ticketId", "orderNumber", "orderId", "_id"),
+      category: pick(item, "tickettype", "ticketType", "category", "tickettypeid.name"),
+      event: pick(item, "eventName", "eventTitle", "event.title", "eventid.title"),
+      orderId: pick(item, "orderId", "order_id", "order._id", "_id"),
+    };
+  }
+
+  return {
+    ...common,
+    table: pick(item, "tableLabel", "tableCode", "table.label", "table.code", "label", "bookingRef"),
+    seats: pick(item, "partySize", "party_size", "seats", "pax"),
+    date: formatDate(pick(item, "serviceDate", "service_date", "date", "createdAt")),
+    /* no "_id" fallback: releasing with a wrong id would be risky */
+    bookingId: pick(item, "bookingId", "booking_id", "booking._id"),
+  };
+}
+
+/* =====================================================
+   3. WHICH CLUBS TO SHOW
+   This only controls the screen. The API must check it too.
+   ===================================================== */
+function useClubs() {
+  const { user, accessibleClubs, isClubRestricted, selectedClub } = useAuth();
+  const [allClubs, setAllClubs] = useState<Club[] | null>(null); // null = still loading
+  const [clubError, setClubError] = useState("");
+  const loggedIn = Boolean(user);
+
+  /* club ids come from the API */
+  useEffect(() => {
+    if (!loggedIn) return;
+    let cancelled = false;
+
+    api("/club/list")
+      .then((body) => {
+        const list = findList(body) || [];
+        if (!cancelled) {
+          setAllClubs(list.map((c) => ({ id: pick(c, "_id", "id"), name: pick(c, "name") })));
+        }
+      })
+      .catch((e) => {
+        if (cancelled) return;
+        setClubError(errorText(e));
+        setAllClubs([]);
+      });
+
+    return () => {
+      cancelled = true;
+    };
+  }, [loggedIn]);
+
+  const restricted = Boolean(isClubRestricted);
+
+  /* names of the clubs this user may see */
+  const myNames: string[] = (accessibleClubs || []).map((c) => c.name).filter(Boolean);
+  if (!myNames.length && user?.club) myNames.push(user.club);
+
+  const allowed = (allClubs || []).filter(
+    (c) => !restricted || myNames.some((name) => clubsMatch(name, c.name))
+  );
+
+  /* the club picked in the sidebar */
+  const picked = selectedClub
+    ? allowed.find((c) => clubsMatch(c.name, selectedClub))
+    : undefined;
+
+  /* picked club, else own clubs (restricted user), else empty = all clubs */
+  const wanted = picked ? [picked] : restricted ? allowed : [];
+
+  return {
+    ready: loggedIn && allClubs !== null,
+    clubError,
+    clubIds: wanted.map((c) => c.id).join(","),
+    noClub: restricted && allowed.length === 0,
+    nameFilter: !restricted && !picked ? selectedClub || "" : "",
+    clubName: (id: string) => allClubs?.find((c) => c.id === id)?.name || "",
+  };
+}
+
+/* =====================================================
+   4. LOAD THE LIST, PAGE BY PAGE
+   ===================================================== */
+type List = {
+  source: Source;
+  rows: Row[];
+  page: number;
+  hasNext: boolean;
+  loading: boolean;
+  error: string;
 };
+
+const emptyList = (source: Source): List => ({
+  source, rows: [], page: 0, hasNext: false, loading: true, error: "",
+});
+
+function useList(source: Source, clubIds: string, noClub: boolean, ready: boolean) {
+  const [list, setList] = useState<List>(() => emptyList(source));
+  const [reload, setReload] = useState(0);
+  const latest = useRef(0); // used to ignore old responses
+
+  const loadPage = useCallback(
+    async (page: number) => {
+      const requestNo = page === 1 ? ++latest.current : latest.current;
+
+      setList((old) =>
+        page === 1 ? emptyList(source) : { ...old, loading: true, error: "" }
+      );
+
+      try {
+        if (noClub) throw new Error("No club is linked to your account.");
+
+        /* one request per club; "" means all clubs */
+        const results = await Promise.all(
+          clubIds.split(",").map(async (clubId) => {
+            const query = new URLSearchParams({ page: String(page), limit: String(PAGE_SIZE) });
+            if (clubId) query.set("clubId", clubId);
+
+            const items = findList(await api(`${ENDPOINTS[source]}?${query}`));
+            if (!items) throw new Error("Unexpected API response. Check it in the Network tab.");
+
+            return {
+              full: items.length >= PAGE_SIZE,
+              rows: items.map((item) => {
+                const row = toRow(source, item);
+                row.clubId = row.clubId || clubId;
+                return row;
+              }),
+            };
+          })
+        );
+
+        if (requestNo !== latest.current) return;
+
+        setList((old) => {
+          const before = page === 1 ? [] : old.rows;
+          /* skip repeats, so scrolling stops if the API ignores "page" */
+          const seen = new Set(before.map((r) => JSON.stringify(r)));
+          const fresh = results
+            .flatMap((r) => r.rows)
+            .filter((r) => !seen.has(JSON.stringify(r)));
+
+          return {
+            source,
+            page,
+            rows: [...before, ...fresh],
+            hasNext: fresh.length > 0 && results.some((r) => r.full),
+            loading: false,
+            error: "",
+          };
+        });
+      } catch (e) {
+        if (requestNo !== latest.current) return;
+        setList((old) => ({ ...old, source, loading: false, error: errorText(e) }));
+      }
+    },
+    [source, clubIds, noClub]
+  );
+
+  /* first page: on open, on source or club change, and on refresh */
+  useEffect(() => {
+    if (ready) loadPage(1);
+  }, [ready, loadPage, reload]);
+
+  /* never show ticket rows in the table tab, or the other way round */
+  const current = list.source === source ? list : emptyList(source);
+
+  return {
+    ...current,
+    loadMore: () => loadPage(current.page + 1),
+    refresh: () => setReload((n) => n + 1),
+  };
+}
 
 /* keeps the column names visible while the rows scroll */
 const stickyHead: CSSProperties = { position: "sticky", top: 0, zIndex: 1, background: "#f4f4fa" };
 
-/* ---------- club access (from the logged-in user) ----------
-   - club user with 1 club   : that club is applied, field is locked
-   - club user with 2+ clubs : only those clubs
-   - other users             : all clubs, or the one picked in the sidebar
-   This only controls the screen. The API must check it too.
-------------------------------------------------------------- */
-
-function useClubAccess() {
-  const { user, accessibleClubs, isClubRestricted, selectedClub } = useAuth();
-
-  const names: string[] = (accessibleClubs || []).map((c) => c.name).filter(Boolean);
-  if (isClubRestricted && !names.length && user?.club) names.push(user.club);
-
-  const restricted = Boolean(isClubRestricted);
-  const locked = restricted && names.length === 1;
-  const picked = names.find((n) => Boolean(selectedClub) && clubsMatch(n, selectedClub));
-  const activeClub = locked ? names[0] : picked || (restricted ? "" : selectedClub || "");
-
-  const isOwn = (club: string) => !restricted || names.some((n) => clubsMatch(n, club));
-
-  /* should a row of this club be on screen now? */
-  const isShown = (club: string) =>
-    isOwn(club) && (!activeClub || clubsMatch(club, activeClub));
-
-  return { names, locked, activeClub, isOwn, isShown };
-}
-
+/* =====================================================
+   5. PAGE
+   ===================================================== */
 export default function TicketHistoryPage() {
-  const { names: clubNames, locked, activeClub, isOwn, isShown } = useClubAccess();
   const [tab, setTab] = useState<Tab>("history");
-  const [data, setData] = useState<Record<DataKey, Row[]>>(START_DATA);
   const [search, setSearch] = useState("");
-  const [menu, setMenu] = useState<string | null>(null);
+  const [notice, setNotice] = useState("");
+  const [actionError, setActionError] = useState("");
+  const [busy, setBusy] = useState(false);
+  const [menu, setMenu] = useState<number | null>(null);
   const [menuStyle, setMenuStyle] = useState<CSSProperties>({});
-  const [form, setForm] = useState<Record<string, string> | null>(null);
+  const wrapRef = useRef<HTMLDivElement>(null);
+  const endRef = useRef<HTMLDivElement>(null);
 
-  const current = TABS.find((t) => t.key === tab) ?? TABS[0];
-  const { columns, label, source } = current;
-  const clubRows = data[source].filter((row) => isShown(row.club));
-  const rows =
-    tab === "recovery"
-      ? clubRows.filter((row) => row.status.toLowerCase() === "expired")
-      : clubRows;
-  const mainKey = columns[0].key;
+  const { columns, label, source } = TABS.find((t) => t.key === tab) ?? TABS[0];
+  const { ready, clubError, clubIds, noClub, nameFilter, clubName } = useClubs();
+  const { rows, page, hasNext, loading, error, loadMore, refresh } =
+    useList(source, clubIds, noClub, ready);
 
-  const needle = search.trim().toLowerCase();
-  const visible = rows.filter((row) =>
-    columns.some((c) => (row[c.key] || "").toLowerCase().includes(needle))
-  );
+  const canLoadMore = hasNext && !loading && !error;
+  const waiting = loading || canLoadMore;
 
-  /* Escape closes the popup and the row menu */
+  /* load the next page when the user scrolls to the end */
   useEffect(() => {
-    const onKey = (e: KeyboardEvent) => {
-      if (e.key !== "Escape") return;
-      setForm(null);
-      setMenu(null);
-    };
+    if (!canLoadMore || !wrapRef.current || !endRef.current) return;
+
+    const observer = new IntersectionObserver(
+      (entries) => {
+        if (!entries[0].isIntersecting) return;
+        observer.disconnect();
+        loadMore();
+      },
+      { root: wrapRef.current, rootMargin: "80px" }
+    );
+
+    observer.observe(endRef.current);
+    return () => observer.disconnect();
+  }, [canLoadMore, page]); // eslint-disable-line react-hooks/exhaustive-deps
+
+  /* close the row menu on Escape, scroll or resize */
+  useEffect(() => {
+    if (menu === null) return;
+    const close = () => setMenu(null);
+    const onKey = (e: KeyboardEvent) => e.key === "Escape" && close();
 
     window.addEventListener("keydown", onKey);
-    return () => window.removeEventListener("keydown", onKey);
-  }, []);
-
-  /* the menu is fixed on screen, so close it when anything scrolls */
-  useEffect(() => {
-    if (!menu) return;
-    const close = () => setMenu(null);
-
     window.addEventListener("scroll", close, true);
     window.addEventListener("resize", close);
     return () => {
+      window.removeEventListener("keydown", onKey);
       window.removeEventListener("scroll", close, true);
       window.removeEventListener("resize", close);
     };
   }, [menu]);
 
-  /* fixed position keeps the menu from being cut off by the table scroll area */
-  const toggleMenu = (id: string, e: MouseEvent<HTMLButtonElement>) => {
-    if (menu === id) {
+  /* rows to show: add club name, then filter by club, tab and search */
+  const needle = search.trim().toLowerCase();
+  const visible = rows
+    .map((row) => ({ ...row, club: row.club || clubName(row.clubId) }) as Row)
+    .filter((row) => !nameFilter || !row.club || clubsMatch(row.club, nameFilter))
+    .filter((row) => tab !== "recovery" || row.status.toLowerCase() === "expired")
+    .filter((row) => columns.some((c) => (row[c.key] || "").toLowerCase().includes(needle)));
+
+  const clearMessages = () => {
+    setMenu(null);
+    setNotice("");
+    setActionError("");
+  };
+
+  const changeTab = (next: Tab) => {
+    setTab(next);
+    setSearch("");
+    clearMessages();
+  };
+
+  const toggleMenu = (index: number, e: MouseEvent<HTMLButtonElement>) => {
+    if (menu === index) {
       setMenu(null);
       return;
     }
@@ -162,55 +393,47 @@ export default function TicketHistoryPage() {
       right: document.documentElement.clientWidth - box.right,
       left: "auto",
     });
-    setMenu(id);
+    setMenu(index);
   };
 
-  const changeTab = (next: Tab) => {
-    setTab(next);
-    setMenu(null);
-    setSearch("");
-  };
+  /* used by "Resend link" and "Release table" */
+  const runAction = async (path: string, doneMessage: string, reloadAfter: boolean) => {
+    clearMessages();
+    setBusy(true);
 
-  /* a new recovery entry starts as Expired, so it shows in this tab */
-  const openAdd = () => setForm({ status: "Expired", club: activeClub });
-
-  const save = (e: FormEvent) => {
-    e.preventDefault();
-    if (!form) return;
-    if (!form.club || !isOwn(form.club)) return;
-
-    const row: Row = { id: form.id || `${Date.now()}` };
-    columns.forEach((c) => (row[c.key] = (form[c.key] || "").trim()));
-
-    setData((all) => ({
-      ...all,
-      [source]: form.id
-        ? all[source].map((r) => (r.id === form.id ? row : r))
-        : [...all[source], row],
-    }));
-
-    setSearch("");
-    setForm(null);
-  };
-
-  const remove = (row: Row) => {
-    setMenu(null);
-    if (window.confirm(`Delete "${row[mainKey]}"?`)) {
-      setData((all) => ({
-        ...all,
-        [source]: all[source].filter((r) => r.id !== row.id),
-      }));
+    try {
+      await api(path, "POST");
+      setNotice(doneMessage);
+      if (reloadAfter) refresh();
+    } catch (e) {
+      setActionError(errorText(e));
+    } finally {
+      setBusy(false);
     }
   };
 
-  /* brings an expired ticket back */
-  const recover = (row: Row) => {
+  const resend = (row: Row) =>
+    runAction(
+      `/club/reports/sales/issued-tickets/${encodeURIComponent(row.orderId)}/resend-link`,
+      `Ticket link sent for ${row.ticket}.`,
+      false
+    );
+
+  const release = (row: Row) => {
     setMenu(null);
-    setData((all) => ({
-      ...all,
-      tickets: all.tickets.map((r) => (r.id === row.id ? { ...r, status: "Paid" } : r)),
-    }));
+    if (!window.confirm(`Release table "${row.table}" booked by ${row.guest || "this guest"}?`)) return;
+
+    runAction(
+      `/club/table-booking/manager/club/${encodeURIComponent(row.clubId)}/bookings/${encodeURIComponent(row.bookingId)}/release`,
+      `Table ${row.table} released.`,
+      true
+    );
   };
+
+  const canAct = (row: Row) =>
+    source === "tickets" ? Boolean(row.orderId) : Boolean(row.bookingId && row.clubId);
+
+  const message = error || actionError || clubError;
 
   return (
     <div className="th-page">
@@ -222,11 +445,6 @@ export default function TicketHistoryPage() {
           </button>
           <span>Dashboard / Ticket History</span>
         </div>
-
-        {/* <Link href="/Events" className="th-btn th-btn-primary">
-          <Layers size={16} />
-          Event tools
-        </Link> */}
 
         <label className="th-global-search">
           <Search size={16} />
@@ -256,14 +474,22 @@ export default function TicketHistoryPage() {
 
       <div className="th-head">
         <h1>{label}</h1>
-
-        {tab === "recovery" && (
-          <button type="button" className="th-btn th-btn-primary" onClick={openAdd}>
-            <Plus size={15} />
-            Add Recovery
-          </button>
-        )}
+        <button
+          type="button"
+          className="th-btn th-btn-primary"
+          disabled={loading}
+          onClick={() => {
+            clearMessages();
+            refresh();
+          }}
+        >
+          <RefreshCw size={15} />
+          Refresh
+        </button>
       </div>
+
+      {message && <p role="alert" style={{ color: "#c62828" }}>{message}</p>}
+      {notice && <p role="status" style={{ color: "#2e7d32" }}>{notice}</p>}
 
       <section className="th-card">
         <div className="th-filters">
@@ -273,12 +499,19 @@ export default function TicketHistoryPage() {
             placeholder="Search"
             aria-label="Search"
             value={search}
-            onChange={(e) => setSearch(e.target.value)}
+            onChange={(e) => {
+              setSearch(e.target.value);
+              setMenu(null);
+            }}
           />
         </div>
 
-        {/* scrolls up/down and left/right; change maxHeight to show more rows */}
-        <div className="th-table-wrap" style={{ maxHeight: 260, overflow: "auto" }}>
+        {/* the list scrolls here; more rows load at the bottom */}
+        <div
+          ref={wrapRef}
+          className="th-table-wrap"
+          style={{ maxHeight: "calc(100vh - 300px)", minHeight: 260, overflow: "auto" }}
+        >
           <table className="th-table">
             <thead>
               <tr>
@@ -290,44 +523,39 @@ export default function TicketHistoryPage() {
             </thead>
 
             <tbody>
-              {visible.map((row) => (
-                <tr key={row.id}>
+              {visible.map((row, i) => (
+                <tr key={`${source}-${i}`}>
                   {columns.map((c) => (
                     <td key={c.key}>{row[c.key] || "—"}</td>
                   ))}
 
                   <td className="th-actions">
-                    <button
-                      type="button"
-                      className="th-plain"
-                      aria-label={`Actions for ${row[mainKey]}`}
-                      aria-expanded={menu === row.id}
-                      onClick={(e) => toggleMenu(row.id, e)}
-                    >
-                      <MoreHorizontal size={18} />
-                    </button>
+                    {canAct(row) && (
+                      <button
+                        type="button"
+                        className="th-plain"
+                        aria-label={`Actions for ${row[columns[0].key]}`}
+                        aria-expanded={menu === i}
+                        disabled={busy}
+                        onClick={(e) => toggleMenu(i, e)}
+                      >
+                        <MoreHorizontal size={18} />
+                      </button>
+                    )}
 
-                    {menu === row.id && (
+                    {menu === i && (
                       <>
                         <div className="th-menu-back" onClick={() => setMenu(null)} />
                         <div className="th-menu" style={menuStyle}>
-                          {tab === "recovery" && (
-                            <button type="button" onClick={() => recover(row)}>
-                              Recover
+                          {source === "tickets" ? (
+                            <button type="button" onClick={() => resend(row)}>
+                              Resend link
+                            </button>
+                          ) : (
+                            <button type="button" className="is-danger" onClick={() => release(row)}>
+                              Release table
                             </button>
                           )}
-                          <button
-                            type="button"
-                            onClick={() => {
-                              setMenu(null);
-                              setForm({ ...row });
-                            }}
-                          >
-                            Edit
-                          </button>
-                          <button type="button" className="is-danger" onClick={() => remove(row)}>
-                            Delete
-                          </button>
                         </div>
                       </>
                     )}
@@ -335,75 +563,20 @@ export default function TicketHistoryPage() {
                 </tr>
               ))}
 
-              {visible.length === 0 && (
+              {(waiting || visible.length === 0) && (
                 <tr>
                   <td className="th-empty" colSpan={columns.length + 1}>
-                    No results found.
+                    {waiting
+                      ? rows.length ? "Loading more..." : "Loading..."
+                      : error ? "Could not load the list." : "No results found."}
                   </td>
                 </tr>
               )}
             </tbody>
           </table>
+          <div ref={endRef} style={{ position: "sticky", left: 0, height: 1 }} />
         </div>
       </section>
-
-      {/* add / edit popup */}
-      {form && (
-        <div className="th-overlay" onClick={() => setForm(null)}>
-          <div
-            className="th-modal"
-            role="dialog"
-            aria-modal="true"
-            aria-label={label}
-            onClick={(e) => e.stopPropagation()}
-          >
-            <div className="th-modal-head">
-              <h2>{label}</h2>
-              <button type="button" className="th-close" aria-label="Close" onClick={() => setForm(null)}>
-                <X size={18} />
-              </button>
-            </div>
-
-            <form className="th-form" onSubmit={save}>
-              {columns.map((c, i) => (
-                <label key={c.key}>
-                  <span>{c.label}</span>
-                  {c.key === "club" ? (
-                    <select
-                      className="th-input"
-                      value={form.club || ""}
-                      required
-                      disabled={locked}
-                      onChange={(e) => setForm({ ...form, club: e.target.value })}
-                    >
-                      <option value="">Select club</option>
-                      {clubNames.map((name) => (
-                        <option key={name} value={name}>{name}</option>
-                      ))}
-                      {/* a club that is not in the list, spelled differently or older */}
-                      {form.club && !clubNames.includes(form.club) && (
-                        <option value={form.club}>{form.club}</option>
-                      )}
-                    </select>
-                  ) : (
-                    <input
-                      className="th-input"
-                      value={form[c.key] || ""}
-                      required={i === 0}
-                      autoFocus={i === 0}
-                      onChange={(e) => setForm({ ...form, [c.key]: e.target.value })}
-                    />
-                  )}
-                </label>
-              ))}
-
-              <button type="submit" className="th-btn th-btn-primary th-save">
-                Save
-              </button>
-            </form>
-          </div>
-        </div>
-      )}
     </div>
   );
 }

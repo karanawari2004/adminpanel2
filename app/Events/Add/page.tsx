@@ -2,19 +2,41 @@
 "use client";
 
 import {
-  Suspense, useCallback, useEffect, useId, useLayoutEffect, useRef, useState, useSyncExternalStore, useMemo,
+  useCallback,
+  useEffect,
+  useId,
+  useLayoutEffect,
+  useRef,
+  useState,
 } from "react";
 import { createPortal } from "react-dom";
 import {
-  Bold, CalendarDays, Check, ChevronDown, ChevronLeft, ChevronRight, Clock, ImagePlus, Italic, List, Trash2, Underline, ArrowRight, Copy, Eye, LayoutGrid, MapPin, MoreVertical, Plus, Search, User, UsersRound, X, ArrowLeft, Building2, Percent, RotateCcw, Save, Ticket, Pencil,
+  Bold,
+  CalendarDays,
+  Check,
+  ChevronDown,
+  ChevronLeft,
+  ChevronRight,
+  Clock,
+  ImagePlus,
+  Italic,
+  List,
+  Trash2,
+  Underline,
+  MapPin,
+  Plus,
+  User,
+  X,
+  ArrowLeft,
+  Building2,
+  Percent,
+  Ticket,
+  Pencil,
 } from "lucide-react";
-import { useRouter, useSearchParams } from "next/navigation";
+import { useRouter } from "next/navigation";
 
 import { useAuth } from "@/Components/Auth/AuthProvider";
 import "./Add.css";
-
-/* "light" matches your sidebar. Use "dark" or "auto" if you prefer. */
-const PAGE_THEME = "light";
 
 /* =====================================================
    NUMBER AND MONEY FORMAT
@@ -28,8 +50,6 @@ const formatNumber = (value) =>
 
 const formatCurrency = (value, options = {}) =>
   new Intl.NumberFormat(getLocale(), { style: "currency", currency: "INR", ...options }).format(value);
-
-const useLocaleChange = () => {};
 
 /* =====================================================
    SHARED PARTS
@@ -110,9 +130,6 @@ const scrollToId = (id) => {
   if (el) el.scrollIntoView({ behavior: "smooth", block: "start" });
 };
 
-// Same key is used for the table rows and for opening the details page
-const keyOf = (event) => event.id ?? event.number;
-
 /* ---------- date helpers ---------- */
 
 const pad2 = (n) => String(n).padStart(2, "0");
@@ -168,89 +185,6 @@ const buildGrid = (view) => {
     const date = new Date(y, m, 1 - offset + i);
     return { date, outside: date.getMonth() !== m };
   });
-};
-
-/* Reads the date formats events are saved in:
-   2026-12-20T20:00 · 2026-12-20 · 20-12-2026 · 20/12/2026 (day first)
-   20 Dec 2026 · Sun, 20 Dec, 8:00 PM · Dec 20, 2026
-   A date without a year is read as the current year. */
-const MONTHS = "jan feb mar apr may jun jul aug sep oct nov dec".split(" ");
-
-const buildDate = (y, m, d, text) => {
-  const t = text.match(/(\d{1,2}):(\d{2})(?::\d{2})?\s*([ap]\.?m\.?)?/i);
-  let h = t ? Number(t[1]) : 0;
-  if (t && t[3]) h = (h % 12) + (/p/i.test(t[3]) ? 12 : 0);
-
-  const date = new Date(y, m, d, h, t ? Number(t[2]) : 0);
-  return date.getMonth() === m && date.getDate() === d ? date : null;
-};
-
-const parseLoose = (value) => {
-  if (!value) return null;
-
-  if (value instanceof Date || typeof value === "number") {
-    const d = new Date(value);
-    return Number.isNaN(d.getTime()) ? null : d;
-  }
-
-  const text = String(value).trim();
-
-  // a time zone is given: let the browser convert it to local time
-  if (/^\d{4}-\d{2}-\d{2}T.*(Z|[+-]\d{2}:?\d{2})$/i.test(text)) {
-    const d = new Date(text);
-    return Number.isNaN(d.getTime()) ? null : d;
-  }
-
-  let m = text.match(/^(\d{4})-(\d{1,2})-(\d{1,2})(?:[T ]|$)/);
-  if (m) return buildDate(+m[1], m[2] - 1, +m[3], text.slice(m[0].length));
-
-  m = text.match(/^(\d{1,2})[-/.](\d{1,2})[-/.](\d{4})/);
-  if (m) return buildDate(+m[3], m[2] - 1, +m[1], text.slice(m[0].length));
-
-  const month = "(jan|feb|mar|apr|may|jun|jul|aug|sep|oct|nov|dec)[a-z]*";
-  const dayFirst = text.match(
-    new RegExp(`\\b(\\d{1,2})(?:st|nd|rd|th)?[\\s-]+${month}(?:[\\s,-]+(\\d{4}))?`, "i")
-  );
-  const monthFirst = text.match(
-    new RegExp(`\\b${month}[\\s-]+(\\d{1,2})(?:st|nd|rd|th)?\\b(?:[\\s,-]+(\\d{4}))?`, "i")
-  );
-
-  const found = dayFirst
-    ? { day: dayFirst[1], name: dayFirst[2], year: dayFirst[3] }
-    : monthFirst
-    ? { day: monthFirst[2], name: monthFirst[1], year: monthFirst[3] }
-    : null;
-
-  if (!found) return null;
-
-  return buildDate(
-    Number(found.year) || new Date().getFullYear(),
-    MONTHS.indexOf(found.name.toLowerCase()),
-    Number(found.day),
-    text
-  );
-};
-
-/* events from the form, the sample data or an API may name these differently */
-const rawStartOf = (item) =>
-  item.eventStart || item.startDate || item.start_date || item.eventDate || item.date;
-
-const rawEndOf = (item) => item.eventEnd || item.endDate || item.end_date;
-
-/* first and last calendar day of an event */
-const daysOf = (item) => {
-  const start = parseLoose(rawStartOf(item));
-  if (!start) return null;
-
-  const from = startOfDay(start);
-  const end = parseLoose(rawEndOf(item));
-  if (!end) return { from, to: from };
-
-  // a night that ends before 8 AM still belongs to the previous day
-  const early = hasClock(rawEndOf(item)) && end.getHours() < 8;
-  const to = early ? addDays(end, -1) : startOfDay(end);
-
-  return { from, to: to < from ? from : to };
 };
 
 // Quick ranges shown at the top of the calendar (list filter only)
@@ -314,141 +248,6 @@ const initialsOf = (title) => {
     words.length > 1 ? words[0][0] + words[1][0] : words[0].slice(0, 2)
   ).toUpperCase();
 };
-
-/* =====================================================
-   THEME DETECTION (light / dark)
-   Order of checks:
-   1. data-theme / data-bs-theme / data-mode / data-color-scheme
-   2. class names such as "dark", "dark-mode", "light"
-   3. the real background colour of the layout around this page
-   4. the page text colour
-   5. the system setting
-   Pass theme="light" or theme="dark" to force one.
-===================================================== */
-
-const THEME_ATTRS = [
-  "data-theme",
-  "data-bs-theme",
-  "data-mode",
-  "data-color-scheme",
-];
-
-const parseColor = (value) => {
-  const m = String(value || "").match(/[\d.]+/g);
-  if (!m || m.length < 3) return null;
-  const [r, g, b] = m.slice(0, 3).map(Number);
-  const a = m.length >= 4 ? Number(m[3]) : 1;
-  return { r, g, b, a };
-};
-
-const luminanceOf = ({ r, g, b }) =>
-  (0.299 * r + 0.587 * g + 0.114 * b) / 255;
-
-const ancestorsOf = (startEl) => {
-  const list = [];
-
-  for (
-    let n = startEl ? startEl.parentElement : null;
-    n && n.nodeType === 1;
-    n = n.parentElement
-  ) {
-    list.push(n);
-  }
-
-  [document.body, document.documentElement].forEach((e) => {
-    if (e && !list.includes(e)) list.push(e);
-  });
-
-  return list;
-};
-
-const detectDark = (startEl) => {
-  if (typeof document === "undefined") return false;
-
-  const roots = ancestorsOf(startEl);
-
-  // 1 + 2. explicit attributes and class names (nearest element wins)
-  for (const el of roots) {
-    for (const attr of THEME_ATTRS) {
-      const v = el.getAttribute(attr);
-      if (v) return /dark/i.test(v);
-    }
-
-    const cls = typeof el.className === "string" ? el.className : "";
-
-    if (/(^|\s)(dark|dark-mode|dark-theme|theme-dark)(\s|$)/i.test(cls))
-      return true;
-
-    if (/(^|\s)(light|light-mode|light-theme|theme-light)(\s|$)/i.test(cls))
-      return false;
-  }
-
-  // 3. the first visible background around the page
-  for (const el of roots) {
-    const c = parseColor(getComputedStyle(el).backgroundColor);
-
-    if (c && c.a > 0.6) return luminanceOf(c) < 0.45;
-  }
-
-  // 4. the page text colour
-  const text = parseColor(getComputedStyle(document.body).color);
-
-  if (text) return luminanceOf(text) > 0.55;
-
-  // 5. the system setting
-  return Boolean(
-    window.matchMedia &&
-      window.matchMedia("(prefers-color-scheme: dark)").matches
-  );
-};
-
-function useDarkMode(theme, rootRef) {
-  const [dark, setDark] = useState(false);
-
-  // Layout effect: the theme is known before the first paint, so there is
-  // no flash of the wrong colours when the page opens.
-  useLayoutEffect(() => {
-    if (theme === "light" || theme === "dark") return undefined;
-
-    const update = () => setDark(detectDark(rootRef.current));
-
-    update();
-
-    // Theme toggles usually flip a class a moment after the click
-    const onClick = () => {
-      setTimeout(update, 60);
-      setTimeout(update, 400);
-    };
-
-    window.addEventListener("click", onClick);
-
-    const observer = new MutationObserver(update);
-
-    ancestorsOf(rootRef.current).forEach((el) => {
-      observer.observe(el, {
-        attributes: true,
-        attributeFilter: ["class", "style", ...THEME_ATTRS],
-      });
-    });
-
-    const mq = window.matchMedia
-      ? window.matchMedia("(prefers-color-scheme: dark)")
-      : null;
-
-    if (mq && mq.addEventListener) mq.addEventListener("change", update);
-
-    return () => {
-      observer.disconnect();
-      window.removeEventListener("click", onClick);
-      if (mq && mq.removeEventListener) mq.removeEventListener("change", update);
-    };
-  }, [theme, rootRef]);
-
-  if (theme === "dark") return true;
-  if (theme === "light") return false;
-
-  return dark;
-}
 
 /* =====================================================
    HOST FLUSH
@@ -1280,29 +1079,6 @@ function Field({ label, required, optional, error, hint, htmlFor, children }) {
   );
 }
 
-function ChipGroup({ options, value, onToggle, label }) {
-  return (
-    <div className="ae-chips" role="group" aria-label={label}>
-      {options.map((option) => {
-        const on = value.includes(option);
-
-        return (
-          <button
-            key={option}
-            type="button"
-            aria-pressed={on}
-            className={`ae-chip${on ? " is-on" : ""}`}
-            onClick={() => onToggle(option)}
-          >
-            {on && <Check size={13} />}
-            {option}
-          </button>
-        );
-      })}
-    </div>
-  );
-}
-
 function SectionCard({ id, number, title, subtitle, action, children }) {
   return (
     <section className="ae-card" id={id}>
@@ -1655,54 +1431,6 @@ function PageTop({ title, accent, subtitle }) {
   );
 }
 
-/* =====================================================
-   ADD EVENT FORM
-===================================================== */
-
-const EVENT_FORM_DATA = {
-  SECTIONS, TICKET_TYPES, GST_OPTIONS, num, money, formatWhen,
-  makeTicket, scrollToId,
-};
-
-const EVENT_FORM_UI = {
-  PageTop, Select, ScheduleRange, Switch, ToggleRow, Field, ChipGroup,
-  SectionCard, ImageUpload, RichField,
-};
-
-
-/* =====================================================
-   EVENTS LIST · HELPERS
-===================================================== */
-
-const isPastStatus = (status) =>
-  ["completed", "past", "ended", "cancelled"].includes(
-    String(status || "").toLowerCase()
-  );
-
-const statusKey = (status) =>
-  String(status || "")
-    .toLowerCase()
-    .trim()
-    .replace(/\s+/g, "-");
-
-const hashOf = (value) => {
-  let h = 0;
-  for (const ch of String(value || "")) h = (h * 31 + ch.charCodeAt(0)) >>> 0;
-  return h;
-};
-
-const hasClock = (value) => /\d{1,2}:\d{2}/.test(String(value || ""));
-
-const dayLabel = (d) =>
-  `${d.toLocaleDateString(getLocale(), { weekday: "short" })} ${formatNumber(d.getDate())} ${d.toLocaleDateString(
-    getLocale(),
-    { month: "short" }
-  )}`;
-
-const clockLabel = (d) =>
-  d.toLocaleTimeString(getLocale(), { hour: "numeric", minute: "2-digit" });
-
-
 /* Pages render only in the browser: they use window, localStorage and the
    visitor's clock, which the server does not have. */
 function useMounted() {
@@ -1710,9 +1438,6 @@ function useMounted() {
   useEffect(() => setMounted(true), []);
   return mounted;
 }
-
-const detailsUrl = (key) =>
-  `/Events/Details?id=${encodeURIComponent(key)}`;
 
 /* =====================================================
    API
@@ -1826,141 +1551,6 @@ async function loadOptions() {
   return { options, failed };
 }
 
-/* employees + operators of one club */
-async function loadStaff(clubId) {
-  if (!clubId) return [];
-
-  const id = encodeURIComponent(clubId);
-  const results = await Promise.allSettled([
-    api(`/club/employee/club/${id}/employees`),
-    api(`/club/operator/club/${id}/operators`),
-  ]);
-
-  const seen = new Set();
-
-  return results.flatMap((result, i) => {
-    if (result.status !== "fulfilled") return [];
-
-    return rowsOf(result.value)
-      .map((row) => {
-        const person = typeof row?.userId === "object" ? row.userId : row?.user || row;
-        const userId = idOf(row?.userId ?? row?.user ?? row);
-        let name = nameOf(person);
-        if (seen.has(name)) name = `${name} (${userId.slice(-4)})`;
-        seen.add(name);
-        return { id: userId, name, kind: i === 0 ? "employee" : "operator" };
-      })
-      .filter((p) => p.id && p.name);
-  });
-}
-
-/* ---------- API event -> the shape this form uses ---------- */
-
-const first = (obj, keys) => keys.map((k) => obj?.[k]).find((v) => v !== undefined && v !== null);
-
-/* name of an option from an id, an object or a plain name */
-const labelFrom = (list, value) => {
-  if (value === undefined || value === null || value === "") return "";
-  const id = idOf(value);
-  return list.find((o) => o.id === id)?.name || nameOf(value) || id;
-};
-
-const labelsFrom = (list, value) =>
-  [].concat(value ?? []).map((v) => labelFrom(list, v)).filter(Boolean);
-
-/* ticket field names the server may use; the first one is used for new tickets */
-const TICKET_API_KEYS = {
-  type: ["tickettype", "type", "name", "ticketname"],
-  price: ["ticketprice", "price"],
-  total: ["noofticket", "total", "quantity", "totaltickets"],
-  gst: ["gst"],
-  passes: ["passesPerUnit", "passes"],
-  cover: ["coverAmount", "cover"],
-  CatagoryDescription: ["description", "CatagoryDescription", "categorydescription"],
-  online: ["onlineSoldOut", "soldout"],
-  offline: ["offlineSoldOut"],
-};
-
-const ticketFromApi = (t, i) => ({
-  raw: t,
-  id: idOf(t) || `ticket-${i}`,
-  type: String(first(t, TICKET_API_KEYS.type) ?? ""),
-  price: first(t, TICKET_API_KEYS.price) ?? "",
-  total: first(t, TICKET_API_KEYS.total) ?? "",
-  gst: String(first(t, TICKET_API_KEYS.gst) ?? "0"),
-  passes: first(t, TICKET_API_KEYS.passes) ?? 1,
-  cover: first(t, TICKET_API_KEYS.cover) ?? 0,
-  CatagoryDescription: String(first(t, TICKET_API_KEYS.CatagoryDescription) ?? ""),
-  online: !!first(t, TICKET_API_KEYS.online),
-  offline: !!first(t, TICKET_API_KEYS.offline),
-  sold: first(t, ["sold", "soldtickets", "ticketsold"]),
-});
-
-/* keeps the saved ticket (and its _id) and writes the form values on it */
-const ticketToApi = (t) => {
-  const out = { ...(t.raw || {}) };
-  const values = {
-    type: t.type,
-    price: num(t.price),
-    total: num(t.total),
-    gst: num(t.gst),
-    passes: num(t.passes),
-    cover: num(t.cover),
-    CatagoryDescription: t.CatagoryDescription || "",
-    online: !!t.online,
-    offline: !!t.offline,
-  };
-
-  Object.entries(values).forEach(([field, value]) => {
-    const names = TICKET_API_KEYS[field];
-    out[names.find((n) => t.raw && n in t.raw) || names[0]] = value;
-  });
-
-  return out;
-};
-
-const eventFromApi = (raw, options, staff) => {
-  const club = raw.clubid ?? raw.clubId ?? raw.club;
-  const staffIds = [
-    ...[].concat(raw.offlineAssignedUserIds ?? []),
-    ...[].concat(raw.onGroundAssignedUserIds ?? []),
-  ].map(idOf);
-  const tickets = Array.isArray(raw.tickets) ? raw.tickets : [];
-
-  return {
-    _id: idOf(raw),
-    id: idOf(raw),
-    number: raw.number ?? raw.eventnumber,
-    status: raw.status || "",
-    sold: raw.sold ?? raw.ticketsold,
-    name: raw.title ?? raw.name ?? "",
-    location: raw.location || "",
-    eventStart: raw.startdatetime || "",
-    eventEnd: raw.enddatetime || "",
-    bookingStart: raw.bookingstart || "",
-    bookingEnd: raw.bookingend || "",
-    language: labelsFrom(options.languages, raw.language),
-    genres: labelsFrom(options.genres, raw.genreid ?? raw.genre),
-    categories: labelsFrom(options.categories, raw.categoryid ?? raw.category),
-    artists: labelsFrom(options.artists, raw.artists),
-    organiser: labelFrom(options.organisers, raw.organizerid ?? raw.organizer),
-    club: labelFrom(options.clubs, club),
-    employees: dedupe(staffIds.map((id) => staff.find((p) => p.id === id)?.name).filter(Boolean)),
-    description: raw.aboutevent || "",
-    terms: raw.terms || "",
-    bookingPercentage: raw.bookingpercentage ?? "",
-    fixedTableFee: raw.tableBookingFixedFee,
-    venueAnnouncement: !!raw.venuetobeanounced,
-    sponsored: !!raw.sponsored,
-    eighteenthEvent: !!raw.is18plus,
-    clubTableBooking: !!(raw.tableBookingEnabled ?? raw.table_booking_enabled),
-    layoutDescription: raw.layoutdesc || "",
-    ticketDetails: tickets.filter((t) => t && typeof t === "object").map(ticketFromApi),
-    image: raw.image || null,
-    layoutImage: raw.layoutimage || null,
-  };
-};
-
 /* ---------- form -> API body ---------- */
 
 async function uploadImage(file) {
@@ -1979,10 +1569,21 @@ async function uploadImage(file) {
   return url;
 }
 
-/* Only the keys present in `fields` are sent, so an update sends only changes */
-async function toBody(fields, files, options, staff) {
-  const body = {};
-  const has = (key) => fields[key] !== undefined;
+/* ticket in the shape the API wants */
+const ticketToApi = (t) => ({
+  tickettype: t.type,
+  ticketprice: num(t.price),
+  noofticket: num(t.total),
+  gst: num(t.gst),
+  passesPerUnit: num(t.passes),
+  coverAmount: num(t.cover),
+  description: t.CatagoryDescription || "",
+  onlineSoldOut: !!t.online,
+  offlineSoldOut: !!t.offline,
+});
+
+/* form -> body of POST /event/add */
+async function toBody(form, tickets, eventImage, layoutImage, options) {
   const idFor = (list, name) => {
     const hit = list.find((o) => o.name === name);
     if (hit) return hit.id;
@@ -1991,78 +1592,45 @@ async function toBody(fields, files, options, staff) {
   };
   const iso = (value) => (value ? new Date(value).toISOString() : "");
 
-  const copy = {
-    title: "title",
-    location: "location",
-    description: "aboutevent",
-    terms: "terms",
-    language: "language",
-    artists: "artists",
-    venueAnnouncement: "venuetobeanounced",
-    sponsored: "sponsored",
-    eighteenthEvent: "is18plus",
-    layoutDescription: "layoutdesc",
+  const body = {
+    title: form.title,
+    location: form.location,
+    aboutevent: form.description,
+    terms: form.terms,
+    language: form.language,
+    artists: form.artists,
+    venuetobeanounced: form.venueAnnouncement,
+    sponsored: form.sponsored,
+    is18plus: form.eighteenthEvent,
+    layoutdesc: form.layoutDescription,
+    startdatetime: iso(form.eventStart),
+    enddatetime: iso(form.eventEnd),
+    bookingstart: iso(form.bookingStart),
+    bookingend: iso(form.bookingEnd),
+    genreid: form.genres.map((n) => idFor(options.genres, n)),
+    categoryid: form.categories.map((n) => idFor(options.categories, n)),
+    organizerid: form.organiser ? idFor(options.organisers, form.organiser) : "",
+    clubid: !form.club || form.club === NO_CLUB ? "" : idFor(options.clubs, form.club),
+    offlineAssignedUserIds: [],
+    onGroundAssignedUserIds: [],
+    bookingpercentage: num(form.bookingPercentage),
+    tableBookingFixedFee: num(form.fixedTableFee),
+    tableBookingEnabled: form.clubTableBooking,
+    table_booking_enabled: form.clubTableBooking,
+    tickets: tickets.map(ticketToApi),
   };
 
-  Object.entries(copy).forEach(([from, to]) => {
-    if (has(from)) body[to] = fields[from];
-  });
-
-  if (has("eventStart")) body.startdatetime = iso(fields.eventStart);
-  if (has("eventEnd")) body.enddatetime = iso(fields.eventEnd);
-  if (has("bookingStart")) body.bookingstart = iso(fields.bookingStart);
-  if (has("bookingEnd")) body.bookingend = iso(fields.bookingEnd);
-  if (has("genres")) body.genreid = fields.genres.map((n) => idFor(options.genres, n));
-  if (has("categories")) body.categoryid = fields.categories.map((n) => idFor(options.categories, n));
-  if (has("organiser") && fields.organiser) body.organizerid = idFor(options.organisers, fields.organiser);
-  if (has("club")) {
-    body.clubid = !fields.club || fields.club === NO_CLUB ? null : idFor(options.clubs, fields.club);
-  }
-  if (has("employees")) {
-    const picked = staff.filter((p) => fields.employees.includes(p.name));
-    body.offlineAssignedUserIds = picked.filter((p) => p.kind === "employee").map((p) => p.id);
-    body.onGroundAssignedUserIds = picked.filter((p) => p.kind === "operator").map((p) => p.id);
-  }
-  if (has("bookingPercentage")) body.bookingpercentage = num(fields.bookingPercentage);
-  if (has("fixedTableFee")) body.tableBookingFixedFee = num(fields.fixedTableFee);
-  if (has("clubTableBooking")) {
-    body.tableBookingEnabled = fields.clubTableBooking;
-    body.table_booking_enabled = fields.clubTableBooking;
-  }
-  if (has("ticketDetails")) body.tickets = fields.ticketDetails.map(ticketToApi);
-
   // picked files are uploaded first; the event stores the returned URL
-  if (files.imageFile) body.image = await uploadImage(files.imageFile);
-  else if (fields.image === null) body.image = "";
+  if (eventImage) body.image = await uploadImage(eventImage.file);
+  if (layoutImage) body.layoutimage = await uploadImage(layoutImage.file);
 
-  if (files.layoutImageFile) body.layoutimage = await uploadImage(files.layoutImageFile);
-  else if (fields.layoutImage === null) body.layoutimage = "";
+  // a new event does not need empty values
+  Object.keys(body).forEach((key) => {
+    if (body[key] === "") delete body[key];
+  });
 
   return body;
 }
-
-
-/* =====================================================
-   EDIT MODE  (Update Event)
-
-   Shows
-   - every field the Event Details page shows: all languages, genres,
-     categories, artists, dates, venue, layout, about, terms, organiser,
-     booking %, every ticket type (with how many are already sold),
-     plus a read-only summary (ID, status, tickets sold).
-
-   Saves
-   - only the fields you changed are written onto the saved event.
-     Everything else (id, number, sold, extra backend fields ...) stays
-     exactly as it was.
-   - onUpdate(updatedEvent, changes): `changes` holds just the changed
-     fields (handy for a PATCH request).
-
-   Validates
-   - only the sections you edited can block saving, so an older event
-     with an empty optional-looking section can still be updated.
-     Publishing a draft still needs every required section.
-===================================================== */
 
 const BLANK_FORM = {
   title: "",
@@ -2075,7 +1643,6 @@ const BLANK_FORM = {
   genres: [],
   organiser: "",
   club: NO_CLUB,
-  employees: [],
   artists: [],
   categories: [],
   description: "",
@@ -2089,283 +1656,7 @@ const BLANK_FORM = {
   layoutDescription: "",
 };
 
-const TICKET_KEYS = [
-  "ticketDetails",
-  "tickets",
-  "ticketTypes",
-  "ticket_types",
-  "ticketCategories",
-];
-
 const TBA_VENUE = "Venue to be announced";
-
-/* Which form fields belong to which section */
-const SECTION_FIELDS = {
-  "ae-basics": ["title", "club", "language", "genres", "categories", "artists"],
-  "ae-schedule": ["eventStart", "eventEnd", "bookingStart", "bookingEnd"],
-  "ae-venue": ["location", "venueAnnouncement", "layoutDescription"],
-  "ae-details": ["description", "terms"],
-  "ae-team": ["organiser", "employees"],
-  "ae-fees": ["sponsored", "eighteenthEvent", "bookingPercentage", "fixedTableFee"],
-  "ae-table": ["clubTableBooking"],
-};
-
-const FIELD_LABELS = {
-  title: "Title",
-  language: "Language",
-  genres: "Genres",
-  categories: "Categories",
-  artists: "Artists",
-  eventStart: "Event start",
-  eventEnd: "Event end",
-  bookingStart: "Booking opens",
-  bookingEnd: "Booking closes",
-  location: "Location",
-  venueAnnouncement: "Venue to be announced",
-  layoutDescription: "Layout description",
-  description: "About",
-  terms: "Terms",
-  organiser: "Organiser",
-  club: "Club",
-  employees: "Employees",
-  sponsored: "Sponsored",
-  eighteenthEvent: "18+ event",
-  bookingPercentage: "Booking %",
-  fixedTableFee: "Table booking fee",
-  clubTableBooking: "Club table booking",
-};
-
-/* "a, b" | ["a", { name: "b" }] -> ["a", "b"] */
-const listOf = (...values) => {
-  const name = (x) =>
-    typeof x === "object" && x
-      ? String(x.name || x.title || x.label || x.value || "")
-      : String(x ?? "");
-
-  for (const v of values) {
-    if (Array.isArray(v) && v.length) {
-      const list = v.map(name).map((x) => x.trim()).filter(Boolean);
-      if (list.length) return list;
-    }
-
-    if (typeof v === "string" && v.trim()) {
-      return v
-        .split(",")
-        .map((x) => x.trim())
-        .filter(Boolean);
-    }
-  }
-
-  return [];
-};
-
-/* Option strings of a list (options can be strings or { value }) */
-const optionValues = (options) =>
-  (options || []).map((o) => (typeof o === "object" && o ? o.value : o));
-
-/* Use the option's own spelling when the value matches it (any case) */
-const canon = (options, value) => {
-  const text = String(value ?? "").trim();
-  if (!text) return "";
-
-  const hit = optionValues(options).find(
-    (o) => String(o).toLowerCase() === text.toLowerCase()
-  );
-
-  return hit !== undefined ? String(hit) : text;
-};
-
-/* Preset options + any extra values from the event that are not in them */
-const withExtras = (options, extras) => {
-  const base = options || [];
-  const have = optionValues(base).map((o) => String(o).toLowerCase());
-  const add = [];
-
-  extras.filter(Boolean).forEach((x) => {
-    const key = String(x).toLowerCase();
-
-    if (!have.includes(key)) {
-      have.push(key);
-      add.push(String(x));
-    }
-  });
-
-  return add.length ? [...base, ...add] : base;
-};
-
-const localInput = (d) =>
-  `${d.getFullYear()}-${pad2(d.getMonth() + 1)}-${pad2(d.getDate())}T${pad2(
-    d.getHours()
-  )}:${pad2(d.getMinutes())}`;
-
-/* Value for the schedule pickers, always "YYYY-MM-DDTHH:mm".
-   - values saved by this form are kept as they are
-   - "2026-12-08" gets midnight as the time
-   - UTC / offset values ("...Z", "+05:30") become local time
-   - any other readable text ("Dec 8, 2026 8 PM") is parsed */
-const whenOf = (value) => {
-  if (!value) return "";
-
-  if (value instanceof Date) {
-    return Number.isNaN(value.getTime()) ? "" : localInput(value);
-  }
-
-  const text = String(value).trim();
-
-  if (/^\d{4}-\d{2}-\d{2}$/.test(text)) return `${text}T00:00`;
-
-  const hasZone = /(Z|[+-]\d\d:?\d\d)$/.test(text);
-
-  if (!hasZone && /^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}/.test(text)) {
-    return text.slice(0, 16);
-  }
-
-  const d = new Date(text);
-
-  return Number.isNaN(d.getTime()) ? "" : localInput(d);
-};
-
-/* Some events store the range in eventStart ("14 Nov, 7 PM to 21 Nov, 11 PM") */
-const rangeOf = (event) => {
-  const start = event.eventStart || event.date || "";
-  const end = event.eventEnd || "";
-
-  if (!end && typeof start === "string" && / to /i.test(start)) {
-    const [a, ...rest] = start.split(/ to /i);
-    return { start: a.trim(), end: rest.join(" to ").trim() };
-  }
-
-  return { start, end };
-};
-
-const textOf = (v) => (v === undefined || v === null ? "" : String(v));
-
-const dedupe = (list) => Array.from(new Set(list));
-
-const buildSeed = (event, makeTicket, data) => {
-  if (!event) {
-    return {
-      form: { ...BLANK_FORM },
-      tickets: [makeTicket()],
-      eventImage: null,
-      layoutImage: null,
-    };
-  }
-
-  const range = rangeOf(event);
-
-  const rawArtists = Array.isArray(event.artists)
-    ? event.artists
-    : Array.isArray(event.artist)
-    ? event.artist
-    : listOf(event.artists, event.artist);
-
-  const artists = rawArtists
-    .map((a) =>
-      typeof a === "object" && a ? String(a.name || a.title || "") : String(a || "")
-    )
-    .map((a) => a.trim())
-    .filter((a) => a && a !== "Not Assigned");
-
-  const venueRaw = textOf(event.venue).trim();
-  const isTba = !!event.venueAnnouncement || venueRaw === TBA_VENUE;
-  const venueText = venueRaw && venueRaw !== TBA_VENUE ? venueRaw : "";
-
-  const clubRaw = textOf(
-    typeof event.club === "object" && event.club ? event.club.name : event.club
-  ).trim();
-
-  const form = {
-    ...BLANK_FORM,
-    title: textOf(event.name ?? event.title),
-    location: textOf(event.location || venueText),
-    eventStart: whenOf(range.start),
-    eventEnd: whenOf(range.end),
-    bookingStart: whenOf(event.bookingStart),
-    bookingEnd: whenOf(event.bookingEnd),
-    language: dedupe(
-      listOf(event.language).map((l) => canon(data.LANGUAGES, l))
-    ),
-    genres: dedupe(
-      listOf(event.genres, event.genre, event.type).map((g) =>
-        canon(data.GENRES, g)
-      )
-    ),
-    organiser: canon(data.ORGANISERS, textOf(event.organiser)),
-    club: clubRaw ? canon(data.CLUBS, clubRaw) : BLANK_FORM.club,
-    employees: dedupe(
-      listOf(event.employees).map((x) => canon(data.EMPLOYEES, x))
-    ),
-    artists: dedupe(artists),
-    categories: dedupe(
-      listOf(event.categories, event.category).map((c) =>
-        canon(data.CATEGORIES, c)
-      )
-    ),
-    description: textOf(event.description),
-    terms: textOf(event.terms),
-    bookingPercentage: textOf(event.bookingPercentage),
-    fixedTableFee:
-      event.fixedTableFee === undefined || event.fixedTableFee === null
-        ? BLANK_FORM.fixedTableFee
-        : String(event.fixedTableFee),
-    venueAnnouncement: isTba,
-    sponsored: !!event.sponsored,
-    eighteenthEvent: !!event.eighteenthEvent,
-    clubTableBooking: !!event.clubTableBooking,
-    layoutDescription: textOf(event.layoutDescription),
-  };
-
-  const key = TICKET_KEYS.find((k) => Array.isArray(event[k]) && event[k].length);
-
-  const tickets = (key ? event[key] : [])
-    .filter((t) => t && typeof t === "object")
-    .map((t, i) => {
-      const blank = makeTicket();
-
-      return {
-        ...blank,
-        ...t,
-        id: t.id ?? t._id ?? `${blank.id}-${i}`,
-        type: canon(
-          data.TICKET_TYPES,
-          t.type ?? t.name ?? t.ticketType ?? t.category ?? ""
-        ),
-        gst: String(t.gst ?? blank.gst).replace("%", "").trim(),
-        price: t.price ?? "",
-        total:
-          t.total ?? t.totalTickets ?? t.quantity ?? t.totalQuantity ?? t.capacity ?? "",
-        passes: t.passes ?? blank.passes,
-        cover: t.cover ?? blank.cover,
-        CatagoryDescription:
-          t.CatagoryDescription ?? t.description ?? t.ticketDescription ?? "",
-        online: t.online ?? blank.online,
-        offline: t.offline ?? blank.offline,
-      };
-    });
-
-  return {
-    form,
-    tickets: tickets.length ? tickets : [makeTicket()],
-    eventImage: event.image ? { file: null, preview: String(event.image) } : null,
-    layoutImage: event.layoutImage
-      ? { file: null, preview: String(event.layoutImage) }
-      : null,
-  };
-};
-
-const signatureOf = (form, tickets, eventImage, layoutImage) =>
-  JSON.stringify({
-    form,
-    tickets,
-    a: eventImage?.preview || "",
-    b: layoutImage?.preview || "",
-  });
-
-const same = (a, b) => JSON.stringify(a) === JSON.stringify(b);
-
-const previewOf = (img) => img?.preview || "";
-
 
 /* =====================================================
    CLUB ACCESS (from the logged-in user)
@@ -2410,181 +1701,49 @@ function useClubAccess(apiClubs) {
   };
 }
 
-/* Props
-     clubAccess              - result of useClubAccess()
-     onBack, onSave(event)   - create flow (unchanged)
-     event                   - pass an event to open the page in EDIT mode
-     onUpdate(event, changes)- called when the edit is saved (async is fine).
-                               `event` is the saved event with only the changed
-                               fields applied, `changes` holds just those fields.
-                               Falls back to onSave when not passed.
-     theme, data, ui         - unchanged */
-function AddEventForm({
-  onBack,
-  onSave,
-  onUpdate,
-  onClubChange,
-  event,
-  theme = "auto",
-  data,
-  ui,
-  clubAccess,
-}) {
-  useLocaleChange();
-  const {
-    SECTIONS, LANGUAGES, GENRES, CATEGORIES, ORGANISERS, EMPLOYEES,
-    ARTIST_SUGGESTIONS, TICKET_TYPES, GST_OPTIONS, num, money, formatWhen,
-    makeTicket, scrollToId,
-  } = data;
-  const {
-    PageTop, Select, ScheduleRange, Switch, ToggleRow, Field, ChipGroup,
-    SectionCard, ImageUpload, RichField,
-  } = ui;
+/* =====================================================
+   PAGE
+===================================================== */
+
+function AddEventForm({ options, clubAccess }) {
+  const router = useRouter();
   const rootRef = useRef(null);
-  const dark = useDarkMode(theme, rootRef);
 
   useHostFlush(rootRef);
 
-  const isEdit = !!event;
-  const isDraftEvent = isEdit && String(event.status || "").toLowerCase() === "draft";
-
-  /* Update mode: only the sections you edited can block saving.
-     Create mode and "Publish draft": every required section counts. */
-  const scoped = isEdit && !isDraftEvent;
-
-  const seed = useRef(null);
-  if (!seed.current) {
-    const first = buildSeed(event, makeTicket, { ...data, CLUBS: clubAccess.options });
-    if (!event) first.form.club = clubAccess.defaultClub;
-    seed.current = first;
-  }
-
-  const [form, setForm] = useState(seed.current.form);
-  const [eventImage, setEventImage] = useState(seed.current.eventImage);
-  const [layoutImage, setLayoutImage] = useState(seed.current.layoutImage);
-  const [tickets, setTickets] = useState(seed.current.tickets);
+  const [form, setForm] = useState(() => ({ ...BLANK_FORM, club: clubAccess.defaultClub }));
+  const [tickets, setTickets] = useState(() => [makeTicket()]);
+  const [eventImage, setEventImage] = useState(null);
+  const [layoutImage, setLayoutImage] = useState(null);
   const [tried, setTried] = useState(false);
   const [notice, setNotice] = useState("");
   const [saving, setSaving] = useState(false);
 
-  /* Options = presets + whatever the event already uses, so every saved
-     value shows as selected even when it is not in the preset lists. */
-  const loaded = seed.current;
-
-  const languageOptions = withExtras(LANGUAGES, [
-    ...loaded.form.language,
-    ...form.language,
-  ]);
-  const genreOptions = withExtras(GENRES, [...loaded.form.genres, ...form.genres]);
-  const categoryOptions = withExtras(CATEGORIES, [
-    ...loaded.form.categories,
-    ...form.categories,
-  ]);
-  const organiserOptions = withExtras(ORGANISERS, [loaded.form.organiser, form.organiser]);
-  // club users never get a club outside their own list
-  const clubOptions = clubAccess.restricted
-    ? clubAccess.options
-    : withExtras(clubAccess.options, [loaded.form.club, form.club]);
-  const employeeOptions = withExtras(EMPLOYEES, [
-    ...loaded.form.employees,
-    ...form.employees,
-  ]);
-  const ticketTypeOptions = withExtras(TICKET_TYPES, [
-    ...loaded.tickets.map((t) => t.type),
-    ...tickets.map((t) => t.type),
-  ]);
-
-  /* what the form looked like when it opened, to detect unsaved changes */
-  const baseline = useRef(
-    signatureOf(
-      seed.current.form,
-      seed.current.tickets,
-      seed.current.eventImage,
-      seed.current.layoutImage
-    )
-  );
-
-  const dirty =
-    signatureOf(form, tickets, eventImage, layoutImage) !== baseline.current;
-
-  /* a different event arrives (for example it loaded late): fill the form again */
-  const eventKey = event ? String(event._id ?? event.id ?? event.number ?? "") : "";
-  const lastKey = useRef(eventKey);
-
+  /* apply the login / sidebar club, also if it loads late */
   useEffect(() => {
-    if (lastKey.current === eventKey) return;
-    lastKey.current = eventKey;
-
-    const next = buildSeed(event, makeTicket, { ...data, CLUBS: clubAccess.options });
-    if (!event) next.form.club = clubAccess.defaultClub;
-
-    seed.current = next;
-
-    setForm(next.form);
-    setTickets(next.tickets);
-    setEventImage(next.eventImage);
-    setLayoutImage(next.layoutImage);
-    setTried(false);
-
-    baseline.current = signatureOf(
-      next.form,
-      next.tickets,
-      next.eventImage,
-      next.layoutImage
-    );
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [eventKey]);
-
-  /* new event: apply the login / sidebar club, also if it loads late */
-  useEffect(() => {
-    if (isEdit) return;
     setForm((prev) => ({ ...prev, club: clubAccess.defaultClub }));
-  }, [isEdit, clubAccess.defaultClub]);
+  }, [clubAccess.defaultClub]);
 
-  /* employees / operators depend on the club */
-  useEffect(() => {
-    onClubChange?.(form.club);
-  }, [form.club, onClubChange]);
+  /* ---------- dropdown options ---------- */
 
-  /* warn before closing the tab with unsaved edits */
-  useEffect(() => {
-    if (!isEdit || !dirty) return undefined;
-
-    const warn = (e) => {
-      e.preventDefault();
-      e.returnValue = "";
-    };
-
-    window.addEventListener("beforeunload", warn);
-    return () => window.removeEventListener("beforeunload", warn);
-  }, [isEdit, dirty]);
+  const namesOf = (list) => list.map((o) => o.name);
+  const languageOptions = namesOf(options.languages);
+  const genreOptions = namesOf(options.genres);
+  const categoryOptions = namesOf(options.categories);
+  const artistOptions = namesOf(options.artists);
+  const organiserOptions = namesOf(options.organisers);
 
   /* ---------- updaters ---------- */
 
-  const updateField = (name, value) => {
+  const updateField = (name, value) =>
     setForm((prev) => ({ ...prev, [name]: value }));
-  };
 
-  const updateFields = (patch) => {
-    setForm((prev) => ({ ...prev, ...patch }));
-  };
+  const updateFields = (patch) => setForm((prev) => ({ ...prev, ...patch }));
 
-  const toggleIn = (name, value) => {
-    setForm((prev) => ({
-      ...prev,
-      [name]: prev[name].includes(value)
-        ? prev[name].filter((x) => x !== value)
-        : [...prev[name], value],
-    }));
-  };
-
-  const handleTicketChange = (id, field, value) => {
+  const handleTicketChange = (id, field, value) =>
     setTickets((prev) =>
-      prev.map((ticket) =>
-        ticket.id === id ? { ...ticket, [field]: value } : ticket
-      )
+      prev.map((t) => (t.id === id ? { ...t, [field]: value } : t))
     );
-  };
 
   /* what is still empty in a ticket card */
   const missingIn = (t) =>
@@ -2597,69 +1756,16 @@ function AddEventForm({
 
   const unfinished = tickets.findIndex((t) => missingIn(t).length > 0);
 
-  const addTicket = () => {
-    if (unfinished >= 0) return;
-    setTickets((prev) => [...prev, makeTicket()]);
-  };
+  const addTicket = () => setTickets((prev) => [...prev, makeTicket()]);
 
   const removeTicket = (id) =>
-    setTickets((prev) => prev.filter((ticket) => ticket.id !== id));
+    setTickets((prev) => prev.filter((t) => t.id !== id));
 
   const handleImage = (e, setter) => {
     const file = e.target.files?.[0];
-
-    if (file) {
-      setter({ file, preview: URL.createObjectURL(file) });
-    }
-
+    if (file) setter({ file, preview: URL.createObjectURL(file) });
     e.target.value = "";
   };
-
-  /* put every field back to how the event was when the page opened */
-  const undoAll = () => {
-    const first = seed.current;
-
-    setForm(first.form);
-    setTickets(first.tickets);
-    setEventImage(first.eventImage);
-    setLayoutImage(first.layoutImage);
-    setTried(false);
-  };
-
-  /* ---------- what changed (update mode) ---------- */
-
-  const was = seed.current;
-
-  const fieldChanged = (k) => !same(form[k], was.form[k]);
-
-  const imageChanged = previewOf(eventImage) !== previewOf(was.eventImage);
-  const layoutImageChanged = previewOf(layoutImage) !== previewOf(was.layoutImage);
-  const ticketsChanged = !same(tickets, was.tickets);
-
-  const changed = {
-    "ae-basics":
-      SECTION_FIELDS["ae-basics"].some(fieldChanged) || imageChanged,
-    "ae-schedule": SECTION_FIELDS["ae-schedule"].some(fieldChanged),
-    "ae-venue":
-      SECTION_FIELDS["ae-venue"].some(fieldChanged) || layoutImageChanged,
-    "ae-details": SECTION_FIELDS["ae-details"].some(fieldChanged),
-    "ae-team": SECTION_FIELDS["ae-team"].some(fieldChanged),
-    "ae-fees": SECTION_FIELDS["ae-fees"].some(fieldChanged),
-    "ae-tickets": ticketsChanged,
-    "ae-table": SECTION_FIELDS["ae-table"].some(fieldChanged),
-  };
-
-  const changeLabels = [
-    ...Object.keys(FIELD_LABELS)
-      .filter(fieldChanged)
-      .map((k) => FIELD_LABELS[k]),
-    ...(imageChanged ? ["Cover image"] : []),
-    ...(layoutImageChanged ? ["Layout image"] : []),
-    ...(ticketsChanged ? ["Tickets"] : []),
-  ];
-
-  /* an error or a blocking check only counts for sections you edited */
-  const on = (id) => !scoped || changed[id];
 
   /* ---------- validation ---------- */
 
@@ -2668,28 +1774,9 @@ function AddEventForm({
   const bookingOpen = new Date(form.bookingStart);
   const bookingClose = new Date(form.bookingEnd);
 
-  const endBad =
-    !Number.isNaN(end.getTime()) &&
-    !Number.isNaN(start.getTime()) &&
-    end <= start;
-
-  const bookingBad =
-    !Number.isNaN(bookingClose.getTime()) &&
-    !Number.isNaN(end.getTime()) &&
-    bookingClose > end;
-
-  const belowSold = (t) => num(t.sold) > 0 && num(t.total) < num(t.sold);
-
-  const ticketsValid =
-    tickets.length > 0 &&
-    tickets.every(
-      (t) =>
-        t.type &&
-        t.price !== "" &&
-        num(t.total) > 0 &&
-        num(t.passes) > 0 &&
-        !belowSold(t)
-    );
+  // comparing with an empty (invalid) date is always false
+  const endBad = end <= start;
+  const bookingBad = bookingClose > end;
 
   const clubOk = !clubAccess.restricted || clubAccess.canOpen(form.club);
 
@@ -2712,68 +1799,58 @@ function AddEventForm({
     ),
     "ae-venue": form.venueAnnouncement || !!form.location.trim(),
     "ae-details": !!(form.description.trim() && form.terms.trim()),
-    "ae-team": !!form.organiser || !ORGANISERS.length,
+    "ae-team": !!form.organiser || !organiserOptions.length,
     "ae-fees": form.bookingPercentage !== "" && form.fixedTableFee !== "",
-    "ae-tickets": ticketsValid,
+    "ae-tickets": unfinished < 0,
   };
 
   const requiredIds = Object.keys(done);
-  const doneCount = requiredIds.filter((id) => done[id]).length;
+  const blocking = requiredIds.filter((id) => !done[id]);
+  const missing = blocking.length;
+  const doneCount = requiredIds.length - missing;
   const progress = Math.round((doneCount / requiredIds.length) * 100);
 
-  /* sections that stop the save */
-  const blocking = requiredIds.filter((id) => !done[id] && on(id));
-  const missing = blocking.length;
-
-  const show = (id, condition) => tried && on(id) && condition;
+  /* errors are shown only after the first click on "Create Event" */
+  const show = (condition) => tried && condition;
 
   const err = {
     club:
-      show("ae-basics", !clubOk) &&
+      show(!clubOk) &&
       (clubAccess.options.length
         ? "Select a club."
         : "No club is assigned to your account."),
-    title: show("ae-basics", !form.title.trim()) && "Enter an event title.",
-    language:
-      show("ae-basics", !form.language.length) && "Choose at least one language.",
-    genres: show("ae-basics", !form.genres.length) && "Choose at least one genre.",
-    categories:
-      show("ae-basics", !form.categories.length) && "Choose at least one category.",
-    artists: show("ae-basics", !form.artists.length) && "Add at least one artist.",
+    title: show(!form.title.trim()) && "Enter an event title.",
+    language: show(!form.language.length) && "Choose at least one language.",
+    genres: show(!form.genres.length) && "Choose at least one genre.",
+    categories: show(!form.categories.length) && "Choose at least one category.",
+    artists: show(!form.artists.length) && "Add at least one artist.",
     eventDates:
-      (show("ae-schedule", !form.eventStart || !form.eventEnd) &&
+      (show(!form.eventStart || !form.eventEnd) &&
         "Choose the event start and end dates.") ||
-      (on("ae-schedule") && endBad && "End time must be after the start."),
+      (endBad && "End time must be after the start."),
     bookingDates:
-      (show("ae-schedule", !form.bookingStart || !form.bookingEnd) &&
+      (show(!form.bookingStart || !form.bookingEnd) &&
         "Choose when booking opens and closes.") ||
-      (on("ae-schedule") && bookingBad && "Booking must close before the event ends."),
+      (bookingBad && "Booking must close before the event ends."),
     location:
-      show("ae-venue", !form.venueAnnouncement && !form.location.trim()) &&
+      show(!form.venueAnnouncement && !form.location.trim()) &&
       "Enter the location, or mark the venue as to be announced.",
-    description:
-      show("ae-details", !form.description.trim()) && "This field is required.",
-    terms: show("ae-details", !form.terms.trim()) && "This field is required.",
+    description: show(!form.description.trim()) && "This field is required.",
+    terms: show(!form.terms.trim()) && "This field is required.",
     organiser:
-      show("ae-team", !form.organiser && ORGANISERS.length > 0) &&
+      show(!form.organiser && organiserOptions.length > 0) &&
       "Select an organiser.",
     bookingPercentage:
-      show("ae-fees", form.bookingPercentage === "") && "Enter a booking percentage.",
-    fixedTableFee:
-      show("ae-fees", form.fixedTableFee === "") && "Enter the fixed fee.",
+      show(form.bookingPercentage === "") && "Enter a booking percentage.",
+    fixedTableFee: show(form.fixedTableFee === "") && "Enter the fixed fee.",
   };
 
   /* ---------- derived values ---------- */
 
-  const hours =
-    end > start && !Number.isNaN(end.getTime()) && !Number.isNaN(start.getTime())
-      ? (end - start) / 36e5
-      : 0;
+  const hours = end > start ? (end - start) / 36e5 : 0;
 
   const windowDays =
-    bookingClose > bookingOpen &&
-    !Number.isNaN(bookingClose.getTime()) &&
-    !Number.isNaN(bookingOpen.getTime())
+    bookingClose > bookingOpen
       ? Math.round((bookingClose - bookingOpen) / 864e5)
       : 0;
 
@@ -2787,249 +1864,69 @@ function AddEventForm({
   const prices = tickets.filter((t) => t.price !== "").map((t) => num(t.price));
   const fromPrice = prices.length ? money(Math.min(...prices)) : "—";
 
-  /* read-only summary (same facts the details page shows) */
-  const idText = isEdit
-    ? String(event.number ?? "").startsWith("EV-")
-      ? event.number
-      : `#${event.number ?? event.id ?? "—"}`
-    : "";
-
-  const mongoId = isEdit && typeof event._id === "string" ? event._id : "";
-
-  const soldTotal = isEdit
-    ? event.sold != null
-      ? num(event.sold)
-      : was.tickets.reduce((sum, t) => sum + num(t.sold), 0)
-    : 0;
+  const statusText = missing
+    ? `${missing} required ${missing === 1 ? "section" : "sections"} left`
+    : "Everything required is filled in. Ready to create.";
 
   /* ---------- save ---------- */
-
-  /* CREATE: a brand new event with every field */
-  const buildEvent = (status) => {
-    const artistText = form.artists.join(", ");
-    const genreText = form.genres.join(", ");
-
-    return {
-      id: Date.now(),
-      number: `EV-${Date.now()}`,
-      sold: 0,
-      name: form.title,
-      artist: artistText || "Not Assigned",
-      venue: form.venueAnnouncement ? TBA_VENUE : form.location,
-      type: genreText || "General",
-      date: form.eventStart,
-      tickets: tickets.length,
-      status,
-      ...form,
-      genre: genreText,
-      ticketDetails: tickets,
-      image: eventImage?.preview || null,
-      layoutImage: layoutImage?.preview || null,
-      // newly picked files, so the parent can upload them
-      imageFile: eventImage?.file || null,
-      layoutImageFile: layoutImage?.file || null,
-    };
-  };
-
-  /* UPDATE: start from the saved event and write ONLY the fields that were
-     changed. Returns the updated event and `changes` (just those fields). */
-  const buildUpdate = (status) => {
-    const patch = {};
-
-    Object.keys(form).forEach((k) => {
-      if (!same(form[k], was.form[k])) patch[k] = form[k];
-    });
-
-    const next = { ...event };
-    const changes = { ...patch };
-
-    Object.keys(patch).forEach((k) => {
-      switch (k) {
-        case "title":
-          next.name = patch.title;
-          break;
-
-        case "artists": {
-          // keep artist objects ({ name, image }) of the saved event
-          const known = new Map(
-            (Array.isArray(event.artists) ? event.artists : [])
-              .filter((a) => a && typeof a === "object")
-              .map((a) => [String(a.name || a.title || ""), a])
-          );
-
-          next.artists = patch.artists.map((name) => known.get(name) || name);
-          next.artist = patch.artists.join(", ") || "Not Assigned";
-          break;
-        }
-
-        case "genres":
-          next.genres = patch.genres;
-          next.genre = patch.genres.join(", ");
-          next.type = patch.genres.join(", ") || "General";
-          break;
-
-        case "eventStart":
-          next.eventStart = patch.eventStart;
-          next.date = patch.eventStart;
-          break;
-
-        case "location":
-        case "venueAnnouncement":
-          next[k] = patch[k];
-          next.venue = form.venueAnnouncement ? TBA_VENUE : form.location;
-          break;
-
-        default:
-          next[k] = patch[k];
-      }
-    });
-
-    if (ticketsChanged) {
-      next.ticketDetails = tickets;
-      changes.ticketDetails = tickets;
-    }
-
-    if (imageChanged) {
-      next.image = eventImage?.preview || null;
-      next.imageFile = eventImage?.file || null;
-      changes.image = next.image;
-    }
-
-    if (layoutImageChanged) {
-      next.layoutImage = layoutImage?.preview || null;
-      next.layoutImageFile = layoutImage?.file || null;
-      changes.layoutImage = next.layoutImage;
-    }
-
-    if (status !== event.status) {
-      next.status = status;
-      changes.status = status;
-    }
-
-    return { next, changes };
-  };
 
   const flash = (message) => {
     setNotice(message);
     setTimeout(() => setNotice(""), 5000);
   };
 
-  const commit = async (payload, changes) => {
-    if (saving) return;
+  const goBack = () => router.push("/Events");
 
-    setSaving(true);
-
-    try {
-      await (isEdit ? onUpdate || onSave : onSave)?.(payload, changes);
-
-      // saved: this is the new starting point
-      baseline.current = signatureOf(form, tickets, eventImage, layoutImage);
-      seed.current = {
-        form: { ...form },
-        tickets: tickets.map((t) => ({ ...t })),
-        eventImage,
-        layoutImage,
-      };
-    } catch (error) {
-      flash(error?.message || "Could not save. Please try again.");
-    } finally {
-      setSaving(false);
-    }
-  };
-
-  const handleBack = () => {
-    if (isEdit && dirty && !window.confirm("Discard your changes?")) return;
-    onBack?.();
-  };
-
-  const handleSubmit = (e) => {
+  const handleSubmit = async (e) => {
     e.preventDefault();
     setTried(true);
-
-    if (!clubOk) {
-      scrollToId("ae-basics");
-      flash("Select one of your clubs");
-      return;
-    }
+    if (saving) return;
 
     if (missing > 0) {
       scrollToId(blocking[0]);
       flash(
-        `${missing} ${scoped ? "edited " : ""}${
-          missing === 1 ? "section needs" : "sections need"
-        } attention`
+        `${missing} ${missing === 1 ? "section needs" : "sections need"} attention`
       );
       return;
     }
 
-    if (isEdit && !dirty && !isDraftEvent) {
-      flash("No changes to save");
-      return;
-    }
+    setSaving(true);
 
-    if (isEdit) {
-      // publishing a draft -> Upcoming; editing keeps the status
-      const status = isDraftEvent ? "Upcoming" : event.status;
-      const { next, changes } = buildUpdate(status);
-      commit(next, changes);
-      return;
+    try {
+      const body = await toBody(form, tickets, eventImage, layoutImage, options);
+      await api("/event/add", { method: "POST", body });
+      router.push("/Events");
+    } catch (error) {
+      flash(error?.message || "Could not save. Please try again.");
+      setSaving(false);
     }
-
-    commit(buildEvent("Upcoming"));
   };
-
-  /* ---------- status line in the action bar ---------- */
-
-  const statusText =
-    missing > 0
-      ? scoped
-        ? `${missing} edited ${missing === 1 ? "section needs" : "sections need"} attention`
-        : `${missing} required ${missing === 1 ? "section" : "sections"} left`
-      : isEdit
-      ? isDraftEvent
-        ? "Everything required is filled in. Ready to publish."
-        : changeLabels.length
-        ? `${changeLabels.length} ${
-            changeLabels.length === 1 ? "change" : "changes"
-          } ready to save.`
-        : "No changes yet."
-      : "Everything required is filled in. Ready to create.";
 
   /* ---------- render ---------- */
 
   return (
     <div
       ref={rootRef}
-      className={`rz-page add-event-page${dark ? " rz-dark is-dark" : ""}`}
+      className="rz-page add-event-page"
     >
       <div className="rz-app">
         {/* HEADER */}
 
         <PageTop
-          title={isEdit ? "Update" : "Add"}
+          title="Add"
           accent="Event"
-          subtitle={
-            isEdit
-              ? "Change only what you need, then save. Everything else stays as it is"
-              : "Fill in the required sections, then create the event"
-          }
+          subtitle="Fill in the required sections, then create the event"
         />
 
         <div className="add-event-header">
-          <button type="button" className="event-back-button" onClick={handleBack}>
+          <button type="button" className="event-back-button" onClick={goBack}>
             <ArrowLeft size={15} />
             Back
           </button>
 
-          {/* <span
-            className={`ae-draft-pill${isEdit && !isDraftEvent ? " is-live" : ""}`}
-          >
-            {isEdit ? event.status || "Event" : "Draft"}
-          </span> */}
-
           <div className="event-breadcrumb">
             Events <span>/</span> Events List <span>/</span>{" "}
-            {isEdit ? "Update Event" : "Add Event"}
+            Add Event
           </div>
         </div>
 
@@ -3049,7 +1946,6 @@ function AddEventForm({
             <div className="ae-topbar-steps">
               {SECTIONS.map((section, index) => {
                 const isDone = !!done[section.id];
-                const edited = isEdit && changed[section.id];
 
                 return (
                   <button key={section.id} type="button" className="ae-step" onClick={() => scrollToId(section.id)}>
@@ -3057,7 +1953,6 @@ function AddEventForm({
                       {isDone ? <Check size={12} strokeWidth={3} /> : index + 1}
                     </span>
                     <span>{section.label}</span>
-                    {edited && <span className="ae-step-edited">Edited</span>}
                   </button>
                 );
               })}
@@ -3068,82 +1963,6 @@ function AddEventForm({
             {/* MAIN FORM */}
 
             <div className="ae-main">
-              {/* EVENT SUMMARY + CHANGES (update mode only) */}
-
-              {isEdit && (
-                <>
-                  <section className="ae-card ae-info" aria-label="Event summary">
-                    <div className="ae-info-grid">
-                      <div className="ae-info-item">
-                        <small>Event ID</small>
-                        <strong>{idText}</strong>
-                      </div>
-
-                      <div className="ae-info-item">
-                        <small>Status</small>
-                        <strong>{event.status || "—"}</strong>
-                      </div>
-
-                      <div className="ae-info-item">
-                        <small>Tickets sold</small>
-                        <strong>
-                          {formatNumber(soldTotal)}
-                          {capacity > 0 && ` / ${formatNumber(capacity)}`}
-                        </strong>
-                      </div>
-
-                      {mongoId && (
-                        <div className="ae-info-item is-wide">
-                          <small>Record ID</small>
-                          <code>{mongoId}</code>
-                        </div>
-                      )}
-                    </div>
-                  </section>
-
-                  <div
-                    className={`ae-changes${changeLabels.length ? " has-changes" : ""}`}
-                    role="status"
-                  >
-                    <div className="ae-changes-text">
-                      <b>
-                        {changeLabels.length
-                          ? `${changeLabels.length} ${
-                              changeLabels.length === 1 ? "change" : "changes"
-                            } to save`
-                          : "Nothing changed yet"}
-                      </b>
-
-                      <span>
-                        {changeLabels.length
-                          ? "Only these fields will be updated."
-                          : "Only the fields you edit will be updated."}
-                      </span>
-
-                      {changeLabels.length > 0 && (
-                        <div className="ae-changes-list">
-                          {changeLabels.map((label) => (
-                            <span key={label}>{label}</span>
-                          ))}
-                        </div>
-                      )}
-                    </div>
-
-                    {changeLabels.length > 0 && (
-                      <button
-                        type="button"
-                        className="ae-btn ae-btn-sm"
-                        onClick={undoAll}
-                        disabled={saving}
-                      >
-                        <RotateCcw size={14} />
-                        Undo all
-                      </button>
-                    )}
-                  </div>
-                </>
-              )}
-
               {/* 1 BASICS */}
 
               <SectionCard
@@ -3194,7 +2013,7 @@ function AddEventForm({
                       <Select
                         id="ae-club"
                         icon={<Building2 size={15} />}
-                        options={clubOptions}
+                        options={clubAccess.options}
                         placeholder="Select club"
                         invalid={!!err.club}
                         disabled={clubAccess.locked}
@@ -3245,7 +2064,7 @@ function AddEventForm({
                       placeholder="Select or add artist"
                       allowCustom
                       invalid={!!err.artists}
-                      options={ARTIST_SUGGESTIONS}
+                      options={artistOptions}
                       value={form.artists}
                       onChange={(v) => updateField("artists", v)}
                     />
@@ -3404,7 +2223,7 @@ function AddEventForm({
                 id="ae-team"
                 number="5"
                 title="Organiser & team"
-                subtitle="Who runs the event and who can sell tickets for it."
+                subtitle="Who runs the event."
               >
                 <div className="ae-grid-2">
                   <Field
@@ -3425,16 +2244,6 @@ function AddEventForm({
                   </Field>
                 </div>
 
-                <div className="ae-gap-top">
-                  <Field label="Assign Employees And Operators" optional>
-                    <ChipGroup
-                      label="Employees and operators"
-                      options={employeeOptions}
-                      value={form.employees}
-                      onToggle={(v) => toggleIn("employees", v)}
-                    />
-                  </Field>
-                </div>
               </SectionCard>
 
               {/* 6 SETTINGS & FEES */}
@@ -3557,15 +2366,9 @@ function AddEventForm({
                   const price = num(ticket.price);
                   const gst = num(ticket.gst);
                   const gstAmount = Math.round((price * gst) / (100 + gst));
-                  const sold = num(ticket.sold);
-                  const hasSold = ticket.sold !== undefined && ticket.sold !== null;
 
                   const bad = (condition) =>
-                    tried && on("ae-tickets") && condition ? " has-error" : "";
-
-                  const totalError = belowSold(ticket)
-                    ? `Can't be below the ${formatNumber(sold)} already sold.`
-                    : undefined;
+                    tried && condition ? " has-error" : "";
 
                   return (
                     <div className="ae-ticket" key={ticket.id}>
@@ -3578,12 +2381,7 @@ function AddEventForm({
                           type="button"
                           className="ae-btn ae-btn-sm ae-btn-danger"
                           onClick={() => removeTicket(ticket.id)}
-                          disabled={tickets.length === 1 || sold > 0}
-                          title={
-                            sold > 0
-                              ? "This ticket type already has sales"
-                              : undefined
-                          }
+                          disabled={tickets.length === 1}
                         >
                           <Trash2 size={14} />
                           Remove
@@ -3595,8 +2393,8 @@ function AddEventForm({
                           <Select
                             ariaLabel="Ticket type"
                             icon={<Ticket size={15} />}
-                            invalid={tried && on("ae-tickets") && !ticket.type}
-                            options={ticketTypeOptions}
+                            invalid={tried && !ticket.type}
+                            options={TICKET_TYPES}
                             placeholder="Select type"
                             value={ticket.type}
                             onChange={(v) =>
@@ -3640,14 +2438,12 @@ function AddEventForm({
                           </div>
                         </Field>
 
-                        <Field label="Total Tickets" required error={totalError}>
+                        <Field label="Total Tickets" required>
                           <input
                             type="number"
-                            min={sold || 0}
+                            min="0"
                             aria-label="Total number of tickets"
-                            className={`ae-input${
-                              totalError ? " has-error" : bad(num(ticket.total) <= 0)
-                            }`}
+                            className={`ae-input${bad(num(ticket.total) <= 0)}`}
                             placeholder="Enter Total"
                             value={ticket.total}
                             onChange={(e) =>
@@ -3718,19 +2514,6 @@ function AddEventForm({
                           ? `Guests pay ${money(price)} · includes ${gst}% GST (${money(gstAmount)})`
                           : "Enter a price to see the GST included."}
                       </p>
-
-                      {isEdit && hasSold && (
-                        <p className="ae-sold-note">
-                          <b>{formatNumber(sold)}</b> sold
-                          {num(ticket.total) > 0 && (
-                            <>
-                              {" "}
-                              · <b>{formatNumber(Math.max(num(ticket.total) - sold, 0))}</b>{" "}
-                              left
-                            </>
-                          )}
-                        </p>
-                      )}
 
                       <div className="ae-ticket-switches">
                         <label className="ae-inline-switch">
@@ -3893,21 +2676,15 @@ function AddEventForm({
                 <button
                   type="button"
                   className="event-cancel-button"
-                  onClick={handleBack}
+                  onClick={goBack}
                   disabled={saving}
                 >
                   Cancel
                 </button>
 
                 <button type="submit" className="event-save-button" disabled={saving}>
-                  {isEdit ? <Save size={16} /> : <Plus size={16} />}
-                  {saving
-                    ? "Saving…"
-                    : isEdit
-                    ? isDraftEvent
-                      ? "Publish Event"
-                      : "Save Changes"
-                    : "Create Event"}
+                  <Plus size={16} />
+                  {saving ? "Saving…" : "Create Event"}
                 </button>
               </div>
             </div>
@@ -3918,147 +2695,30 @@ function AddEventForm({
   );
 }
 
-/* /Events/Add          -> create
-   /Events/Add?id=123   -> update that event */
+/* loads the dropdown lists, then shows the form */
 function AddEventRoute() {
-  const router = useRouter();
-  const id = useSearchParams().get("id");
-
   const [options, setOptions] = useState(null);
-  const [rawEvent, setRawEvent] = useState(null);
   const [warning, setWarning] = useState("");
-  const [loadError, setLoadError] = useState("");
-  const [picked, setPicked] = useState(null); // club chosen in the form
-  const [staffState, setStaffState] = useState({ clubId: null, list: [] });
 
-  /* dropdown lists + (in edit mode) the event */
   useEffect(() => {
     let alive = true;
 
-    setOptions(null);
-    setRawEvent(null);
-    setLoadError("");
-    setPicked(null);
-
-    Promise.all([
-      loadOptions(),
-      id ? api(`/event/event/${encodeURIComponent(id)}`) : null,
-    ])
-      .then(([loaded, json]) => {
-        if (!alive) return;
-
-        if (id) {
-          const found = [json?.data?.event, json?.event, json?.data, json]
-            .map((x) => (Array.isArray(x) ? x[0] : x))
-            .find((x) => x && (x._id || x.id));
-
-          if (!found) throw new Error("Event not found.");
-          setRawEvent(found);
-        }
-
-        setWarning(loaded.failed.join(" · "));
-        setOptions(loaded.options);
-      })
-      .catch((error) => alive && setLoadError(error.message));
-
-    return () => {
-      alive = false;
-    };
-  }, [id]);
-
-  const lists = options || EMPTY_OPTIONS;
-  const clubAccess = useClubAccess(lists.clubs.map((c) => c.name));
-
-  const eventClubId = idOf(rawEvent?.clubid ?? rawEvent?.clubId ?? rawEvent?.club);
-  const activeClub = picked ?? (rawEvent ? eventClubId : clubAccess.defaultClub);
-  const clubId =
-    lists.clubs.find((c) => c.name === activeClub || c.id === activeClub)?.id || "";
-
-  useEffect(() => {
-    if (!options) return undefined;
-
-    let alive = true;
-    loadStaff(clubId).then((list) => alive && setStaffState({ clubId, list }));
-
-    return () => {
-      alive = false;
-    };
-  }, [options, clubId]);
-
-  const staff = staffState.clubId === clubId ? staffState.list : [];
-  const staffReady = staffState.clubId !== null;
-
-  /* built once the first staff list is in, so saved employees show as selected */
-  const event = useMemo(
-    () => (rawEvent && options && staffReady ? eventFromApi(rawEvent, options, staffState.list) : undefined),
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-    [rawEvent, options, staffReady]
-  );
-
-  const data = useMemo(
-    () => ({
-      ...EVENT_FORM_DATA,
-      LANGUAGES: lists.languages.map((o) => o.name),
-      GENRES: lists.genres.map((o) => o.name),
-      CATEGORIES: lists.categories.map((o) => o.name),
-      ORGANISERS: lists.organisers.map((o) => o.name),
-      ARTIST_SUGGESTIONS: lists.artists.map((o) => o.name),
-      EMPLOYEES: staff.map((p) => p.name),
-    }),
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-    [options, staffState]
-  );
-
-  // a club user opened another club's event by its URL
-  const blocked = clubAccess.ready && !!event && !clubAccess.canOpen(event.club);
-
-  useEffect(() => {
-    if (blocked) router.replace("/Events");
-  }, [blocked, router]);
-
-  const goBack = () =>
-    router.push(event ? detailsUrl(keyOf(event)) : "/Events");
-
-  const handleSave = async (created) => {
-    const body = await toBody(created, created, options, staff);
-
-    // a new event does not need empty values
-    Object.keys(body).forEach((key) => {
-      if (body[key] === null || body[key] === "") delete body[key];
+    loadOptions().then(({ options, failed }) => {
+      if (!alive) return;
+      setWarning(failed.join(" · "));
+      setOptions(options);
     });
 
-    await api("/event/add", { method: "POST", body });
-    router.push("/Events");
-  };
-
-  const handleUpdate = async (updated, changes) => {
-    const fields = { ...changes };
-
-    // these two decide the venue together
-    if ("location" in changes || "venueAnnouncement" in changes) {
-      fields.location = updated.location;
-      fields.venueAnnouncement = !!updated.venueAnnouncement;
-    }
-
-    const files = {
-      imageFile: "image" in changes ? updated.imageFile : null,
-      layoutImageFile: "layoutImage" in changes ? updated.layoutImageFile : null,
+    return () => {
+      alive = false;
     };
+  }, []);
 
-    const body = await toBody(fields, files, options, staff);
-    await api(`/event/update/${encodeURIComponent(id)}`, { method: "PUT", body });
-    router.push(detailsUrl(id));
-  };
+  const clubAccess = useClubAccess((options?.clubs || []).map((c) => c.name));
 
-  if (loadError) {
-    return <p className="ae-callout" role="alert">{loadError}</p>;
-  }
-
-  if (!clubAccess.ready || !options || (id && !event)) {
+  if (!clubAccess.ready || !options) {
     return <p className="ae-hint" role="status">Loading…</p>;
   }
-
-  if (blocked) return null;
 
   return (
     <>
@@ -4066,18 +2726,7 @@ function AddEventRoute() {
         <p className="ae-callout" role="alert">Some lists did not load. {warning}</p>
       )}
 
-      <AddEventForm
-        clubAccess={clubAccess}
-        key={id ?? "new"}
-        theme={PAGE_THEME}
-        data={data}
-        ui={EVENT_FORM_UI}
-        event={event}
-        onBack={goBack}
-        onSave={handleSave}
-        onUpdate={handleUpdate}
-        onClubChange={setPicked}
-      />
+      <AddEventForm options={options} clubAccess={clubAccess} />
     </>
   );
 }
@@ -4085,9 +2734,5 @@ function AddEventRoute() {
 export default function AddEventPage() {
   if (!useMounted()) return null;
 
-  return (
-    <Suspense fallback={null}>
-      <AddEventRoute />
-    </Suspense>
-  );
+  return <AddEventRoute />;
 }

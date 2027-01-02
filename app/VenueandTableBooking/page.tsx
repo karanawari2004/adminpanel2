@@ -104,10 +104,12 @@ function useAnchoredPopover(
    ===================================================== */
 type Num = number | "";
 type Point = { x: number; y: number };
-type Slot = { uid: string; key: string; label: string; start: string; end: string };
+type Json = Record<string, unknown>;
+type Slot = { uid: string; key: string; label: string; start: string; end: string; raw?: Json };
 type SlotField = "key" | "label" | "start" | "end";
 
 type Table = {
+  raw?: Json; // object from the API, so unknown fields are not lost
   id: string;
   label: string;
   code: string;
@@ -129,6 +131,7 @@ type Table = {
 };
 
 type Area = {
+  raw?: Json;
   id: string;
   label: string;
   code: string;
@@ -162,7 +165,7 @@ type FormState = {
   areas: Area[];
 };
 
-type Layout = FormState & { id: number };
+type Layout = FormState & { id: string };
 type Draft = FormState & { id: string; savedAt: number };
 type Club = { id: string; name: string; slug: string; ini: string };
 type Option = { v: string; l: string };
@@ -172,10 +175,10 @@ type View = "clubs" | "layouts" | "form";
 type Tab = "layouts" | "drafts" | "bookings";
 type Mode = "select" | "pin" | "table" | "outline";
 type Camera = { zoom: number; fx: number; fy: number; px: number | null; py: number | null };
-type MapApi = { toggleFull: () => void; focusArea: () => void; focusTable: (t: Table) => void };
+type MapApi = { toggleFull: () => void; focusArea: () => void; focusTable: (t: Table) => void; showArea: (a: Area) => void };
 
 type Booking = {
-  id: number;
+  id: string;
   ref: string;
   status: string;
   date: string;
@@ -194,19 +197,237 @@ type Booking = {
 const css = (style: Record<string, string | number | undefined>) => style as CSSProperties;
 
 /* =====================================================
-   API  (replace with your calls)
-   A Next.js page cannot receive custom props, so the old
-   onSaveLayout / onSaveDraft / onLoadBookings live here.
+   API
    ===================================================== */
-async function apiSaveLayout(data: Layout & { clubId?: string; isEditing: boolean }) {
-  void data;
+const BASE_URL = process.env.NEXT_PUBLIC_API_URL || "http://localhost:4000";
+
+/* CHECK: use the same place where your login page saves the token */
+const getToken = () => localStorage.getItem("accessToken") || "";
+
+async function api(path: string, method = "GET", body?: Json | FormData): Promise<unknown> {
+  const isFile = body instanceof FormData;
+  const res = await fetch(`${BASE_URL}${path}`, {
+    method,
+    headers: {
+      Authorization: `Bearer ${getToken()}`,
+      ...(body && !isFile ? { "Content-Type": "application/json" } : {}),
+    },
+    body: isFile ? body : body ? JSON.stringify(body) : undefined,
+  });
+  const json = await res.json().catch(() => null);
+
+  if (!res.ok) {
+    if (res.status === 401) throw new Error("Session expired. Please log in again.");
+    throw new Error(json?.message || `Request failed (${res.status})`);
+  }
+  return json;
 }
-async function apiSaveDraft(data: Draft & { clubId?: string }) {
-  void data;
+
+const manager = (clubId: string) => `/club/table-booking/manager/club/${encodeURIComponent(clubId)}`;
+
+const errorText = (e: unknown) => (e instanceof Error ? e.message : "Something went wrong.");
+
+const isObject = (v: unknown): v is Json => typeof v === "object" && v !== null && !Array.isArray(v);
+
+const LIST_KEYS = ["data", "result", "items", "rows", "clubs", "layouts", "bookings", "docs"];
+
+function findList(body: unknown, depth = 0): Json[] | null {
+  if (Array.isArray(body)) return body.filter(isObject);
+  if (!isObject(body) || depth > 2) return null;
+  for (const key of LIST_KEYS) {
+    const list = findList(body[key], depth + 1);
+    if (list) return list;
+  }
+  return null;
 }
-async function apiLoadBookings(params: DateRange & { clubId?: string }) {
-  void params;
+
+const requireList = (body: unknown) => {
+  const list = findList(body);
+  if (!list) throw new Error("Unexpected API response. Check it in the Network tab.");
+  return list;
+};
+
+/* first non-empty text from paths like "data.url" */
+function pick(item: unknown, ...paths: string[]): string {
+  for (const path of paths) {
+    const value = path.split(".").reduce<unknown>((v, k) => (isObject(v) ? v[k] : undefined), item);
+    if (typeof value === "string" && value.trim()) return value.trim();
+    if (typeof value === "number") return String(value);
+  }
+  return "";
 }
+
+/* ---------- layout field names ----------
+   CHECK: the Postman file does not show what is inside "areas" and
+   "slots". The first name is the one sent to the API; the others are
+   also accepted while reading. Fix them after you see a real layout.
+------------------------------------------ */
+const FIELDS: Record<string, string[]> = {
+  label: ["label", "name", "title"],
+  code: ["code"],
+  availability: ["availability", "status"],
+  onlineSoldOut: ["onlineSoldOut", "onlinesoldout"],
+  offlineSoldOut: ["offlineSoldOut", "offlinesoldout"],
+  price: ["price", "priceFromPerPerson"],
+  priceType: ["priceType", "pricetype"],
+  currency: ["currency"],
+  priceLabel: ["priceLabel", "pricelabel"],
+  poolSlots: ["poolSlots", "slots"],
+  slots: ["slots"],
+  minGuests: ["minGuests", "minPartySize", "minpartysize"],
+  maxGuests: ["maxGuests", "maxPartySize", "maxpartysize"],
+  genderCategory: ["genderCategory", "gendercategory"],
+  panoramaUrl: ["panoramaUrl", "panoramaurl"],
+  description: ["description"],
+  mealSummary: ["mealSummary", "mealsummary"],
+  x: ["x"],
+  y: ["y"],
+  points: ["points", "polygon", "outline"],
+  key: ["key", "slotKey"],
+  start: ["start", "startTime"],
+  end: ["end", "endTime"],
+};
+
+const NUMBER_FIELDS = ["price", "poolSlots", "slots", "minGuests", "maxGuests"];
+const AREA_KEYS = [
+  "label", "code", "availability", "onlineSoldOut", "offlineSoldOut", "price", "priceType", "currency",
+  "priceLabel", "poolSlots", "minGuests", "maxGuests", "genderCategory", "panoramaUrl", "description",
+  "mealSummary", "x", "y", "points",
+];
+const TABLE_KEYS = [
+  "label", "code", "availability", "onlineSoldOut", "offlineSoldOut", "price", "priceType", "currency",
+  "priceLabel", "slots", "minGuests", "maxGuests", "genderCategory", "description", "mealSummary", "x", "y",
+];
+const SLOT_KEYS = ["key", "label", "start", "end"];
+
+function readFields(raw: Json, keys: string[]): Json {
+  const result: Json = {};
+  keys.forEach((k) => {
+    const name = FIELDS[k].find((n) => raw[n] !== undefined && raw[n] !== null);
+    if (name) result[k] = raw[name];
+  });
+  return result;
+}
+
+function writeFields(item: object & { raw?: Json }, keys: string[]): Json {
+  const source = item as unknown as Json;
+  const result: Json = { ...(item.raw || {}) };
+  delete result.createdAt;
+  delete result.updatedAt;
+  delete result.__v;
+
+  keys.forEach((k) => {
+    /* keep the name the API already used for this field */
+    const name = FIELDS[k].find((n) => item.raw && n in item.raw) || FIELDS[k][0];
+    const value = source[k];
+    if (value === "" || value === undefined) delete result[name];
+    else result[name] = NUMBER_FIELDS.includes(k) ? Number(value) : value;
+  });
+  return result;
+}
+
+const isDbId = (id: string) => /^[a-f\d]{24}$/i.test(id);
+const idOf = (raw: Json, fallback: string) => pick(raw, "_id", "id") || fallback;
+const objects = (v: unknown) => (Array.isArray(v) ? v.filter(isObject) : []);
+
+function toLayout(raw: Json): Layout {
+  const image = pick(raw, "sceneimageurl", "sceneImageUrl", "imageUrl");
+  return {
+    id: idOf(raw, ""),
+    viewKey: pick(raw, "viewkey", "viewKey"),
+    title: pick(raw, "title"),
+    timezone: pick(raw, "timezone") || TIMEZONE,
+    sort: Number(pick(raw, "sortorder", "sortOrder")) || 0,
+    imageUrl: image || undefined,
+    slots: objects(raw.slots).map((s, i) => {
+      const slot = { ...newSlot(`slot_${i}`), ...readFields(s, SLOT_KEYS), raw: s } as Slot;
+      return { ...slot, uid: `${slot.key}_${i}` };
+    }),
+    areas: objects(raw.areas).map((a, i) => ({
+      ...baseArea(idOf(a, `area_${i}`), ""),
+      ...readFields(a, AREA_KEYS),
+      raw: a,
+      tables: objects(a.tables).map((t, j) => ({
+        ...newTable(idOf(t, `table_${i}_${j}`), ""),
+        ...readFields(t, TABLE_KEYS),
+        raw: t,
+      })),
+    })) as Area[],
+  };
+}
+
+/* body for POST and PUT */
+function toPayload(form: FormState, isNew: boolean): Json {
+  const withId = (data: Json, id: string) => {
+    if (isNew) {
+      delete data._id;
+      delete data.id;
+    } else if (isDbId(id)) data._id = id;
+    return data;
+  };
+
+  return {
+    viewkey: form.viewKey.trim(),
+    title: form.title.trim(),
+    sceneimageurl: form.imageUrl ?? MAP_URL,
+    sortorder: Number(form.sort) || 0,
+    timezone: form.timezone,
+    slots: form.slots.map((slot) => withId(writeFields(slot, SLOT_KEYS), pick(slot.raw, "_id"))),
+    areas: form.areas.map((area) => ({
+      ...withId(writeFields(area, AREA_KEYS), area.id),
+      tables: (area.tables || []).map((t) => withId(writeFields(t, TABLE_KEYS), t.id)),
+    })),
+  };
+}
+
+const formatDateTime = (value: string) => {
+  const date = new Date(value);
+  return value && !Number.isNaN(date.getTime())
+    ? date.toLocaleString(getLocale(), { dateStyle: "medium", timeStyle: "short" })
+    : value;
+};
+
+/* CHECK: booking field names are guesses too */
+function toBooking(raw: Json, index: number): Booking {
+  const amount = pick(raw, "totalAmount", "totalamount", "amount");
+  const paid = pick(raw, "paidAmount", "paidamount");
+  const due = pick(raw, "balanceDue", "balanceAmount", "dueAmount");
+
+  return {
+    id: idOf(raw, String(index)),
+    ref: pick(raw, "bookingRef", "bookingref", "booking_ref", "_id"),
+    status: pick(raw, "status", "bookingStatus") || "—",
+    date: pick(raw, "serviceDate", "servicedate", "service_date").slice(0, 10),
+    slot: pick(raw, "slotKey", "slot_key") || "—",
+    zone: [
+      pick(raw, "areaLabel", "area.label", "areaid.label"),
+      pick(raw, "tableLabel", "table.label", "tableid.label"),
+    ].filter(Boolean).join(" · "),
+    party: Number(pick(raw, "partySize", "party_size")) || 0,
+    amount: amount ? `${amount} ${pick(raw, "currency") || "INR"}` : "—",
+    category: pick(raw, "categoryLabel", "category", "areaLabel", "area.label") || "—",
+    guest: {
+      name: pick(raw, "buyername", "buyerName", "buyer.name", "user.name", "userid.name") || "—",
+      phone: pick(raw, "buyerphone", "buyerPhone", "buyer.phone", "userid.phone"),
+      email: pick(raw, "buyeremail", "buyerEmail", "buyer.email", "userid.email"),
+    },
+    created: formatDateTime(pick(raw, "createdAt")),
+    paid: paid ? `Paid ₹${paid}` : "",
+    due: due ? `Still Due At Venue ₹${due}` : "",
+  };
+}
+
+/* drafts have no API, so they stay in this browser */
+const draftKey = (clubId: string) => `vt-drafts-${clubId}`;
+
+const readDrafts = (clubId: string): Draft[] => {
+  try {
+    const list = JSON.parse(localStorage.getItem(draftKey(clubId)) || "[]");
+    return Array.isArray(list) ? list : [];
+  } catch {
+    return [];
+  }
+};
 
 /* =====================================================
    ICONS
@@ -296,12 +517,6 @@ const TIMEZONE = "Asia/Kolkata";
 // MAP IMAGE: change this link to change the default map
 const MAP_URL =
   "https://res.cloudinary.com/dpki3q2cc/image/upload/v1794935452/ms2ejlwkb2lftmctssiw.jpg";
-
-const CLUBS: Club[] = [
-  { id: "6a89a327315c25b2574a63d7", name: "Thalaasa", slug: "thalaasa-club", ini: "TH" },
-  { id: "6a89a327315c25b2574a63d8", name: "Goa Club", slug: "goa-club", ini: "GC" },
-  { id: "6a89a327315c25b2574a63d9", name: "Sunset Lounge", slug: "sunset-lounge", ini: "SL" },
-];
 
 const VIP_STATUS: Option = { v: "vip", l: "VIP" };
 const VIP_COLOR = "#a855f7";
@@ -425,49 +640,6 @@ const toForm = (layout: FormState): FormState => ({
   areas: layout.areas.map(cloneArea),
 });
 
-// Sample layouts (replace with your API data)
-const sampleLayout = (id: number, title: string, viewKey: string, areaCount: number): Layout => ({
-  id,
-  title,
-  viewKey,
-  sort: 0,
-  timezone: TIMEZONE,
-  slots: [newSlot(`slot_sample_${id}`)],
-  areas: Array.from({ length: areaCount }, (_, i) => newArea(i + 1, `area_sample_${id}_${i + 1}`)),
-});
-
-const INITIAL_LAYOUTS: Layout[] = [
-  sampleLayout(1, "Beach Deck", "beach-deck", 4),
-  sampleLayout(2, "MAIN FLOOR", "main-floor", 4),
-  sampleLayout(3, "Thalassa Layout", "thalassa", 2),
-];
-
-/* ---------- sample bookings (replace with your API data) ---------- */
-const booking = (
-  id: number, ref: string, status: string, date: string, zone: string, amount: string,
-  category: string, name: string, phone: string, email: string, created: string, paid: string
-): Booking => ({
-  id, ref, status, date, slot: "—", zone, party: 8, amount, category,
-  guest: { name, phone, email }, created, paid, due: "Still Due At Venue ₹0",
-});
-
-const BRONZE = "Bronze · 1 Member / 3 Guest · ₹14,200";
-const BRONZE_PAID = "Table ₹14,200 · 100% Paid";
-
-const SAMPLE_BOOKINGS: Booking[] = [
-  booking(1, "A89M5SO", "CONFIRMED", "2026-12-05", "Blue Zone · L10", "14733.36 INR", BRONZE,
-    "M", "+91******0484", "**********Ry@Gmail.Com", "5/12/2026, 7:17:50 Am", BRONZE_PAID),
-  booking(2, "4AGD0YP", "HOLD_EXPIRED", "2026-12-05", "Blue Zone · L7", "14733.36 INR", BRONZE,
-    "M", "+91******0484", "**********Ry@Gmail.Com", "5/12/2026, 7:13:54 Am", BRONZE_PAID),
-  booking(3, "GX4WDJ4", "CONFIRMED", "2026-12-05", "Blue Zone · L6", "14733.36 INR", BRONZE,
-    "Samir DMonte", "+91******4047", "*********Te@Gmail.Com", "5/12/2026, 7:07:35 Am", BRONZE_PAID),
-  booking(4, "V51XDSE", "CONFIRMED", "2026-12-04", "Blue Zone · M7", "14733.36 INR", BRONZE,
-    "Michelle Ferreira", "+91******1462", "***************Le@Outlook.Com", "4/12/2026, 8:14:09 Pm", BRONZE_PAID),
-  booking(5, "Q7R2MK3", "CONFIRMED", "2026-12-04", "Platinum Zone · P2", "7997.07 INR",
-    "Platinum · 4 Member / 0 Guest · ₹7,600",
-    "Nikhil Ferreira", "+91******1902", "*******Ra@Gmail.Com", "4/12/2026, 8:06:38 Pm", "Table ₹7,600 · 100% Paid"),
-];
-
 const statusTone = (s: string) => {
   const v = String(s || "").toUpperCase();
   if (v === "CONFIRMED") return "ok";
@@ -478,7 +650,25 @@ const statusTone = (s: string) => {
 const fmtTime = (ts: number) =>
   new Date(ts).toLocaleString(getLocale(), { dateStyle: "medium", timeStyle: "short" });
 
-/* ---------- preset areas (positions measured on the default 465 x 330 map) ---------- */
+/* ---------- map placement: pin + outline + tables belong to one map ---------- */
+const hasPlacement = (a: Area) => a.x !== undefined || !!a.points?.length || !!a.tables?.length;
+
+const clearPlacement = (area: Area): Area => {
+  const copy = { ...area };
+  delete copy.x;
+  delete copy.y;
+  delete copy.points;
+  delete copy.tables;
+  return copy;
+};
+
+const pickPlacement = ({ x, y, points, tables }: Area) => ({ x, y, points, tables });
+
+const isPlaced = (t: Table): t is Table & Point => typeof t.x === "number" && typeof t.y === "number";
+
+/* ---------- preset areas (from the old React code) ----------
+   Positions were measured on the DEFAULT map (465 x 330 px).
+------------------------------------------------------------- */
 const pts = (text: string): Point[] =>
   text.split(" ").map((pair) => {
     const [x, y] = pair.split(",").map(Number);
@@ -490,7 +680,9 @@ const preset = (
   pin: string, outline: string, tables: string
 ): Area => ({
   ...baseArea(id, label),
-  price, minGuests, maxGuests,
+  price,
+  minGuests,
+  maxGuests,
   ...pts(pin)[0],
   points: pts(outline),
   tables: pts(tables).map((p, i) => newTable(`${id}_t${i + 1}`, "", p)),
@@ -511,21 +703,26 @@ const PRESET_AREAS: Area[] = [
     "18,37 33,36 48,36 63,37 78,37 18,52 64,51 78,53 82,67 83,81"),
 ];
 
-/* ---------- map placement: pin + outline + tables belong to one map ---------- */
-const hasPlacement = (a: Area) => a.x !== undefined || !!a.points?.length || !!a.tables?.length;
+/* Saved areas with a preset name but no outline get the preset outline and table positions */
+const withPresetPlacement = (form: FormState): FormState => {
+  if ((form.imageUrl ?? MAP_URL) !== MAP_URL) return form;
 
-const clearPlacement = (area: Area): Area => {
-  const copy = { ...area };
-  delete copy.x;
-  delete copy.y;
-  delete copy.points;
-  delete copy.tables;
-  return copy;
+  return {
+    ...form,
+    areas: form.areas.map((area) => {
+      const match = PRESET_AREAS.find((p) => p.label === area.label.trim().toUpperCase());
+      if (!match || area.points?.length) return area;
+
+      const saved = area.tables || [];
+      const spots = match.tables || [];
+      const tables = saved.length
+        ? saved.map((t, i) => (isPlaced(t) || !spots[i] ? t : { ...t, x: spots[i].x, y: spots[i].y }))
+        : cloneArea(match).tables;
+
+      return { ...area, x: area.x ?? match.x, y: area.y ?? match.y, points: cloneArea(match).points, tables };
+    }),
+  };
 };
-
-const pickPlacement = ({ x, y, points, tables }: Area) => ({ x, y, points, tables });
-
-const isPlaced = (t: Table): t is Table & Point => typeof t.x === "number" && typeof t.y === "number";
 
 const tablePrice = (t: Table, a: Area) => (t.price !== undefined && t.price !== "" ? t.price : a.price ?? "");
 
@@ -567,6 +764,16 @@ const areaBounds = (area?: Area | null) => {
   const t = Math.min(...ys);
   const b = Math.max(...ys);
   return { w: r - l, h: b - t, fx: (l + r) / 200, fy: (t + b) / 200 };
+};
+
+// camera that zooms to an area (full map if nothing of it is placed yet)
+const areaCamera = (area?: Area | null): Camera => {
+  const box = areaBounds(area);
+  if (!box) return { ...FULL_VIEW };
+
+  const size = Math.max(box.w, box.h);
+  const zoom = size < 2 ? 2.5 : Math.min(4, Math.max(1, 90 / size));
+  return { zoom, fx: box.fx, fy: box.fy, px: null, py: null };
 };
 
 /* =====================================================
@@ -1044,7 +1251,7 @@ function MapPanel({
   mode, setMode, tableId, setTableId, placeId, setPlaceId, apiRef,
 }: MapPanelProps) {
   const [show, setShow] = useState({ Labels: true, Prices: true, Availability: true, Radius: true, "Areas First": true });
-  const [cam, setCam] = useState<Camera>(FULL_VIEW);
+  const [cam, setCam] = useState<Camera>(() => areaCamera(form.areas.find((a) => a.id === selectedAreaId)));
   const [ratio, setRatio] = useState(465 / 330);
   const [failed, setFailed] = useState(false);
   const [settings, setSettings] = useState(false);
@@ -1096,9 +1303,18 @@ function MapPanel({
     const file = e.target.files?.[0];
     e.target.value = "";
     if (!file) return;
-    const reader = new FileReader();
-    reader.onload = () => change(String(reader.result));
-    reader.readAsDataURL(file);
+    setNotice("Uploading image...");
+
+    const data = new FormData();
+    data.append("image", file);
+    api("/event/uploadImage", "POST", data)
+      .then((body) => {
+        const link = pick(body, "data.url", "data.imageUrl", "data.image", "data.location", "url", "imageUrl", "image", "data");
+        if (!link) throw new Error("Upload worked but no image link was returned.");
+        setNotice("");
+        change(link);
+      })
+      .catch((e) => setNotice(errorText(e)));
   };
 
   /* ---------- clicks on the map ---------- */
@@ -1167,16 +1383,7 @@ function MapPanel({
   };
   const showAll = () => setCam({ ...FULL_VIEW });
 
-  const focusArea = (area: Area | undefined = selected) => {
-    const box = areaBounds(area);
-    if (!box) {
-      setCam({ ...FULL_VIEW });
-      return;
-    }
-    const size = Math.max(box.w, box.h);
-    const next = size < 2 ? 2.5 : Math.min(4, Math.max(1, 90 / size));
-    setCam({ zoom: next, fx: box.fx, fy: box.fy, px: null, py: null });
-  };
+  const focusArea = (area: Area | undefined = selected) => setCam(areaCamera(area));
 
   const focusTable = (t: Table) => {
     if (!isPlaced(t)) return;
@@ -1257,8 +1464,14 @@ function MapPanel({
     else panelRef.current?.requestFullscreen?.();
   };
 
+  const showArea = (area: Area) => {
+    setPopId(null);
+    focusArea(area);
+    panelRef.current?.scrollIntoView({ behavior: "smooth", block: "start" });
+  };
+
   useEffect(() => {
-    apiRef.current = { toggleFull, focusArea: () => focusArea(), focusTable };
+    apiRef.current = { toggleFull, focusArea: () => focusArea(), focusTable, showArea };
   });
 
   useEffect(() => {
@@ -1406,7 +1619,8 @@ function MapPanel({
                 onError={() => setFailed(true)} />
               <svg viewBox="0 0 100 100" preserveAspectRatio="none">
                 {(selected?.points?.length ?? 0) > 1 && (
-                  <polygon points={selected!.points!.map((p) => `${p.x},${p.y}`).join(" ")} />
+                  <polygon points={selected!.points!.map((p) => `${p.x},${p.y}`).join(" ")} vectorEffect="non-scaling-stroke"
+                    style={{ fill: "rgba(37, 99, 235, 0.15)", stroke: "#2563eb", strokeWidth: 2.5 }} />
                 )}
               </svg>
 
@@ -1612,14 +1826,6 @@ function AddLayout({
     if (form.timezone !== TIMEZONE) setField("timezone", TIMEZONE);
   }, [form.timezone, setField]);
 
-  // brand new layout on the default map: fill the four preset sections
-  useEffect(() => {
-    const blank = form.areas.every((a) => a.x === undefined && /^Area \d+$/.test(a.label));
-    if (!blank || !form.areas.length || mapUrl !== MAP_URL) return;
-    setField("areas", PRESET_AREAS.map(cloneArea));
-    setSelectedAreaId(PRESET_AREAS[0].id);
-  }, [form.areas, mapUrl, setField, setSelectedAreaId]);
-
   const hasSaved = (url: string) => !!placementsRef.current[url];
 
   const changeMap = (next: string) => {
@@ -1640,12 +1846,7 @@ function AddLayout({
       return;
     }
 
-    if (next === MAP_URL && form.areas.every((a) => !hasPlacement(a))) {
-      setField("areas", PRESET_AREAS.map(cloneArea));
-      setSelectedAreaId(PRESET_AREAS[0].id);
-    } else {
-      setField("areas", form.areas.map(clearPlacement));
-    }
+    setField("areas", form.areas.map(clearPlacement));
   };
 
   /* ---------- Add Party Area popup ---------- */
@@ -1993,7 +2194,10 @@ function AddLayout({
               {form.areas.map((area) => (
                 <div key={area.id} role="button" tabIndex={0} aria-pressed={area.id === selectedAreaId}
                   className={`vt-area${area.id === selectedAreaId ? " on" : ""}`}
-                  onClick={() => setSelectedAreaId(area.id)}
+                  onClick={() => {
+                    setSelectedAreaId(area.id);
+                    mapApiRef.current.showArea?.(area);
+                  }}
                   onKeyDown={(e) => e.target === e.currentTarget && e.key === "Enter" && setSelectedAreaId(area.id)}>
                   <div className="vt-area-txt">
                     <b>{area.label || "Untitled"}</b>
@@ -2244,25 +2448,48 @@ function AddLayout({
    ===================================================== */
 function useClubAccess() {
   const { user, accessibleClubs, isClubRestricted, selectedClub } = useAuth();
+  const [all, setAll] = useState<Club[] | null>(null);
+  const [clubError, setClubError] = useState("");
+  const loggedIn = Boolean(user);
+
+  useEffect(() => {
+    if (!loggedIn) return;
+    let cancelled = false;
+
+    api("/club/list")
+      .then((body) => {
+        const list = requireList(body).map((c) => {
+          const name = pick(c, "name");
+          return {
+            id: idOf(c, ""),
+            name,
+            slug: pick(c, "slug"),
+            ini: name.slice(0, 2).toUpperCase(),
+          };
+        });
+        if (!cancelled) setAll(list.filter((c) => c.id && c.name));
+      })
+      .catch((e) => {
+        if (cancelled) return;
+        setClubError(errorText(e));
+        setAll([]);
+      });
+
+    return () => {
+      cancelled = true;
+    };
+  }, [loggedIn]);
 
   const names: string[] = (accessibleClubs || []).map((c) => c.name).filter(Boolean);
   if (isClubRestricted && !names.length && user?.club) names.push(user.club);
 
-  // use the id and slug from CLUBS; a club not listed there uses its name
-  const toClub = (name: string): Club =>
-    CLUBS.find((c) => clubsMatch(c.name, name)) || {
-      id: name,
-      name,
-      slug: name.trim().toLowerCase().replace(/\s+/g, "-"),
-      ini: name.trim().slice(0, 2).toUpperCase(),
-    };
-
   const restricted = Boolean(isClubRestricted);
-  const clubs = restricted || names.length ? names.map(toClub) : CLUBS;
+  const clubs = (all || []).filter((c) => !restricted || names.some((n) => clubsMatch(n, c.name)));
 
   return {
-    ready: Boolean(user),
+    ready: loggedIn && all !== null,
     clubs,
+    clubError,
     onlyClub: restricted && clubs.length === 1 ? clubs[0] : null,
     sidebarClub: selectedClub ? clubs.find((c) => clubsMatch(c.name, selectedClub)) : undefined,
   };
@@ -2302,7 +2529,7 @@ export default function VenueTableBookingPage() {
   }, []);
 
   /* ---------- page state ---------- */
-  const { ready, clubs, onlyClub, sidebarClub } = useClubAccess();
+  const { ready, clubs, clubError, onlyClub, sidebarClub } = useClubAccess();
   const [pickedView, setView] = useState<View>("clubs");
   const [tab, setTab] = useState<Tab>("layouts");
   const [search, setSearch] = useState("");
@@ -2315,23 +2542,91 @@ export default function VenueTableBookingPage() {
     pickedView === "clubs" && onlyClub ? "layouts" : club ? pickedView : "clubs";
   // the club picked in the sidebar is preselected in the dropdown
   const clubId = pickedId || sidebarClub?.id || "";
-  const [layouts, setLayouts] = useState<Layout[]>(INITIAL_LAYOUTS);
+  const [layouts, setLayouts] = useState<Layout[]>([]);
   const [drafts, setDrafts] = useState<Draft[]>([]);
 
   const [form, setForm] = useState<FormState>(() => emptyForm("slot_initial", "area_initial"));
   const [selectedAreaId, setSelectedAreaId] = useState<string | null>(null);
   const [error, setError] = useState("");
-  const [editingId, setEditingId] = useState<number | null>(null);
+  const [editingId, setEditingId] = useState<string | null>(null);
   const [draftId, setDraftId] = useState<string | null>(null);
   const isEditing = editingId !== null;
 
   /* ---------- bookings state ---------- */
-  const [bookings] = useState<Booking[]>(SAMPLE_BOOKINGS);
+  const [bookings, setBookings] = useState<Booking[]>([]);
   const [dateRange, setDateRange] = useState<DateRange>({ from: "", to: "" });
   const [range, setRange] = useState<DateRange>({ from: "", to: "" });
   const [statusFilter, setStatusFilter] = useState("");
   const [dateFilter, setDateFilter] = useState("");
   const [openBooking, setOpenBooking] = useState<Booking | null>(null);
+
+  /* ---------- loading and messages ---------- */
+  const [loadingLayouts, setLoadingLayouts] = useState(false);
+  const [loadingBookings, setLoadingBookings] = useState(false);
+  const [listError, setListError] = useState("");
+  const [notice, setNotice] = useState("");
+  const [layoutReload, setLayoutReload] = useState(0);
+  const [bookingReload, setBookingReload] = useState(0);
+  const savingRef = useRef(false);
+  const activeClubId = club?.id || "";
+
+  /* new club: clear the old club's data */
+  useEffect(() => {
+    setLayouts([]);
+    setBookings([]);
+    setOpenBooking(null);
+    setListError("");
+    setNotice("");
+    setDrafts(activeClubId ? readDrafts(activeClubId) : []);
+  }, [activeClubId]);
+
+  /* layouts of the club */
+  useEffect(() => {
+    if (!activeClubId) return;
+    let cancelled = false;
+    setLoadingLayouts(true);
+    setListError("");
+
+    api(`${manager(activeClubId)}/layouts`)
+      .then((body) => {
+        const list = requireList(body).map(toLayout);
+        if (!cancelled) setLayouts(list.sort((a, b) => Number(a.sort) - Number(b.sort)));
+      })
+      .catch((e) => !cancelled && setListError(errorText(e)))
+      .finally(() => !cancelled && setLoadingLayouts(false));
+
+    return () => {
+      cancelled = true;
+    };
+  }, [activeClubId, layoutReload]);
+
+  /* bookings, loaded when the tab is open */
+  useEffect(() => {
+    if (!activeClubId || tab !== "bookings") return;
+    let cancelled = false;
+    setLoadingBookings(true);
+    setListError("");
+
+    const query = new URLSearchParams();
+    if (range.from) query.set("from", range.from);
+    if (range.to) query.set("to", range.to);
+
+    api(`${manager(activeClubId)}/bookings?${query}`)
+      .then((body) => {
+        const list = requireList(body).map(toBooking);
+        if (!cancelled) setBookings(list);
+      })
+      .catch((e) => {
+        if (cancelled) return;
+        setBookings([]);
+        setListError(errorText(e));
+      })
+      .finally(() => !cancelled && setLoadingBookings(false));
+
+    return () => {
+      cancelled = true;
+    };
+  }, [activeClubId, tab, range, bookingReload]);
 
   useEffect(() => {
     if (!openBooking) return undefined;
@@ -2345,8 +2640,8 @@ export default function VenueTableBookingPage() {
     const d = dateFilter.trim().toLowerCase();
     return bookings.filter(
       (b) =>
-        (!range.from || b.date >= range.from) &&
-        (!range.to || b.date <= range.to) &&
+        (!range.from || !b.date || b.date >= range.from) &&
+        (!range.to || !b.date || b.date <= range.to) &&
         (!s || b.status.toLowerCase().includes(s)) &&
         (!d || b.date.toLowerCase().includes(d))
     );
@@ -2354,7 +2649,28 @@ export default function VenueTableBookingPage() {
 
   const loadBookings = () => {
     setRange(dateRange);
-    void apiLoadBookings({ clubId: club?.id, ...dateRange });
+    setBookingReload((n) => n + 1);
+  };
+
+  const shareSheet = async () => {
+    if (!activeClubId) return;
+    setNotice("");
+    setListError("");
+
+    try {
+      const body = await api(`${manager(activeClubId)}/table-sheet/share-link`);
+      const link = pick(body, "data.url", "data.link", "data.shareLink", "url", "link", "shareLink", "data");
+      if (!link) throw new Error("No share link was returned.");
+
+      try {
+        await navigator.clipboard.writeText(link);
+        setNotice("Table sheet link copied.");
+      } catch {
+        window.prompt("Copy the table sheet link", link);
+      }
+    } catch (e) {
+      setListError(errorText(e));
+    }
   };
 
   /* ---------- club search ---------- */
@@ -2385,7 +2701,7 @@ export default function VenueTableBookingPage() {
     if (selectedAreaId === id) setSelectedAreaId(null);
   };
 
-  const showForm = (f: FormState, id: number | null, fromDraftId: string | null = null) => {
+  const showForm = (f: FormState, id: string | null, fromDraftId: string | null = null) => {
     setForm(f);
     setEditingId(id);
     setDraftId(fromDraftId);
@@ -2399,11 +2715,38 @@ export default function VenueTableBookingPage() {
     if (view === "form" && rootRef.current) rootRef.current.scrollTop = 0;
   }, [view]);
 
-  const openForm = () => showForm(emptyForm(), null);
-  const openEdit = (layout: Layout) => showForm(toForm(layout), layout.id);
-  const openDraft = (draft: Draft) => showForm(toForm(draft), null, draft.id);
+  const openForm = () => showForm({ ...emptyForm(), areas: PRESET_AREAS.map(cloneArea) }, null);
+  const openDraft = (draft: Draft) => showForm(withPresetPlacement(toForm(draft)), null, draft.id);
 
-  const saveLayout = () => {
+  /* load the full layout before editing it */
+  const openEdit = async (layout: Layout) => {
+    setListError("");
+    try {
+      const body = await api(`${manager(activeClubId)}/layouts/${encodeURIComponent(layout.id)}`);
+      const data = isObject(body) && isObject(body.data) ? body.data : body;
+      const raw = isObject(data) && isObject(data.layout) ? data.layout : data;
+
+      /* never open a half-read layout: saving it would wipe the areas */
+      if (!isObject(raw) || !Array.isArray(raw.areas)) {
+        throw new Error("Could not read this layout from the API response.");
+      }
+      showForm(withPresetPlacement(toForm(toLayout(raw))), layout.id);
+    } catch (e) {
+      setListError(errorText(e));
+    }
+  };
+
+  const storeDrafts = (list: Draft[]) => {
+    setDrafts(list);
+    try {
+      localStorage.setItem(draftKey(activeClubId), JSON.stringify(list));
+    } catch {
+      setListError("The draft could not be kept in this browser.");
+    }
+  };
+
+  const saveLayout = async () => {
+    if (savingRef.current) return;
     if (!form.title.trim()) return setError("Title is required.");
     if (!form.viewKey.trim()) return setError("View key is required.");
     if (form.areas.some((a) => !a.label.trim())) return setError("Every area needs a label.");
@@ -2421,20 +2764,27 @@ export default function VenueTableBookingPage() {
       return setError("View key is already used by another layout.");
     }
 
-    const saved: Layout = {
-      ...form,
-      id: editingId ?? Date.now(),
-      title: form.title.trim(),
-      viewKey,
-      sort: Number(form.sort) || 0,
-    };
-
-    setLayouts((list) => (isEditing ? list.map((l) => (l.id === editingId ? saved : l)) : [...list, saved]));
-    if (draftId) setDrafts((list) => list.filter((d) => d.id !== draftId));
-    void apiSaveLayout({ clubId: club?.id, isEditing, ...saved });
+    savingRef.current = true;
     setError("");
-    setTab("layouts");
-    setView("layouts");
+
+    try {
+      const path = `${manager(activeClubId)}/layouts`;
+      if (editingId) {
+        await api(`${path}/${encodeURIComponent(editingId)}`, "PUT", toPayload(form, false));
+      } else {
+        await api(path, "POST", toPayload(form, true));
+      }
+
+      if (draftId) storeDrafts(drafts.filter((d) => d.id !== draftId));
+      setLayoutReload((n) => n + 1);
+      setNotice("Layout saved.");
+      setTab("layouts");
+      setView("layouts");
+    } catch (e) {
+      setError(errorText(e));
+    } finally {
+      savingRef.current = false;
+    }
   };
 
   const saveDraft = () => {
@@ -2451,19 +2801,28 @@ export default function VenueTableBookingPage() {
       savedAt: Date.now(),
     };
 
-    setDrafts((list) => (draftId ? list.map((d) => (d.id === draftId ? draft : d)) : [...list, draft]));
-    void apiSaveDraft({ clubId: club?.id, ...draft });
+    storeDrafts(draftId ? drafts.map((d) => (d.id === draftId ? draft : d)) : [...drafts, draft]);
     setError("");
     setTab("drafts");
     setView("layouts");
   };
 
-  const deleteLayout = (id: number) => {
-    if (window.confirm("Delete this layout?")) setLayouts((l) => l.filter((x) => x.id !== id));
+  const deleteLayout = async (id: string) => {
+    if (!window.confirm("Delete this layout?")) return;
+    setListError("");
+    setNotice("");
+
+    try {
+      await api(`${manager(activeClubId)}/layouts/${encodeURIComponent(id)}`, "DELETE");
+      setNotice("Layout deleted.");
+      setLayoutReload((n) => n + 1);
+    } catch (e) {
+      setListError(errorText(e));
+    }
   };
 
   const deleteDraft = (id: string) => {
-    if (window.confirm("Delete this draft?")) setDrafts((l) => l.filter((x) => x.id !== id));
+    if (window.confirm("Delete this draft?")) storeDrafts(drafts.filter((x) => x.id !== id));
   };
 
   const continueToClub = () => {
@@ -2477,6 +2836,12 @@ export default function VenueTableBookingPage() {
   const goTab = (k: Tab) => {
     setTab(k);
     setView("layouts");
+  };
+
+  // one-club users have no club selection page, so go to the previous page
+  const goBack = () => {
+    if (onlyClub) window.history.back();
+    else setView("clubs");
   };
 
   const subtitle =
@@ -2520,22 +2885,22 @@ export default function VenueTableBookingPage() {
   const renderClubHeader = () => (
     <section className="vt-glass vt-pad" style={css({ "--d": ".06s" })}>
       <div className="vt-g-title vt-nomb">
-        <div>
-          <h3>Venue &amp; Table Booking</h3>
-          <div className="vt-meta">
-            Club: <b>{club?.name}</b>
-            <span className="vt-tag">{club?.slug}</span>
+        <div className="vt-pills" style={{ alignItems: "center" }}>
+          <button className="vt-pill sm ol" type="button" onClick={goBack}>
+            <Icon name="left" size={14} sw={2} /> Back
+          </button>
+          <div>
+            <h3>Venue &amp; Table Booking</h3>
+            <div className="vt-meta">
+              Club: <b>{club?.name}</b>
+              <span className="vt-tag">{club?.slug}</span>
+            </div>
           </div>
         </div>
         <div className="vt-pills">
-          <button className="vt-pill sm ol" type="button">
+          <button className="vt-pill sm ol" type="button" onClick={shareSheet}>
             <Icon name="share" size={14} /> Share Table Sheet
           </button>
-          {!onlyClub && (
-            <button className="vt-pill sm ol" type="button" onClick={() => setView("clubs")}>
-              Change Club
-            </button>
-          )}
         </div>
       </div>
     </section>
@@ -2560,7 +2925,8 @@ export default function VenueTableBookingPage() {
       <div className="vt-g-title">
         <h3>Layouts</h3>
         <div className="vt-pills">
-          <button className="vt-pill sm ol" type="button">
+          <button className="vt-pill sm ol" type="button" disabled={loadingLayouts}
+            onClick={() => setLayoutReload((n) => n + 1)}>
             <Icon name="refresh" size={14} /> Refresh
           </button>
           <button className="vt-cta sm" type="button" onClick={openForm}>
@@ -2596,7 +2962,9 @@ export default function VenueTableBookingPage() {
               </tr>
             ))}
             {layouts.length === 0 && (
-              <tr><td colSpan={8} className="vt-none">No layouts yet. Click Add Layout to create one.</td></tr>
+              <tr><td colSpan={8} className="vt-none">
+                {loadingLayouts ? "Loading..." : listError ? "Could not load layouts." : "No layouts yet. Click Add Layout to create one."}
+              </td></tr>
             )}
           </tbody>
         </table>
@@ -2665,7 +3033,9 @@ export default function VenueTableBookingPage() {
             <div className="vt-field dr">
               <DateRangePicker label="Date range" value={dateRange} onChange={setDateRange} />
             </div>
-            <button className="vt-cta" type="button" onClick={loadBookings}>Load Bookings</button>
+            <button className="vt-cta" type="button" disabled={loadingBookings} onClick={loadBookings}>
+              {loadingBookings ? "Loading..." : "Load Bookings"}
+            </button>
           </div>
 
           <div className="vt-frow">
@@ -2728,7 +3098,9 @@ export default function VenueTableBookingPage() {
                 </tr>
               ))}
               {visibleBookings.length === 0 && (
-                <tr><td colSpan={9} className="vt-none">No bookings match these filters.</td></tr>
+                <tr><td colSpan={9} className="vt-none">
+                  {loadingBookings ? "Loading..." : "No bookings match these filters."}
+                </td></tr>
               )}
             </tbody>
           </table>
@@ -2751,11 +3123,14 @@ export default function VenueTableBookingPage() {
               </header>
             )}
 
+            {clubError && <div className="vt-error" role="alert">{clubError}</div>}
             {ready && view === "clubs" && renderClubs()}
             {ready && view === "layouts" && (
               <>
                 {renderClubHeader()}
                 {renderTabs()}
+                {listError && <div className="vt-error" role="alert">{listError}</div>}
+                {notice && <p className="vt-muted vt-sm" role="status">{notice}</p>}
                 {tab === "layouts" && renderLayoutsTab()}
                 {tab === "drafts" && renderDraftsTab()}
                 {tab === "bookings" && renderBookingsTab()}

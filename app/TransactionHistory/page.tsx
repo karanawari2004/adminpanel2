@@ -1,22 +1,47 @@
 "use client";
 
-import { useEffect, useState, type FormEvent } from "react";
-import Link from "next/link";
-import { Bell, Layers, MoreHorizontal, PanelLeft, Plus, Search, X } from "lucide-react";
+import { useEffect, useRef, useState } from "react";
+import { Bell, PanelLeft, RefreshCw, Search } from "lucide-react";
 
+import { useAuth } from "@/Components/Auth/AuthProvider";
+import { clubsMatch } from "@/lib/clubStore";
 import "./TransactionHistory.css";
 
-type Tab = "history" | "tapx" | "refunds" | "refundLog";
-type Row = Record<string, string> & { id: string };
-type Column = { key: string; label: string };
+/* ---------- API settings ---------- */
+
+const BASE_URL = process.env.NEXT_PUBLIC_API_URL || "http://localhost:4000";
+const HISTORY_API = "/club/reports/sales/bookings";
+const PAGE_SIZE = 50;
+
+/* CHECK: use the same place where your login page saves the token */
+const getToken = () => localStorage.getItem("accessToken") || "";
+
+type Json = Record<string, unknown>;
+
+async function apiGet(path: string): Promise<unknown> {
+  const res = await fetch(`${BASE_URL}${path}`, {
+    headers: { Authorization: `Bearer ${getToken()}` },
+  });
+  const body = await res.json().catch(() => null);
+
+  if (!res.ok) {
+    if (res.status === 401) throw new Error("Session expired. Please log in again.");
+    throw new Error(body?.message || `Request failed (${res.status})`);
+  }
+  return body;
+}
 
 /* ---------- tabs and columns ---------- */
 
-const TABS: { key: Tab; label: string; canAdd: boolean; columns: Column[] }[] = [
+type Tab = "history" | "tapx" | "refunds" | "refundLog";
+type Column = { key: string; label: string };
+type Row = Record<string, string>;
+
+const TABS: { key: Tab; label: string; hasApi: boolean; columns: Column[] }[] = [
   {
     key: "history",
     label: "Transaction History",
-    canAdd: false,
+    hasApi: true,
     columns: [
       { key: "reference", label: "Reference" },
       { key: "guest", label: "Guest" },
@@ -29,7 +54,7 @@ const TABS: { key: Tab; label: string; canAdd: boolean; columns: Column[] }[] = 
   {
     key: "tapx",
     label: "Tapx",
-    canAdd: true,
+    hasApi: false,
     columns: [
       { key: "ticket", label: "Ticket" },
       { key: "fee", label: "Fee" },
@@ -39,7 +64,7 @@ const TABS: { key: Tab; label: string; canAdd: boolean; columns: Column[] }[] = 
   {
     key: "refunds",
     label: "Refunds",
-    canAdd: true,
+    hasApi: false,
     columns: [
       { key: "event", label: "Event" },
       { key: "mode", label: "Mode" },
@@ -49,7 +74,7 @@ const TABS: { key: Tab; label: string; canAdd: boolean; columns: Column[] }[] = 
   {
     key: "refundLog",
     label: "Refund log",
-    canAdd: true,
+    hasApi: false,
     columns: [
       { key: "reference", label: "Reference" },
       { key: "amount", label: "Amount" },
@@ -59,82 +84,186 @@ const TABS: { key: Tab; label: string; canAdd: boolean; columns: Column[] }[] = 
   },
 ];
 
-/* ---------- static data (replace with your API later) ---------- */
+/* ---------- read the API response ----------
+   CHECK: the Postman file has no sample responses, so these field
+   names are guesses. Fix them after you see the real JSON.
+-------------------------------------------- */
 
-const START_DATA: Record<Tab, Row[]> = {
-  history: [
-    { id: "1", reference: "TX-8421", guest: "Ira D.", amount: "1500", status: "Paid", gateway: "Cashfree", ticket: "RT-2094" },
-    { id: "2", reference: "TX-8422", guest: "Mira S.", amount: "2000", status: "Paid", gateway: "Cashfree", ticket: "RT-2100" },
-    { id: "3", reference: "TX-8423", guest: "Ravi K.", amount: "500", status: "Failed", gateway: "Cashfree", ticket: "RT-2101" },
-  ],
-  tapx: [{ id: "1", ticket: "RT-2100", fee: "500", status: "Pending" }],
-  refunds: [{ id: "1", event: "Goa Sunsplash", mode: "Full", eligibility: "Cancelled" }],
-  refundLog: [
-    { id: "1", reference: "TX-8421", amount: "500", reason: "Partial refund", status: "Pending" },
-  ],
-};
+const LIST_KEYS = ["data", "result", "items", "rows", "bookings", "transactions", "orders", "docs"];
 
-export default function TransactionHistoryPage() {
-  const [tab, setTab] = useState<Tab>("history");
-  const [data, setData] = useState<Record<Tab, Row[]>>(START_DATA);
-  const [search, setSearch] = useState("");
-  const [menu, setMenu] = useState<string | null>(null);
-  const [form, setForm] = useState<Record<string, string> | null>(null);
+const isObject = (v: unknown): v is Json =>
+  typeof v === "object" && v !== null && !Array.isArray(v);
 
-  const current = TABS.find((t) => t.key === tab) ?? TABS[0];
-  const { columns, label } = current;
-  const rows = data[tab];
-  const mainKey = columns[0].key;
+function findList(body: unknown, depth = 0): Json[] | null {
+  if (Array.isArray(body)) return body.filter(isObject);
+  if (!isObject(body) || depth > 2) return null;
 
-  const needle = search.trim().toLowerCase();
-  const visible = rows.filter((row) =>
-    columns.some((c) => (row[c.key] || "").toLowerCase().includes(needle))
+  for (const key of LIST_KEYS) {
+    const list = findList(body[key], depth + 1);
+    if (list) return list;
+  }
+  return null;
+}
+
+/* first non-empty value from paths like "buyer.name" */
+function pick(item: Json, ...paths: string[]): string {
+  for (const path of paths) {
+    const value = path
+      .split(".")
+      .reduce<unknown>((v, k) => (isObject(v) ? v[k] : undefined), item);
+
+    if (typeof value === "string" && value.trim()) return value.trim();
+    if (typeof value === "number") return String(value);
+  }
+  return "";
+}
+
+function toRow(item: Json): Row {
+  return {
+    club: pick(item, "clubName", "club.name", "event.clubid.name", "clubid.name"),
+    reference: pick(item, "transactionId", "paymentId", "razorpay_payment_id", "cf_payment_id", "bookingRef", "orderNumber", "orderId", "_id"),
+    guest: pick(item, "buyername", "buyerName", "guestName", "buyer.name", "user.fullname", "user.name", "userid.name", "name"),
+    amount: pick(item, "amount", "totalAmount", "paidAmount"),
+    status: pick(item, "paymentStatus", "status", "bookingStatus"),
+    gateway: pick(item, "paymentGateway", "gateway", "paymentProvider", "paymentMethod", "offlinepaymentmethod"),
+    ticket: pick(item, "ticketNumber", "ticketNo", "ticketId", "tickettype", "ticketType"),
+  };
+}
+
+/* ---------- club access (from the logged-in user) ----------
+   This only controls the screen. The API must check it too.
+------------------------------------------------------------- */
+
+type Club = { _id?: string; id?: string; name?: string };
+
+function useClubAccess() {
+  const { user, accessibleClubs, isClubRestricted, selectedClub } = useAuth();
+
+  const clubs = (accessibleClubs || []) as unknown as Club[];
+  const restricted = Boolean(isClubRestricted);
+  const picked = clubs.find(
+    (c) => Boolean(selectedClub) && clubsMatch(c.name || "", selectedClub)
   );
 
-  /* Escape closes the popup and the row menu */
+  /* a picked club, else every own club (restricted), else all clubs */
+  const wanted = picked ? [picked] : restricted ? clubs : [];
+
+  return {
+    ready: Boolean(user),
+    restricted,
+    idKey: wanted.map((c) => c._id || c.id || "").filter(Boolean).join(","),
+    nameFilter: !restricted && !picked ? selectedClub || "" : "",
+  };
+}
+
+const EMPTY = { key: "", page: 0, rows: [] as Row[], hasNext: false };
+
+export default function TransactionHistoryPage() {
+  const { ready, restricted, idKey, nameFilter } = useClubAccess();
+
+  const [tab, setTab] = useState<Tab>("history");
+  const [data, setData] = useState(EMPTY);
+  const [request, setRequest] = useState({ key: "", page: 1 });
+  const [error, setError] = useState("");
+  const [reload, setReload] = useState(0);
+  const [search, setSearch] = useState("");
+  const endRef = useRef<HTMLDivElement>(null);
+
+  const { columns, label, hasApi } = TABS.find((t) => t.key === tab) ?? TABS[0];
+
+  /* a new key means: start the list again from page 1 */
+  const key = `${idKey}|${reload}`;
+  if (request.key !== key) {
+    setRequest({ key, page: 1 });
+    setData(EMPTY);
+    setError("");
+  }
+
+  const page = request.key === key ? request.page : 1;
+  const loading = !error && (data.key !== key || data.page < page);
+  const canLoadMore = hasApi && !loading && !error && data.hasNext;
+
+  /* load one page and add it to the list */
   useEffect(() => {
-    const onKey = (e: KeyboardEvent) => {
-      if (e.key !== "Escape") return;
-      setForm(null);
-      setMenu(null);
+    if (!ready) return;
+    let cancelled = false;
+
+    const load = async () => {
+      try {
+        const ids = idKey ? idKey.split(",") : [];
+        if (restricted && !ids.length) throw new Error("No club is linked to your account.");
+
+        const results = await Promise.all(
+          (ids.length ? ids : [""]).map(async (clubId) => {
+            const query = new URLSearchParams({ page: String(page), limit: String(PAGE_SIZE) });
+            if (clubId) query.set("clubId", clubId);
+
+            const list = findList(await apiGet(`${HISTORY_API}?${query}`));
+            if (!list) throw new Error("Unexpected API response. Check it in the Network tab.");
+
+            if (process.env.NODE_ENV === "development") console.log("transaction sample:", list[0]);
+
+            return { full: list.length >= PAGE_SIZE, rows: list.map(toRow) };
+          })
+        );
+
+        if (cancelled) return;
+        const incoming = results.flatMap((r) => r.rows);
+
+        setData((prev) => {
+          const old = page === 1 ? [] : prev.rows;
+          /* skip repeats, so loading stops if the API ignores "page" */
+          const seen = new Set(old.map((r) => JSON.stringify(r)));
+          const fresh = incoming.filter((r) => !seen.has(JSON.stringify(r)));
+
+          return {
+            key,
+            page,
+            rows: [...old, ...fresh],
+            hasNext: fresh.length > 0 && results.some((r) => r.full),
+          };
+        });
+      } catch (e) {
+        if (!cancelled) setError(e instanceof Error ? e.message : "Could not load data.");
+      }
     };
 
-    window.addEventListener("keydown", onKey);
-    return () => window.removeEventListener("keydown", onKey);
-  }, []);
+    load();
+    return () => {
+      cancelled = true;
+    };
+  }, [ready, restricted, idKey, key, page]);
+
+  /* load the next page when the end of the list comes on screen */
+  useEffect(() => {
+    if (!canLoadMore || !endRef.current) return;
+
+    const observer = new IntersectionObserver((entries) => {
+      if (!entries[0].isIntersecting) return;
+      observer.disconnect();
+      setRequest({ key, page: page + 1 });
+    });
+
+    observer.observe(endRef.current);
+    return () => observer.disconnect();
+  }, [canLoadMore, key, page, search]);
+
+  const needle = search.trim().toLowerCase();
+  const rows = hasApi && data.key === key ? data.rows : [];
+  const visible = rows
+    .filter((row) => !nameFilter || !row.club || clubsMatch(row.club, nameFilter))
+    .filter((row) => columns.some((c) => (row[c.key] || "").toLowerCase().includes(needle)));
+
+  const busy = hasApi && (loading || canLoadMore);
+
+  let message = "";
+  if (!hasApi) message = "API not available yet.";
+  else if (busy) message = rows.length ? "Loading more..." : "Loading...";
+  else if (!visible.length) message = error ? "Could not load the list." : "No results found.";
 
   const changeTab = (next: Tab) => {
     setTab(next);
-    setMenu(null);
     setSearch("");
-  };
-
-  const openAdd = () =>
-    setForm(columns.some((c) => c.key === "status") ? { status: "Pending" } : {});
-
-  const save = (e: FormEvent) => {
-    e.preventDefault();
-    if (!form) return;
-
-    const row: Row = { id: form.id || `${Date.now()}` };
-    columns.forEach((c) => (row[c.key] = (form[c.key] || "").trim()));
-
-    setData((all) => ({
-      ...all,
-      [tab]: form.id
-        ? all[tab].map((r) => (r.id === form.id ? row : r))
-        : [...all[tab], row],
-    }));
-
-    setSearch("");
-    setForm(null);
-  };
-
-  const remove = (row: Row) => {
-    setMenu(null);
-    if (window.confirm(`Delete "${row[mainKey]}"?`)) {
-      setData((all) => ({ ...all, [tab]: all[tab].filter((r) => r.id !== row.id) }));
-    }
   };
 
   return (
@@ -147,11 +276,6 @@ export default function TransactionHistoryPage() {
           </button>
           <span>Dashboard / Transaction History</span>
         </div>
-
-        {/* <Link href="/Events" className="tx-btn tx-btn-primary">
-          <Layers size={16} />
-          Event tools
-        </Link> */}
 
         <label className="tx-global-search">
           <Search size={16} />
@@ -182,13 +306,20 @@ export default function TransactionHistoryPage() {
       <div className="tx-head">
         <h1>{label}</h1>
 
-        {current.canAdd && (
-          <button type="button" className="tx-btn tx-btn-primary" onClick={openAdd}>
-            <Plus size={15} />
-            Add {columns[0].label}
+        {hasApi && (
+          <button
+            type="button"
+            className="tx-btn tx-btn-primary"
+            disabled={loading}
+            onClick={() => setReload((n) => n + 1)}
+          >
+            <RefreshCw size={15} />
+            Refresh
           </button>
         )}
       </div>
+
+      {hasApi && error && <p role="alert">{error}</p>}
 
       <section className="tx-card">
         <div className="tx-filters">
@@ -209,101 +340,32 @@ export default function TransactionHistoryPage() {
                 {columns.map((c) => (
                   <th key={c.key}>{c.label}</th>
                 ))}
-                <th aria-label="Actions" />
               </tr>
             </thead>
 
             <tbody>
-              {visible.map((row) => (
-                <tr key={row.id}>
+              {visible.map((row, i) => (
+                <tr key={i}>
                   {columns.map((c) => (
                     <td key={c.key}>{row[c.key] || "—"}</td>
                   ))}
-
-                  <td className="tx-actions">
-                    <button
-                      type="button"
-                      className="tx-plain"
-                      aria-label={`Actions for ${row[mainKey]}`}
-                      aria-expanded={menu === row.id}
-                      onClick={() => setMenu(menu === row.id ? null : row.id)}
-                    >
-                      <MoreHorizontal size={18} />
-                    </button>
-
-                    {menu === row.id && (
-                      <>
-                        <div className="tx-menu-back" onClick={() => setMenu(null)} />
-                        <div className="tx-menu">
-                          <button
-                            type="button"
-                            onClick={() => {
-                              setMenu(null);
-                              setForm({ ...row });
-                            }}
-                          >
-                            Edit
-                          </button>
-                          <button type="button" className="is-danger" onClick={() => remove(row)}>
-                            Delete
-                          </button>
-                        </div>
-                      </>
-                    )}
-                  </td>
                 </tr>
               ))}
 
-              {visible.length === 0 && (
+              {message && (
                 <tr>
-                  <td className="tx-empty" colSpan={columns.length + 1}>
-                    No results found.
+                  <td className="tx-empty" colSpan={columns.length}>
+                    {message}
                   </td>
                 </tr>
               )}
             </tbody>
           </table>
         </div>
+
+        {/* when this comes on screen, the next rows load */}
+        {hasApi && <div ref={endRef} style={{ height: 1 }} />}
       </section>
-
-      {/* add / edit popup */}
-      {form && (
-        <div className="tx-overlay" onClick={() => setForm(null)}>
-          <div
-            className="tx-modal"
-            role="dialog"
-            aria-modal="true"
-            aria-label={label}
-            onClick={(e) => e.stopPropagation()}
-          >
-            <div className="tx-modal-head">
-              <h2>{label}</h2>
-              <button type="button" className="tx-close" aria-label="Close" onClick={() => setForm(null)}>
-                <X size={18} />
-              </button>
-            </div>
-
-            <form className="tx-form" onSubmit={save}>
-              {columns.map((c, i) => (
-                <label key={c.key}>
-                  <span>{c.label}</span>
-                  <input
-                    className="tx-input"
-                    value={form[c.key] || ""}
-                    required={i === 0}
-                    autoFocus={i === 0}
-                    onChange={(e) => setForm({ ...form, [c.key]: e.target.value })}
-                  />
-                </label>
-              ))}
-
-              <button type="submit" className="tx-btn tx-btn-primary tx-save">
-                Save
-              </button>
-            </form>
-          </div>
-        </div>
-      )}
     </div>
   );
 }
