@@ -1,6 +1,6 @@
 "use client";
 
-import { useEffect, useLayoutEffect, useRef, useState, type KeyboardEvent, type ReactNode } from "react";
+import { startTransition, useEffect, useLayoutEffect, useRef, useState, type KeyboardEvent, type ReactNode } from "react";
 import { CalendarDays, Check, ChevronDown, ChevronLeft, ChevronRight } from "lucide-react";
 import { useAuth } from "@/Components/Auth/AuthProvider";
 import { clubsMatch } from "@/lib/clubStore";
@@ -227,6 +227,11 @@ const unique = (options: Option[]) => {
 
 function useEvents(ready: boolean, clubId: string, type: string): Option[] {
   const [events, setEvents] = useState<Rec[]>([]);
+  const [now, setNow] = useState(0);
+
+  useEffect(() => {
+    startTransition(() => setNow(Date.now()));
+  }, []);
 
   useEffect(() => {
     if (!ready) return;
@@ -244,7 +249,6 @@ function useEvents(ready: boolean, clubId: string, type: string): Option[] {
     return () => controller.abort();
   }, [ready]);
 
-  const now = Date.now();
   return unique(
     events
       .filter((e) => {
@@ -495,14 +499,22 @@ export default function ReportPage() {
   const [eventPick, setEventPick] = useState(ALL_EVENTS);
   const [channel, setChannel] = useState(CHANNEL_LIST[0]);
   const [staffPick, setStaffPick] = useState(ALL_STAFF);
-  const [from, setFrom] = useState(() => presetRange("This month")[0]);
-  const [to, setTo] = useState(() => presetRange("This month")[1]);
+  const [from, setFrom] = useState("");
+  const [to, setTo] = useState("");
   const [query, setQuery] = useState<Query | null>(null);
   const [report, setReport] = useState<Report | null>(null);
   const [tab, setTab] = useState("Overview");
   const [q, setQ] = useState("");
   const [popup, setPopup] = useState(false);
   const [open, setOpen] = useState<string | null>(null);
+
+  useEffect(() => {
+    const [start, end] = presetRange("This month");
+    startTransition(() => {
+      setFrom(start);
+      setTo(end);
+    });
+  }, []);
 
   useEffect(() => {
     if (!open) return;
@@ -710,7 +722,7 @@ export default function ReportPage() {
 
   const days = Math.round((toDate(to).getTime() - toDate(from).getTime()) / 86400000) + 1;
 
-  if (!ready) return <div className="rp" />;
+  if (!ready || !from || !to) return <div className="rp" />;
   return (
     <div className="rp">
       <header>
